@@ -11,6 +11,7 @@ export function stepDrivetrain(
   dt: number,
   clutchHealth = 1,
   gearboxLeak = 0,
+  freeEngineTorque = 0,
 ) {
   const velocity = s.speedKph / 3.6;
   const ratio = ratios[s.gear] * (s.transmission?.finalDrive ?? 4.1);
@@ -43,16 +44,27 @@ export function stepDrivetrain(
         Math.max(0, (s.clutchTemp ?? ambient) - 200) * 0.00001 * dt,
     );
   }
-  const reaction =
-    engagement > 0
-      ? clamp(slipRpm * 0.18, -capacity, capacity) * engagement * engagement
-      : 0;
-  s.driveTorque = reaction * ratio * 0.92;
-  if (box) box.inputTorque = reaction;
   const rolling =
     velocity > 0.02 ? 130 + 0.42 * velocity * velocity + load * 250 : 0;
-  const acceleration =
-    (s.driveTorque / 0.31 - rolling - s.brake * 10500) / 1400;
+  const roadForce = rolling + s.brake * 10500;
+  // A seated clutch constrains both inertias. The old purely viscous coupling
+  // needed permanent slip to transmit any torque, even with healthy friction.
+  const rpmPerVelocity = (ratio * 60) / (0.31 * Math.PI * 2);
+  const reactionToAcceleration = (ratio * 0.92) / (0.31 * 1400);
+  const holdingTorque =
+    (slipRpm / Math.max(dt, 1e-5) +
+      freeEngineTorque * 42 +
+      (roadForce / 1400) * rpmPerVelocity) /
+    (42 + reactionToAcceleration * rpmPerVelocity);
+  const reaction =
+    engagement > 0.995
+      ? clamp(holdingTorque, -capacity, capacity)
+      : engagement > 0
+        ? clamp(slipRpm * 0.18, -capacity, capacity) * engagement * engagement
+        : 0;
+  s.driveTorque = reaction * ratio * 0.92;
+  if (box) box.inputTorque = reaction;
+  const acceleration = (s.driveTorque / 0.31 - roadForce) / 1400;
   s.speedKph = Math.max(0, velocity + acceleration * dt) * 3.6;
   s.drivelineAngle += (s.speedKph / 3.6 / 0.31) * dt;
   const slipPower = Math.abs((reaction * slipRpm * Math.PI * 2) / 60);

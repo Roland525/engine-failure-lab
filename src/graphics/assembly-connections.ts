@@ -1,0 +1,231 @@
+import * as T from "three";
+import {
+  AssemblyBuilder,
+  type Point,
+  type ZoneName,
+  type Finish,
+} from "./geometry";
+
+export interface ConnectionEnd {
+  component: string;
+  point: Point;
+}
+/** Both ends are named physical sockets; the bands follow the actual curve tangent. */
+export function connectedPipe(
+  b: AssemblyBuilder,
+  name: string,
+  points: Point[],
+  radius: number,
+  from: string,
+  to: string,
+  zone: ZoneName = "other",
+  finish: Finish = "rubber",
+  color = 0x252b27,
+) {
+  const mesh = b.pipe(points, radius, color, zone, b.root, finish, true);
+  mesh.name = name;
+  mesh.userData.connection = {
+    from: { component: from, point: points[0] },
+    to: { component: to, point: points.at(-1) },
+  };
+  const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
+  for (const [end, t] of [
+    [points[0], 0],
+    [points.at(-1)!, 1],
+  ] as [Point, number][]) {
+    const direction = curve.getTangent(t).normalize();
+    const collar = b.mesh(
+      b.geometry(
+        `hose-socket:${radius}`,
+        () =>
+          new T.LatheGeometry(
+            [
+              [radius, -0.075],
+              [radius + 0.014, -0.075],
+              [radius + 0.02, -0.055],
+              [radius + 0.02, 0.055],
+              [radius + 0.014, 0.075],
+              [radius, 0.075],
+              [radius, -0.075],
+            ].map((p) => new T.Vector2(...(p as [number, number]))),
+            24,
+          ),
+      ),
+      end,
+      0x222c29,
+      zone,
+      b.root,
+      "rubber",
+      true,
+    );
+    collar.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), direction);
+    collar.name = `${name} socket ${t}`;
+    for (const offset of [-0.052, 0.052]) {
+      const p = new T.Vector3(...end).addScaledVector(direction, offset);
+      const band = b.ring(
+        radius + 0.021,
+        0.005,
+        p.toArray(),
+        0xaab0a5,
+        zone,
+        b.root,
+        "machined",
+        true,
+      );
+      band.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), direction);
+      band.name = `${name} retaining band`;
+    }
+  }
+  return mesh;
+}
+
+/** Longitudinal hollow oval casting, tapering to a circular throttle spigot. */
+export function intakePlenumGeometry() {
+  const profile = [
+    [-1.64, 0],
+    [-1.6, 0.15],
+    [-1.49, 0.23],
+    [1.3, 0.23],
+    [1.44, 0.21],
+    [1.56, 0.145],
+    [1.6, 0.145],
+    [1.6, 0.115],
+    [1.52, 0.115],
+    [1.4, 0.18],
+    [1.25, 0.2],
+    [-1.44, 0.2],
+    [-1.56, 0.12],
+    [-1.59, 0],
+  ];
+  const positions: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  const segments = 40;
+  profile.forEach(([x, r], row) => {
+    const oval = x > 1.44 ? 1 : 1.24;
+    for (let j = 0; j <= segments; j++) {
+      const a = (j / segments) * Math.PI * 2;
+      positions.push(x, Math.cos(a) * r, Math.sin(a) * r * oval);
+      uv.push(x, (j / segments) * Math.PI * 2 * 0.23);
+      if (row < profile.length - 1 && j < segments) {
+        const k = row * (segments + 1) + j;
+        indices.push(
+          k,
+          k + 1,
+          k + segments + 1,
+          k + 1,
+          k + segments + 2,
+          k + segments + 1,
+        );
+      }
+    }
+  });
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+export function buildExhaustDestination(b: AssemblyBuilder) {
+  const can = b.cylinder(
+    0.2,
+    1.05,
+    [4.18, 0.66, 1.18],
+    0x787d73,
+    "exhaust",
+    b.root,
+    "steel",
+    true,
+  );
+  can.rotation.z = Math.PI / 2;
+  can.name = "Test-cell exhaust silencer";
+  can.castShadow = true;
+  for (const x of [3.7, 4.66]) {
+    const seam = b.ring(
+      0.201,
+      0.011,
+      [x, 0.66, 1.18],
+      0x999e92,
+      "exhaust",
+      b.root,
+      "steel",
+      true,
+    );
+    seam.rotation.y = Math.PI / 2;
+    b.box(
+      [0.16, 0.2, 0.43],
+      [x, 0.36, 1.18],
+      0x35403a,
+      "other",
+      b.root,
+      "painted",
+      true,
+    ).name = "Exhaust silencer saddle";
+  }
+  const inlet = b.cylinder(
+    0.115,
+    0.17,
+    [3.6, 0.66, 1.18],
+    0x7b8276,
+    "exhaust",
+    b.root,
+    "steel",
+    true,
+  );
+  inlet.rotation.z = Math.PI / 2;
+  inlet.name = "Silencer inlet socket";
+  connectedPipe(
+    b,
+    "Downpipe into supported silencer",
+    [
+      [3.18, 0.87, 1.18],
+      [3.4, 0.74, 1.18],
+      [3.6, 0.66, 1.18],
+    ],
+    0.103,
+    "Turbo downpipe",
+    "Silencer inlet socket",
+    "exhaust",
+    "steel",
+    0x74796f,
+  );
+  const outlet = b.cylinder(
+    0.1,
+    0.18,
+    [4.79, 0.66, 1.18],
+    0x7b8276,
+    "exhaust",
+    b.root,
+    "steel",
+    true,
+  );
+  outlet.rotation.z = Math.PI / 2;
+  outlet.name = "Silencer outlet socket";
+  b.box(
+    [0.32, 0.065, 0.32],
+    [5.18, 0.2925, 1.18],
+    0x49534c,
+    "other",
+    b.root,
+    "painted",
+    true,
+  ).name = "Underfloor exhaust extraction flange";
+  connectedPipe(
+    b,
+    "Silencer to underfloor extraction",
+    [
+      [4.82, 0.66, 1.18],
+      [5.05, 0.63, 1.18],
+      [5.18, 0.48, 1.18],
+      [5.18, 0.3, 1.18],
+    ],
+    0.093,
+    "Silencer outlet socket",
+    "Underfloor exhaust extraction flange",
+    "exhaust",
+    "steel",
+    0x545e55,
+  );
+}

@@ -5,7 +5,7 @@ import type {
   LabEvent,
   View,
 } from "../core/types";
-import { lowOilPressure } from "../core/engine-readings";
+import { lowOilPressure, weakestEnginePart } from "../core/engine-readings";
 import { layout } from "./layout";
 import { failures } from "../data/catalog";
 import { boundedInput } from "./numeric-controls";
@@ -420,7 +420,13 @@ export class LabUI {
           : s.gear && (s.transmission?.gears[s.gear - 1] ?? 1) < 0.12
             ? "Нет тяги · зубья срезаны"
             : s.gear
-              ? `${s.gear}-я передача`
+              ? s.speedKph < 9 && s.throttle < 0.025 && s.status === "RUNNING"
+                ? s.brake > 0.05
+                  ? `${s.gear} · удержание`
+                  : s.gear < 3
+                    ? `${s.gear} · ползущий ход`
+                    : `${s.gear} · дай газ`
+                : `${s.gear}-я передача`
               : "Нейтраль",
     );
     this.el("shift-feedback").classList.toggle(
@@ -489,6 +495,10 @@ export class LabUI {
       s.rpm > 20 ? `${Math.round(lubrication * 100)}%` : "нет потока",
     );
     this.text("integrity-value", `${Math.round((1 - s.wear) * 100)}%`);
+    const worn = weakestEnginePart(s);
+    this.el("integrity-value").title = worn
+      ? `${worn.label}: остаток ресурса ${Math.round(worn.health * 100)}%. Повреждения сохраняются до ремонта.`
+      : "Остаток ресурса самой изношенной детали двигателя";
     (this.el("lubrication-meter") as HTMLMeterElement).value = lubrication;
     (this.el("integrity-meter") as HTMLMeterElement).value = 1 - s.wear;
     this.text(
@@ -497,8 +507,8 @@ export class LabUI {
         ? "Механизм заклинен"
         : s.faults?.length
           ? `${s.activeCylinders}/4 цилиндра · повреждения сохраняются`
-          : s.wear > 0.1
-            ? "Растёт износ · проверь узел"
+          : worn
+            ? `${worn.label} · ресурс ${Math.round(worn.health * 100)}%`
             : s.rpm > 400 && lubrication < 0.4
               ? "Недостаточная подача масла"
               : "4 цилиндра · мотор исправен",

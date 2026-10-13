@@ -13,6 +13,7 @@ export class ElectricalHardware {
   private positive: T.Mesh;
   private ground: T.Mesh;
   private solenoid: T.Mesh;
+  private barrel: T.Mesh;
 
   constructor(b: AssemblyBuilder) {
     this.group.name = "Battery and electric starter circuit";
@@ -140,6 +141,18 @@ export class ElectricalHardware {
       "cast",
     );
     shell.name = "Starter barrel cutaway";
+    this.barrel = b.cylinder(
+      0.168,
+      0.59,
+      [0, 0, 0],
+      0x65736b,
+      "other",
+      starter,
+      "steel",
+      true,
+    );
+    this.barrel.rotation.z = Math.PI / 2;
+    this.barrel.name = "Closed starter motor housing";
     (shell.material as T.MeshStandardMaterial).side = T.DoubleSide;
     this.rotor.name = "Exposed starter armature";
     starter.add(this.rotor);
@@ -285,6 +298,7 @@ export class ElectricalHardware {
   }
 
   update(s: EngineState, internal = false) {
+    this.barrel.visible = !internal;
     for (const part of this.batteryParts) part.visible = !internal;
     const angle = s.starterAngle ?? (s.starterEngaged ? s.angle * 12 : 0);
     this.rotor.rotation.x = angle;

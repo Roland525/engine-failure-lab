@@ -178,8 +178,8 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     for (const side of [-1, 1]) {
       const x = -1.26 + i * 0.84;
       const rib = b.box(
-        [0.12, 0.74, 0.065],
-        [x + 0.19, 1.57, side * 0.651],
+        [0.085, 0.5, 0.045],
+        [x + 0.19, 1.57, side > 0 ? 0.704 : -0.6],
         0x727e82,
         "block",
         b.root,
@@ -190,8 +190,8 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
       );
       rib.rotation.z = -0.23;
       b.box(
-        [0.55, 0.115, 0.095],
-        [x, 1.21, side * 0.7],
+        [0.55, 0.105, 0.065],
+        [x, 1.21, side * 0.678],
         0x8a9494,
         "block",
         b.root,
@@ -204,42 +204,61 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     for (const dx of [-0.17, 0.17])
       studs.push([-1.26 + i * 0.84 + dx, 2.39, 0.832]);
   b.bolts(studs, rig.head, "exhaust", true, [Math.PI / 2, 0, 0], 0.03);
-  // Folded stainless shield leaves the runner collector and turbo legible.
-  const shield = castingProfile(
-    [
-      [-0.24, -0.02],
-      [-0.18, 0.11],
-      [0.18, 0.11],
-      [0.24, -0.02],
-      [0.21, -0.045],
-      [0.16, 0.08],
-      [-0.16, 0.08],
-      [-0.21, -0.045],
-    ],
-    1.95,
-    0.009,
-  );
+  // Pressed sheet with genuine ventilation slots and folded returns.
+  const shape = new T.Shape();
+  shape.moveTo(-1.07, -0.25);
+  shape.lineTo(1.07, -0.25);
+  shape.lineTo(1.07, 0.25);
+  shape.lineTo(-1.07, 0.25);
+  shape.closePath();
+  for (let i = 0; i < 6; i++) {
+    const x = -0.87 + i * 0.34,
+      hole = new T.Path();
+    hole.moveTo(x, -0.06);
+    hole.lineTo(x + 0.19, -0.06);
+    hole.lineTo(x + 0.19, 0.06);
+    hole.lineTo(x, 0.06);
+    hole.closePath();
+    shape.holes.push(hole);
+  }
+  const shield = new T.ExtrudeGeometry(shape, {
+    depth: 0.012,
+    bevelEnabled: false,
+  });
+  shield.rotateX(Math.PI / 2);
   b.mesh(
     shield,
-    [-0.47, 2.23, 1.02],
+    [-0.35, 2.49, 1.08],
     0x878985,
     "exhaust",
     b.root,
     "steel",
     true,
   ).name = "Folded exhaust heat shield";
-  for (let i = 0; i < 7; i++)
+  for (const z of [0.83, 1.33])
     b.box(
-      [0.016, 0.01, 0.31],
-      [-1.29 + i * 0.26, 2.352, 1.02],
-      0xa6a39a,
+      [2.14, 0.055, 0.014],
+      [-0.35, 2.46, z],
+      0x858b80,
       "exhaust",
       b.root,
-      "machined",
+      "steel",
       true,
       -1,
       0.003,
-    );
+    ).name = "Heat shield folded return";
+  for (const x of [-1.34, 0.64]) {
+    b.box(
+      [0.055, 0.15, 0.055],
+      [x, 2.41, 0.85],
+      0x8b9083,
+      "exhaust",
+      b.root,
+      "steel",
+      true,
+    ).name = "Heat shield stand-off bracket";
+    b.bolts([[x, 2.51, 0.85]], b.root, "exhaust", true, [0, 0, 0], 0.025);
+  }
   // Visible cast mounting ears and rubber isolators at the lower crankcase.
   for (const x of [-1.2, 1.2])
     for (const z of [-0.63, 0.63]) {

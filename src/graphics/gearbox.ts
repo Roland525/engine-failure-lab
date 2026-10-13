@@ -152,10 +152,25 @@ export class Gearbox {
     disc(0.13, 0.12, [2.14, 0, 0], 0x919d9e, flywheel);
 
     const bellGeometry = b.geometry("gearbox-bellhousing", () => {
-      const g = new T.LatheGeometry([
-        [.64,-.35],[.65,-.29],[.60,-.21],[.54,-.10],[.49,.04],[.44,.25],[.43,.35],
-        [.38,.35],[.40,.25],[.45,.04],[.50,-.10],[.56,-.21],[.60,-.29],[.59,-.35]
-      ].map(([r,y])=>new T.Vector2(r,y)),48);
+      const g = new T.LatheGeometry(
+        [
+          [0.64, -0.35],
+          [0.65, -0.29],
+          [0.6, -0.21],
+          [0.54, -0.1],
+          [0.49, 0.04],
+          [0.44, 0.25],
+          [0.43, 0.35],
+          [0.38, 0.35],
+          [0.4, 0.25],
+          [0.45, 0.04],
+          [0.5, -0.1],
+          [0.56, -0.21],
+          [0.6, -0.29],
+          [0.59, -0.35],
+        ].map(([r, y]) => new T.Vector2(r, y)),
+        48,
+      );
       g.rotateZ(-Math.PI / 2);
       return g;
     });
@@ -183,6 +198,37 @@ export class Gearbox {
       true,
     );
     flange.rotation.y = Math.PI / 2;
+    b.mesh(
+      b.geometry("rear-engine-adapter-plate", () => {
+        const shape = new T.Shape();
+        [
+          [-0.67, -0.49],
+          [-0.67, 0.55],
+          [-0.55, 0.67],
+          [0.55, 0.67],
+          [0.67, 0.55],
+          [0.67, -0.49],
+          [0.4, -0.62],
+          [-0.4, -0.62],
+        ].forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
+        shape.closePath();
+        const g = new T.ExtrudeGeometry(shape, {
+          depth: 0.15,
+          bevelEnabled: true,
+          bevelThickness: 0.012,
+          bevelSize: 0.012,
+          bevelSegments: 2,
+        });
+        g.rotateY(Math.PI / 2);
+        return g;
+      }),
+      [1.76, 1.04, 0],
+      0x777f74,
+      "other",
+      this.group,
+      "cast",
+      true,
+    ).name = "Engine to bellhousing adapter plate";
     const flangeBolts: Point[] = [];
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5;
@@ -191,23 +237,36 @@ export class Gearbox {
     b.bolts(flangeBolts, this.group, "other", true, [0, 0, Math.PI / 2]);
     for (let i = 0; i < 8; i++) {
       const angle = (i * Math.PI) / 4;
-      const rib = b.box(
-        [0.56, 0.032, 0.053],
-        [2.23, 1.04 + Math.cos(angle) * 0.55, Math.sin(angle) * 0.55],
+      const rib = b.mesh(
+        b.geometry("tapered-bellhousing-web", () => {
+          const shape = new T.Shape();
+          shape.moveTo(-0.28, 0.61);
+          shape.lineTo(0.28, 0.41);
+          shape.lineTo(0.28, 0.455);
+          shape.lineTo(-0.28, 0.65);
+          shape.closePath();
+          const g = new T.ExtrudeGeometry(shape, {
+            depth: 0.047,
+            bevelEnabled: false,
+          });
+          g.translate(0, 0, -0.0235);
+          return g;
+        }),
+        [2.23, 1.04, 0],
         0x839199,
         "other",
         this.group,
         "cast",
         true,
         -1,
-        0.012,
+        true,
       );
       rib.rotation.x = angle;
       rib.name = "Bellhousing radial casting rib";
     }
     b.box(
       [0.25, 0.18, 0.055],
-      [2.33, 1.15, 0.566],
+      [2.23, 1.12, 0.495],
       0x39494f,
       "other",
       this.group,
@@ -384,7 +443,7 @@ export class Gearbox {
         return geometry;
       }),
       [2.6, 1.04, -0.25],
-      0x768184,
+      0x7d8279,
       "other",
       this.group,
       "cast",
@@ -394,18 +453,20 @@ export class Gearbox {
     );
     casing.name = "Rounded twin-shaft gearbox casting";
     casing.castShadow = true;
-    b.box(
+    const inspectionCover = b.box(
       [1.72, 0.065, 0.31],
-      [3.5, 1.67, -0.46],
-      0x84969d,
+      [3.5, 1.66, -0.46],
+      0x878d81,
       "other",
       this.group,
       "cast",
       true,
       -1,
       0.025,
-      false,
-    ).name = "Gearbox inspection cover";
+      true,
+    );
+    inspectionCover.name = "Gearbox inspection cover";
+    inspectionCover.rotation.z = -0.043;
     for (const x of [2.6, 4.55]) {
       const cap = b.mesh(
         b.geometry(`rounded-gearbox-end:${x}`, () => {
@@ -435,6 +496,7 @@ export class Gearbox {
         false,
       );
       cap.name = "Bored gearbox end casting";
+      cap.castShadow = false;
       for (const z of [0, -shaftSpacing]) {
         const bearing = b.ring(
           0.118,
@@ -450,26 +512,33 @@ export class Gearbox {
         bearing.name = "Gearbox shaft bearing";
       }
     }
-    for (let x = 2.78; x < 4.5; x += 0.26) {
-      const rib = b.mesh(
-        b.geometry("contoured-gearbox-casting-rib", () =>
-          castingSection(0.032, true, 0.025),
-        ),
-        [x, 1.04, -0.25],
-        0x859092,
+    // Sweep the webs along the actual tapered foundry profile. Their roots
+    // overlap the shell, including at the rounded shoulders.
+    const profile = casingProfile().getPoints(96);
+    for (const fraction of [0.08, 0.23, 0.37, 0.56, 0.7, 0.84]) {
+      const index = Math.floor((profile.length - 1) * fraction),
+        p = profile[index];
+      const web = b.mesh(
+        b.geometry(`longitudinal-case-web:${index}`, () => {
+          const curve = new T.LineCurve3(
+            new T.Vector3(0, p.y * 0.98, -p.x * 0.98),
+            new T.Vector3(1.84, p.y * 0.857, -p.x * 0.857),
+          );
+          return new T.TubeGeometry(curve, 1, 0.024, 8, false);
+        }),
+        [2.65, 1.04, -0.25],
+        0x858a7f,
         "other",
         this.group,
         "cast",
         true,
       );
-      const taper = 1.028 - ((x - 2.6) / 1.94) * 0.13;
-      rib.scale.set(1, taper, taper);
-      rib.name = "Contoured gearbox stiffening rib";
+      web.name = "Longitudinal gearbox casting web";
     }
     disc(0.19, 0.085, [0.92, 0, 0], 0x8799a2, this.output).name =
       "Gearbox output coupling";
     b.bolts(
-      centers.map((x) => [x, 1.714, -0.35]),
+      centers.map((x) => [x, 1.714 - 0.043 * (x - 3.5), -0.35]),
       this.group,
       "other",
       true,
@@ -506,7 +575,8 @@ export class Gearbox {
       1,
     );
     const gear = Math.max(0, Math.min(5, s.gear ?? 0));
-    const outputAngle = (s.drivelineAngle ?? 0) * (s.transmission?.finalDrive ?? 4.1);
+    const outputAngle =
+      (s.drivelineAngle ?? 0) * (s.transmission?.finalDrive ?? 4.1);
     // The clutch decouples the engine. In a selected gear the rolling output
     // backdrives the input; in neutral a released input can rest independently.
     const clutch = T.MathUtils.clamp(s.clutch ?? 0, 0, 1);

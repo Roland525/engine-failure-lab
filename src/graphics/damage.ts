@@ -8,6 +8,7 @@ import { rupturedCastWall } from "./casting-fracture";
 
 interface DamageRig extends EngineRig {
   group: T.Group;
+  powertrain?: T.Group;
   zones: Zone[];
 }
 interface ChangedPart {
@@ -152,7 +153,7 @@ class DamageEvent {
   private vector = new T.Vector3();
   constructor(private rig: DamageRig) {
     this.group.name = "Retained authored component damage";
-    rig.group.add(this.group);
+    (rig.powertrain ?? rig.group).add(this.group);
   }
 
   /** The failed mechanism coasts briefly to an authored stop; derived solely
@@ -841,7 +842,7 @@ class DamageEvent {
           .set(0.14, 0.04, 0)
           .applyAxisAngle(rotorAxis, (j * Math.PI * 2) / 11);
         this.rig.turboRotor.localToWorld(this.vector);
-        this.rig.group.worldToLocal(this.vector);
+        this.group.worldToLocal(this.vector);
         tip.position.copy(this.vector);
         tip.position.x += Math.sin(j) * t * 0.4;
         tip.position.z -= t * 0.45;
@@ -876,7 +877,7 @@ export class ComponentDamage {
   private activeFaults: Failure[] = [];
   constructor(private rig: DamageRig) {
     this.group.name = "Persistent physical damage history";
-    rig.group.add(this.group);
+    (rig.powertrain ?? rig.group).add(this.group);
   }
   private history(s: EngineState) {
     const faultState = s as EngineState & { faults?: Failure[] };

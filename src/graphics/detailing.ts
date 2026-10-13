@@ -1,4 +1,6 @@
 import { turboHousing } from "./turbo-housing";
+import { intakePlenumGeometry } from "./assembly-connections";
+import { BeltDrive } from "./belt-drive";
 import * as T from "three";
 import { AssemblyBuilder, type Point } from "./geometry";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -11,6 +13,7 @@ export interface EngineRig {
   turboRotor: T.Group;
   fan: T.Group;
   gears: { group: T.Group; ratio: number }[];
+  belts: BeltDrive[];
   pistons: T.Mesh[];
   rods: T.Mesh[];
   valves: T.Mesh[];
@@ -205,26 +208,6 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
   for (let i = 0; i < 8; i++) {
     const x = -1.5 + i * 0.43;
     for (const z of [-0.72, 0.72]) {
-      b.box(
-        [0.075, 0.92, 0.065],
-        [x, 1.7, z],
-        0x79868b,
-        "block",
-        b.root,
-        "cast",
-        true,
-        -1,
-        0.022,
-      );
-      b.box(
-        [0.19, 0.065, 0.075],
-        [x, 1.25, z],
-        0x678087,
-        "block",
-        b.root,
-        "cast",
-        true,
-      );
       boltPoints.push([x, 1.14, z * 0.96]);
       coverBolts.push([x, 2.956, z * 0.86]);
       headBolts.push([x, 2.645, z * 0.97]);
@@ -258,7 +241,7 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
       const plug = b.cylinder(
         0.11,
         0.025,
-        [cylinderX(i), 1.75, z],
+        [cylinderX(i), 1.75, z > 0 ? 0.716 : -0.6],
         0x9ba7a9,
         "block",
         b.root,
@@ -269,7 +252,7 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
       b.ring(
         0.098,
         0.009,
-        [cylinderX(i), 1.75, z + Math.sign(z) * 0.018],
+        [cylinderX(i), 1.75, z > 0 ? 0.736 : -0.62],
         0x3d5056,
         "block",
         b.root,
@@ -853,19 +836,19 @@ function gear(
   hub.rotation.z = Math.PI / 2;
   const teeth: Point[] = [],
     spokes: Point[] = [];
-  const count = Math.max(22, Math.round(radius * 110));
+  const count = Math.max(12, Math.round(radius * 202));
   for (let j = 0; j < count; j++) {
     const a = (j / count) * Math.PI * 2;
     teeth.push([
       0,
-      Math.cos(a) * (radius + 0.006),
-      Math.sin(a) * (radius + 0.006),
+      Math.cos(a) * radius * 1.0275,
+      Math.sin(a) * radius * 1.0275,
     ]);
   }
   // Teeth and web holes are instanced instead of dozens of individual draws.
   const toothGeo = b.geometry(
-    "gear-tooth",
-    () => new T.BoxGeometry(0.073, 0.025, 0.023),
+    `gear-tooth:${radius}`,
+    () => new T.BoxGeometry(0.073, radius * 0.11, 0.017),
   );
   const toothMesh = new T.InstancedMesh(toothGeo, wheel.material, teeth.length),
     dummy = new T.Object3D();
@@ -910,25 +893,25 @@ function gear(
 }
 
 export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
-  gear(b, r, [-1.91, 1.04, 0], 0.235, 1, "bearing");
+  gear(b, r, [-1.91, 1.04, 0], 0.109, 1, "bearing");
   for (const z of [-0.24, 0.24]) {
     const camGear = gear(b, r, [-1.91, 2.72, z], 0.218, 0.5, "valve");
     // Head gears rise with the head when the assembly is exploded.
     r.head.attach(camGear);
   }
-  gear(b, r, [-1.94, 1.7, -0.31], 0.12, 1.6);
-  const beltPoints: Point[] = [
-    [-1.93, 0.8, 0],
-    [-1.93, 1.0, -0.26],
-    [-1.93, 2.69, -0.47],
-    [-1.93, 2.94, -0.24],
-    [-1.93, 2.94, 0.24],
-    [-1.93, 2.69, 0.47],
-    [-1.93, 1.0, 0.26],
-    [-1.93, 0.8, 0],
-  ];
-  b.pipe(beltPoints, 0.025, 0x151d22, "other", b.root, "rubber", true).name =
-    "Toothed timing belt";
+  r.belts.push(
+    new BeltDrive(
+      b,
+      "Toothed timing belt",
+      [
+        { y: 1.04, z: 0, radius: 0.115 },
+        { y: 2.72, z: 0.24, radius: 0.23 },
+        { y: 2.72, z: -0.24, radius: 0.23 },
+      ],
+      -1.91,
+      0.115,
+    ),
+  );
   b.box(
     [0.11, 0.65, 0.58],
     [-1.82, 1.72, 0],
@@ -939,7 +922,7 @@ export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
     true,
   );
   const alternator = new T.Group();
-  alternator.position.set(-1.35, 1.27, -0.99);
+  alternator.position.set(-1.8, 1.27, -0.99);
   b.root.add(alternator);
   const housing = b.cylinder(
     0.26,
@@ -978,25 +961,24 @@ export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
     );
     slot.rotation.x = a;
   }
-  gear(b, r, [-1.63, 1.27, -0.99], 0.11, 2.1);
-  b.pipe(
-    [
-      [-1.62, 0.88, -0.13],
-      [-1.62, 1.13, -1.1],
-      [-1.62, 1.39, -1.06],
-      [-1.62, 1.22, 0.22],
-      [-1.62, 0.88, -0.13],
-    ],
-    0.021,
-    BLACK,
-    "other",
-    b.root,
-    "rubber",
-    true,
+  gear(b, r, [-2.06, 1.04, 0], 0.231, 1, "bearing");
+  gear(b, r, [-2.06, 1.27, -0.99], 0.11, 2.1);
+  r.belts.push(
+    new BeltDrive(
+      b,
+      "Accessory serpentine belt",
+      [
+        { y: 1.04, z: 0, radius: 0.236 },
+        { y: 1.27, z: -0.99, radius: 0.115 },
+      ],
+      -2.06,
+      0.231,
+      0.068,
+    ),
   );
   b.box(
     [0.38, 0.1, 0.45],
-    [-1.35, 1.04, -0.9],
+    [-1.8, 1.04, -0.9],
     STEEL,
     "block",
     b.root,
@@ -1015,6 +997,15 @@ export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
   );
   filter.rotation.x = -0.22;
   filter.name = "Spin-on oil filter";
+  b.box(
+    [0.29, 0.14, 0.35],
+    [0.83, 1.47, -0.68],
+    0x889087,
+    "oil",
+    b.root,
+    "cast",
+    true,
+  ).name = "Oil filter cast mounting adapter";
   for (const y of [1.11, 1.45]) {
     const rim = b.ring(
       0.168,
@@ -1084,13 +1075,12 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     const x = cylinderX(i);
     b.pipe(
       [
-        [x, 2.39, 0.63],
-        [x, 2.33, 0.96],
-        [1.1, 2.0, 1.15],
-        [1.85, 1.91, 1.17],
+        [x, 2.39, 0.74],
+        [x, 2.31, 0.92],
+        [x + 0.06, 2.14, 1.1],
       ],
-      0.072,
-      0x746c61,
+      0.082,
+      0x747165,
       "exhaust",
       b.root,
       "steel",
@@ -1110,17 +1100,40 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     );
     b.pipe(
       [
-        [x, 2.4, -0.67],
-        [x, 2.2, -0.93],
-        [x * 0.85, 2.22, -1.17],
+        [x, 2.39, -0.74],
+        [x, 2.36, -0.9],
+        [x, 2.15, -1.04],
+        [x, 2.12, -1.27],
       ],
       0.104,
-      0x879b9c,
+      0x93998f,
       "head",
       b.root,
       "cast",
       true,
       i,
+    ).name = `Cylinder ${i + 1} intake runner`;
+    b.box(
+      [0.31, 0.24, 0.055],
+      [x, 2.39, -0.765],
+      0xa8aca0,
+      "head",
+      r.head,
+      "machined",
+      true,
+      i,
+      0.016,
+    ).name = `Cylinder ${i + 1} intake port flange`;
+    b.bolts(
+      [
+        [x - 0.12, 2.39, -0.805],
+        [x + 0.12, 2.39, -0.805],
+      ],
+      r.head,
+      "head",
+      true,
+      [Math.PI / 2, 0, 0],
+      0.025,
     );
     const flange = b.ring(
       0.091,
@@ -1135,28 +1148,52 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     );
     flange.rotation.y = 0.15;
   }
-  b.box(
-    [2.91, 0.33, 0.4],
-    [0, 2.21, -1.16],
-    0x5b7479,
+  b.mesh(
+    b.geometry("hollow-oval-intake-plenum", intakePlenumGeometry),
+    [0.1, 2.17, -1.35],
+    0x91988d,
     "head",
     b.root,
     "cast",
     true,
     -1,
-    0.12,
+    false,
   ).name = "Intake plenum";
-  for (let i = 0; i < 7; i++)
+  for (let i = 0; i < 2; i++)
     b.box(
-      [0.036, 0.027, 0.28],
-      [-1.04 + i * 0.35, 2.386, -1.16],
-      0x8b9fa2,
+      [2.58, 0.018, 0.025],
+      [0.05, 2.4, -1.35 + (i === 0 ? -0.06 : 0.06)],
+      0xa4aa9e,
       "head",
       b.root,
       "cast",
       true,
     );
+  b.pipe(
+    [
+      [-1.4, 2.14, 1.1],
+      [1.8, 2.14, 1.1],
+    ],
+    0.12,
+    0x747165,
+    "exhaust",
+    b.root,
+    "cast",
+    true,
+  ).name = "Cast exhaust log collector";
+  const cap = b.cylinder(
+    0.12,
+    0.04,
+    [-1.41, 2.14, 1.1],
+    0x747165,
+    "exhaust",
+    b.root,
+    "cast",
+    true,
+  );
+  cap.rotation.z = Math.PI / 2;
   const turbo = new T.Group();
+  turbo.name = "Turbocharger cartridge and housings";
   turbo.position.set(2.15, 1.95, 0.7);
   b.root.add(turbo);
   b.mesh(
@@ -1281,9 +1318,9 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
   b.pipe(
     [
       [2.15, 1.95, 1.34],
-      [2.15, 1.95, 1.65],
-      [2.73, 1.5, 1.68],
-      [3.02, 1.17, 1.44],
+      [2.15, 1.95, 1.62],
+      [2.73, 1.48, 1.4],
+      [3.18, 0.87, 1.18],
     ],
     0.112,
     0x5d605f,
@@ -1291,7 +1328,7 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     b.root,
     "steel",
     true,
-  );
+  ).name = "Turbo downpipe";
   b.pipe(
     [
       [2.15, 2.09, 0.93],
@@ -1410,17 +1447,56 @@ export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
   fins.userData.impactMaterial = "thin";
   fins.userData.impactThickness = 0.8;
   // Fan axis follows crankshaft axis; open shroud reveals seven swept blades.
-  const shroud = b.ring(
-    0.63,
-    0.034,
-    [-2.46, 1.69, 0],
+  const shroud = b.mesh(
+    b.geometry("deep-fan-shroud", () => {
+      const g = new T.LatheGeometry(
+        [
+          [0.605, -0.14],
+          [0.649, -0.14],
+          [0.66, -0.1],
+          [0.65, 0.14],
+          [0.605, 0.14],
+          [0.605, -0.14],
+        ].map((p) => new T.Vector2(...(p as [number, number]))),
+        48,
+      );
+      g.rotateZ(Math.PI / 2);
+      return g;
+    }),
+    [-2.4, 1.69, 0],
     0x1f2a30,
     "coolant",
     b.root,
     "plastic",
     true,
   );
-  shroud.rotation.y = Math.PI / 2;
+  shroud.name = "Radiator fan duct";
+  b.mesh(
+    b.geometry("fan-square-mounting-panel", () => {
+      const shape = new T.Shape();
+      shape.moveTo(-0.87, -0.7);
+      shape.lineTo(0.87, -0.7);
+      shape.lineTo(0.87, 0.7);
+      shape.lineTo(-0.87, 0.7);
+      shape.closePath();
+      const bore = new T.Path();
+      bore.absarc(0, 0, 0.612, 0, Math.PI * 2, true);
+      shape.holes.push(bore);
+      const g = new T.ExtrudeGeometry(shape, {
+        depth: 0.035,
+        bevelEnabled: false,
+        curveSegments: 40,
+      });
+      g.rotateY(Math.PI / 2);
+      return g;
+    }),
+    [-2.525, 1.69, 0],
+    0x313a34,
+    "coolant",
+    b.root,
+    "plastic",
+    true,
+  ).name = "Fan shroud radiator mounting panel";
   r.fan.position.set(-2.38, 1.69, 0);
   r.fan.name = "Seven swept radiator fan blades";
   b.root.add(r.fan);
@@ -1453,17 +1529,25 @@ export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
         curveSegments: 10,
       }),
   );
+  bladeGeo.rotateY(Math.PI / 2);
+  const bladePositions = bladeGeo.getAttribute("position");
+  for (let j = 0; j < bladePositions.count; j++)
+    bladePositions.setX(
+      j,
+      bladePositions.getX(j) + bladePositions.getY(j) * 0.45,
+    );
+  bladeGeo.computeVertexNormals();
   for (let i = 0; i < 7; i++) {
     const blade = b.mesh(
       bladeGeo,
       [0, 0, 0],
-      i === 0 ? 0x70786f : 0x3c443e,
+      i === 0 ? 0x454d44 : 0x38413b,
       "coolant",
       r.fan,
       "plastic",
       true,
     );
-    blade.rotation.set((i * Math.PI * 2) / 7, Math.PI / 2, 0);
+    blade.rotation.x = (i * Math.PI * 2) / 7;
     blade.name = `Cooling fan blade ${i + 1}`;
   }
   b.pipe(

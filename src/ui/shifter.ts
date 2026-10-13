@@ -38,6 +38,7 @@ export class GearLever {
   private point = gatePoint(0);
   private pointer?: number;
   private gear = 0;
+  private paintedAt = performance.now();
   constructor(
     private plate: HTMLElement,
     private knob: HTMLButtonElement,
@@ -65,10 +66,10 @@ export class GearLever {
       this.pointer = undefined;
       plate.classList.remove("dragging");
       this.choose(detentGear(this.point));
-      this.point = gatePoint(this.gear);
       this.paint();
     });
     const cancel = () => {
+      if (this.pointer === undefined) return;
       this.pointer = undefined;
       plate.classList.remove("dragging");
       this.point = gatePoint(this.gear);
@@ -106,8 +107,28 @@ export class GearLever {
       this.plate.classList.remove("dragging");
     }
     if (this.pointer === undefined) {
-      this.point = gatePoint(gear);
+      const now = performance.now();
+      const factor =
+        1 - Math.exp(-Math.min(0.1, (now - this.paintedAt) / 1000) * 22);
+      const end = gatePoint(gear);
+      // Cross between lanes through the neutral rail, then enter the detent.
+      const wanted =
+        Math.abs(end.x - this.point.x) > 0.5 &&
+        Math.abs(this.point.y - 55) > 0.5
+          ? { x: this.point.x, y: 55 }
+          : Math.abs(end.x - this.point.x) > 0.5
+            ? { x: end.x, y: 55 }
+            : end;
+      this.point = {
+        x: this.point.x + (wanted.x - this.point.x) * factor,
+        y: this.point.y + (wanted.y - this.point.y) * factor,
+      };
+      if (Math.hypot(wanted.x - this.point.x, wanted.y - this.point.y) < 0.5)
+        this.point = wanted;
+      this.paintedAt = now;
       this.paint();
+    } else {
+      this.paintedAt = performance.now();
     }
   }
   private paint() {

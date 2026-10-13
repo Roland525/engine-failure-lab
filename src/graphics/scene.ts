@@ -452,7 +452,7 @@ export class LabScene {
       this.workshopGroup.visible = this.model.view !== "X-Ray";
     const previousAngle = this.model.crank.rotation.x;
     const previousHead = this.model.head.position.y;
-    const previousShift = this.model.group.position.x;
+    const previousShift = this.model.powertrain.position.y;
     this.model.update(s, dt);
     this.hammerAge += dt;
     this.hammer.visible = this.hammerAge < 0.42;
@@ -476,7 +476,7 @@ export class LabScene {
       this.model.damageChanged ||
       Math.abs(previousAngle - this.model.crank.rotation.x) > 1e-6 ||
       Math.abs(previousHead - this.model.head.position.y) > 1e-6 ||
-      Math.abs(previousShift - this.model.group.position.x) > 1e-6;
+      Math.abs(previousShift - this.model.powertrain.position.y) > 1e-6;
     // Small hardware receives shadows; only castings/pistons/rods cast them.
     // Throttle the shadow pass independently from fluid/mechanical animation.
     this.shadowAge += Math.min(Math.max(0, dt), 0.1);

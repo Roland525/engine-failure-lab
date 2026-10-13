@@ -80,8 +80,8 @@ export function remasterHardware(
   pipe(
     "Exhaust collector into turbine inlet",
     [
-      [1.73, 1.91, 1.17],
-      [1.9, 2.12, 1.19],
+      [1.8, 2.14, 1.1],
+      [1.9, 2.18, 1.16],
       [2.0, 2.26, 1.19],
     ],
     0.11,
@@ -217,25 +217,24 @@ export function remasterHardware(
     "painted",
     true,
   ).name = "Air-filter support bracket";
-  // Fan motor spider sits behind the blade plane: no blades cross the stationary struts.
-  for (let i = 0; i < 3; i++) {
-    const angle = (i * Math.PI * 2) / 3;
-    const strut = b.box(
-      [0.045, 0.49, 0.04],
-      [-2.23, 1.69 + Math.cos(angle) * 0.34, Math.sin(angle) * 0.34],
-      0x29302d,
+  // Two slender cross braces are clearly stationary, unlike the old three-blade spider.
+  for (const z of [-0.36, 0.36]) {
+    const brace = b.box(
+      [0.03, 0.05, 0.54],
+      [-2.255, 1.69, z],
+      0x313936,
       "coolant",
       b.root,
       "plastic",
       true,
     );
-    strut.rotation.x = angle;
-    strut.userData.impactTarget = "fan";
+    brace.name = "Stationary fan motor cross brace";
+    brace.userData.impactTarget = "fan";
   }
   const motor = b.cylinder(
-    0.14,
+    0.09,
     0.11,
-    [-2.21, 1.69, 0],
+    [-2.27, 1.69, 0],
     0x252d29,
     "coolant",
     b.root,
@@ -243,11 +242,11 @@ export function remasterHardware(
     true,
   );
   motor.rotation.z = Math.PI / 2;
-  motor.name = "Fan motor on stationary rear spider";
+  motor.name = "Fan motor on stationary cross brace";
   motor.userData.impactTarget = "fan";
   b.pipe(
     [
-      [-2.21, 1.69, 0],
+      [-2.27, 1.69, 0],
       [-2.22, 1.39, 0.3],
       [-2.55, 1.15, 0.87],
     ],
@@ -263,6 +262,11 @@ export function remasterHardware(
   const sump = b.zones.find((z) => z.mesh.name === "Wet sump oil pan")!;
   sump.mesh.userData.impactMaterial = "thin";
   sump.mesh.userData.impactThickness = 1.2;
+  // Satin painted sheet catches the dent's changing normals and folded edges.
+  sump.base.setHex(0x596359);
+  sump.mesh.material = b.material(0x596359, "oil", "painted", -1, true, false);
+  sump.metalness = 0.18;
+  sump.roughness = 0.48;
   const plug = b.cylinder(
     0.05,
     0.055,
@@ -294,17 +298,16 @@ export function remasterHardware(
   // Side cast bosses, with machined core-plug rings, break up the flat slab silhouette.
   for (let i = 0; i < 4; i++) {
     const x = -1.26 + i * 0.84;
-    b.box(
-      [0.65, 0.1, 0.075],
-      [x, 1.4, 0.661],
+    b.ring(
+      0.125,
+      0.016,
+      [x, 1.75, 0.71],
       0x697771,
       "block",
       b.root,
       "cast",
       true,
-      -1,
-      0.023,
-    );
+    ).name = "Cast core plug boss";
   }
   // Cast cover raised lettering rails are attached to the cam humps.
   const plate = b.box(

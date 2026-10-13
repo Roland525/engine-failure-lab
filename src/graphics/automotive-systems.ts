@@ -2,6 +2,7 @@ import * as T from "three";
 import { AssemblyBuilder, type Point, type ZoneName } from "./geometry";
 import type { EngineState } from "../core/types";
 import { cylinderX } from "./detailing";
+import { connectedPipe } from "./assembly-connections";
 
 /** Connected air, coolant, fuel and control circuits on a longitudinal test installation. */
 export class AutomotiveSystems {
@@ -83,7 +84,8 @@ export class AutomotiveSystems {
           "steel",
           true,
         ).name = "Filter retaining clip";
-    hose(
+    connectedPipe(
+      b,
       "Filtered air to compressor inlet",
       [
         [2.38, 2.27, -0.21],
@@ -91,6 +93,8 @@ export class AutomotiveSystems {
         [2.15, 1.95, 0.54],
       ],
       0.17,
+      "Air filter housing",
+      "Compressor scroll housing",
     );
     b.box(
       [0.06, 0.09, 0.1],
@@ -126,7 +130,7 @@ export class AutomotiveSystems {
         true,
         -1,
         0.06,
-      ).name = "Intercooler end tank";
+      ).name = z > 0 ? "Intercooler hot end tank" : "Intercooler cold end tank";
     b.bolts(
       [
         [-2.97, 0.94, -0.88],
@@ -157,32 +161,45 @@ export class AutomotiveSystems {
       mesh: fins,
       detail: true,
     });
-    hose(
+    connectedPipe(
+      b,
       "Compressor outlet to intercooler",
       [
         [2.15, 1.58, 0.7],
-        [2.24, 1.18, 1.52],
-        [0.2, 1.02, 1.65],
-        [-2.23, 1.06, 1.45],
-        [-2.97, 1.29, 0.87],
+        [2.3, 1.34, 1.12],
+        [2.35, 0.76, 1.18],
+        [0.2, 0.72, 1.18],
+        [-2.33, 0.78, 1.18],
+        [-2.97, 1.29, 0.97],
       ],
-      0.105,
+      0.083,
+      "Compressor tangential outlet neck",
+      "Intercooler hot end tank",
       "other",
-      0x393e39,
+      "steel",
+      0x7c8374,
     );
-    hose(
+    connectedPipe(
+      b,
       "Intercooler outlet to throttle",
       [
-        [-2.97, 1.29, -0.87],
-        [-2.45, 1.07, -1.54],
-        [-0.5, 1.07, -1.57],
-        [1.75, 1.4, -1.57],
-        [1.85, 2.21, -1.16],
+        [-2.97, 1.29, -0.97],
+        [-2.4, 0.78, -1.3],
+        [-0.4, 0.75, -1.3],
+        [1.94, 0.85, -1.42],
+        [2.4, 1.4, -1.48],
+        [2.4, 2.17, -1.35],
+        [2.08, 2.17, -1.35],
       ],
-      0.11,
+      0.09,
+      "Intercooler cold end tank",
+      "Electronic throttle body",
+      "other",
+      "steel",
+      0x7c8374,
     );
     const throttleBody = new T.Group();
-    throttleBody.position.set(1.65, 2.21, -1.16);
+    throttleBody.position.set(1.88, 2.17, -1.35);
     b.root.add(throttleBody);
     b.mesh(
       b.geometry("throttle-body-bore", () => {
@@ -253,6 +270,29 @@ export class AutomotiveSystems {
     }
 
     // Fuel rail attaches to four injectors at the intake ports, not the exhaust side.
+    const fuelSocket = b.cylinder(
+      0.055,
+      0.1,
+      [-2.1, 0.48, -1.3],
+      0x8e967f,
+      "other",
+      b.root,
+      "steel",
+      true,
+    );
+    fuelSocket.name = "Test-cell fuel supply socket";
+    b.pipe(
+      [
+        [-2.1, 0.43, -1.3],
+        [-2.1, 0.27, -1.3],
+      ],
+      0.025,
+      0x384137,
+      "other",
+      b.root,
+      "rubber",
+      true,
+    ).name = "Underfloor fuel supply";
     hose(
       "Fuel feed to injection rail",
       [
@@ -416,8 +456,7 @@ export class AutomotiveSystems {
         [-2.07, 0.97, 0.85],
         [-1.85, 1.43, -0.86],
         [-1.55, 1.91, -0.9],
-        [0, 2.75, -0.85],
-        [1.59, 2.48, -1.07],
+        [-1.58, 2.74, -0.84],
       ],
       0.024,
       rubber,
@@ -428,6 +467,20 @@ export class AutomotiveSystems {
     );
     loom.name = "Engine ECU wiring loom";
     loom.userData.electrical = true;
+    const mainHarness = b.pipe(
+      [
+        [-1.58, 2.74, -0.84],
+        [1.59, 2.74, -0.84],
+      ],
+      0.021,
+      rubber,
+      "other",
+      b.root,
+      "rubber",
+      true,
+    );
+    mainHarness.name = "Injector and ignition main harness";
+    mainHarness.userData.electrical = true;
     for (let i = 0; i < 4; i++) {
       const x = cylinderX(i);
       b.pipe(
@@ -455,7 +508,7 @@ export class AutomotiveSystems {
     }
     b.pipe(
       [
-        [-1.35, 1.29, -1.02],
+        [-1.8, 1.29, -1.02],
         [-1.6, 1.4, -1.1],
         [-1.85, 1.08, -0.86],
         [-2.08, 0.98, 0.87],

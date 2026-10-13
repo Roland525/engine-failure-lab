@@ -13,6 +13,7 @@ import { BearingWear } from "./bearing-wear";
 import { EnginePresence, refineCastings } from "./presence";
 import { AutomotiveSystems } from "./automotive-systems";
 import { remasterHardware } from "./remaster-hardware";
+import { buildExhaustDestination } from "./assembly-connections";
 import {
   buildCastings,
   buildInternals,
@@ -29,6 +30,7 @@ const valveDuration = (220 / 180) * Math.PI;
 
 export class EngineModel implements EngineRig {
   readonly group = new T.Group();
+  readonly powertrain = new T.Group();
   readonly oilSystem = new OilSystem();
   readonly head = new T.Group();
   readonly cover = new T.Group();
@@ -37,6 +39,7 @@ export class EngineModel implements EngineRig {
   readonly turboRotor = new T.Group();
   readonly fan = new T.Group();
   readonly gears: EngineRig["gears"] = [];
+  readonly belts: EngineRig["belts"] = [];
   readonly zones: Zone[];
   readonly pistons: T.Mesh[] = [];
   readonly rods: T.Mesh[] = [];
@@ -71,12 +74,58 @@ export class EngineModel implements EngineRig {
     buildInternals(b, this);
     buildTimingAndAccessories(b, this);
     buildInduction(b, this);
+    const moving = new Set(
+      this.group.children.filter((o) => o !== this.oilSystem.group),
+    );
     buildCooling(b, this);
+    const beforeCasting = new Set(this.group.children);
     refineCastings(b, this);
+    for (const o of this.group.children)
+      if (!beforeCasting.has(o)) moving.add(o);
     this.gearbox = new Gearbox(b, this.crank);
     this.electrical = new ElectricalHardware(b);
+    const beforeSystems = new Set(this.group.children);
     this.systems = new AutomotiveSystems(b);
+    for (const o of this.group.children) {
+      if (beforeSystems.has(o)) continue;
+      if (
+        /Air filter|Filter retaining|fuel injector|injector connector|injection rail|Injector control|ignition main harness|Thermostat outlet|Coolant pump|Engine control|Harness retaining|coil wiring/i.test(
+          o.name,
+        ) ||
+        o === this.systems.thermostat
+      )
+        moving.add(o);
+    }
+    const beforeHardware = new Set(this.group.children);
     remasterHardware(b, this, this.gearbox.output);
+    for (const o of this.group.children) {
+      if (beforeHardware.has(o)) continue;
+      if (
+        o.userData.gearbox ||
+        /Turbine|Compressor|Exhaust collector|Air-filter|Sump drain|Cast core/.test(
+          o.name,
+        )
+      )
+        moving.add(o);
+    }
+    buildExhaustDestination(b);
+    moving.add(this.gearbox.group);
+    const gearboxPuddle = this.gearbox.group.getObjectByName(
+      "Gearbox seal oil puddle",
+    );
+    if (gearboxPuddle) this.group.attach(gearboxPuddle);
+    // Radiator, fan and extraction stay on the stand. Only the engine and its
+    // mounted parts move on the rubber isolators; hoses accommodate that motion.
+    this.powertrain.name = "Engine and transmission on elastic mounts";
+    this.group.add(this.powertrain);
+    for (const o of moving) this.powertrain.add(o);
+    this.powertrain.add(this.oilSystem.internal);
+    const starter = this.group.getObjectByName(
+      "Cutaway electric starter motor",
+    );
+    if (starter) this.powertrain.attach(starter);
+    const throttle = this.systems.throttle.parent;
+    if (throttle) this.powertrain.attach(throttle);
     // Surfaces with different thermal reservoirs need independent materials.
     const thermalMaterials = new Map<string, T.Material>();
     for (const z of this.zones) {
@@ -302,9 +351,7 @@ export class EngineModel implements EngineRig {
       this.explodedAmount = this.explodedTarget;
     this.head.position.y = this.explodedAmount * 1.05;
     this.cover.position.y = this.explodedAmount * 1.78;
-    const belt = this.group.children.find(
-      (o) => o.name === "Toothed timing belt",
-    );
+    const belt = this.group.getObjectByName("Toothed timing belt");
     if (belt)
       belt.visible =
         this.explodedAmount < 0.03 &&
@@ -352,6 +399,8 @@ export class EngineModel implements EngineRig {
     this.fan.rotation.x = s.fanAngle ?? s.time * s.fanSpeed * 35;
     for (const gear of this.gears) gear.group.rotation.x = a * gear.ratio;
     this.impacts.restoreSources();
+    for (const belt of this.belts)
+      belt.update((s.crankCycles ?? 0) * Math.PI * 4 + a);
     this.gearbox.update(s, a);
     this.electrical.update(s, this.view === "X-Ray");
     this.systems.update(s);
@@ -362,8 +411,8 @@ export class EngineModel implements EngineRig {
       this.setView(this.view);
     this.bearingWear.update(s, this.view);
     this.gearbox.damage.highlight(s);
-    this.group.rotation.set(movement.roll, movement.yaw, 0);
-    this.group.position.y = movement.heave;
+    this.powertrain.rotation.set(movement.roll, movement.yaw, 0);
+    this.powertrain.position.y = movement.heave;
     this.positionSelection();
     this.oilSystem.update(s, this.explodedAmount);
     this.impactLeaks.update(s, this.group);

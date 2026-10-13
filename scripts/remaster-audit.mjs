@@ -43,6 +43,10 @@ try {
     ["fan", [-0.6, 2.4, 2], [-2.4, 1.69, 0]],
     ["gearbox", [5.6, 2.9, 3.6], [3.3, 1.05, -0.25]],
     ["floor", [-3.5, 1.6, 4.8], [0.5, 0.5, 0]],
+    ["intake", [0, 3.5, -4.3], [0, 2.1, -1.1]],
+    ["fan-clear", [-1.9, 1.8, 1.1], [-2.38, 1.69, 0]],
+    ["exhaust", [3.8, 3.0, 5.4], [2.5, 1.6, 1.15]],
+    ["belts", [-4.2, 2.6, 3.8], [-1.91, 1.9, 0]],
   ]) {
     await page.evaluate(
       ({ position, target }) => {
@@ -119,15 +123,13 @@ try {
       await page.evaluate((gear) => {
         auditLab.engine.state.gear = gear;
       }, gear);
-      await page.waitForTimeout(100);
-      const pose = await page
-        .locator("#lever-shaft")
-        .evaluate((line) => ({
-          x1: +line.getAttribute("x1"),
-          y1: +line.getAttribute("y1"),
-          x2: +line.getAttribute("x2"),
-          y2: +line.getAttribute("y2"),
-        }));
+      await page.waitForTimeout(850);
+      const pose = await page.locator("#lever-shaft").evaluate((line) => ({
+        x1: +line.getAttribute("x1"),
+        y1: +line.getAttribute("y1"),
+        x2: +line.getAttribute("x2"),
+        y2: +line.getAttribute("y2"),
+      }));
       assert.deepEqual([pose.x1, pose.y1], [60, 55]);
       assert(Math.hypot(pose.x2 - pose.x1, pose.y2 - pose.y1) <= 54);
       await page
