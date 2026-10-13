@@ -1,0 +1,903 @@
+/* A pocket workbench: the 3D host keeps its size while the panels switch. */
+.mobile-cockpit,
+.touch-help {
+  display: none;
+}
+
+@media (max-width: 650px), (max-width: 960px) and (max-height: 500px) {
+  :root {
+    --mobile-header: 62px;
+    --mobile-nav: calc(68px + env(safe-area-inset-bottom, 0px));
+    --mobile-dock: 166px;
+  }
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+  #app {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  button,
+  select,
+  summary,
+  input {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    touch-action: manipulation;
+  }
+  header {
+    height: var(--mobile-header);
+    min-height: var(--mobile-header);
+    padding: 0 12px;
+    gap: 8px;
+    z-index: 2;
+  }
+  .brand {
+    font-size: 19px;
+    gap: 8px;
+    letter-spacing: 0.3px;
+  }
+  .brand small {
+    font-size: 6px;
+    letter-spacing: 0.15px;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 34px;
+    font-size: 25px;
+  }
+  .header-middle,
+  .header-actions #rp,
+  .header-actions button span {
+    display: none;
+  }
+  .header-actions {
+    gap: 5px;
+  }
+  .header-actions button,
+  .help-button {
+    width: 44px;
+    height: 44px !important;
+    padding: 0;
+    font-size: 18px;
+  }
+  .help-button {
+    border-radius: 12px;
+  }
+  #app main,
+  #app.focus-mode main {
+    display: block;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+    margin-bottom: var(--mobile-nav);
+  }
+  #app .viewport,
+  #app.focus-mode .viewport {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    min-height: 0;
+    visibility: hidden;
+  }
+  #app[data-mobile-section="scene-section"] .viewport {
+    visibility: visible;
+  }
+  #scene {
+    bottom: var(--mobile-dock);
+  }
+  #app .scene-top {
+    top: 14px;
+    left: 14px;
+    right: 14px;
+  }
+  .scene-top .eyebrow {
+    display: none;
+  }
+  #app .scene-top h1 {
+    font-size: 25px;
+    margin: 0 0 5px;
+    line-height: 1;
+  }
+  #app .scene-top h1 .touch-help {
+    font-size: 22px;
+    letter-spacing: 0;
+  }
+  .scene-top p {
+    font-size: 11px;
+  }
+  .state-pill {
+    min-width: 61px;
+    font-size: 9px;
+    padding: 8px;
+  }
+  #app .view-tabs {
+    top: 68px;
+    left: 10px;
+    right: 10px;
+    padding: 3px;
+    gap: 2px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-color: #52716b;
+  }
+  .view-tabs::-webkit-scrollbar,
+  .camera-presets::-webkit-scrollbar {
+    display: none;
+  }
+  #app .view-tabs button {
+    flex: 1 0 auto;
+    min-height: 44px;
+    font-size: 11px;
+    padding: 8px 10px;
+    white-space: nowrap;
+  }
+  #app .view-legend {
+    top: 127px;
+    left: 14px;
+    right: 14px;
+    font-size: 7px;
+    line-height: 1.6;
+  }
+  #app .warnings {
+    top: 151px;
+    left: 14px;
+    right: 68px;
+    max-height: 95px;
+    overflow: hidden;
+  }
+  .warnings span {
+    font-size: 11px;
+    padding: 7px 9px;
+  }
+  #app .scene-tools {
+    top: 150px;
+    right: 10px;
+    bottom: auto;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #app .scene-tools button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 21px;
+    border-radius: 12px;
+  }
+  #app .scene-tools button span {
+    display: none;
+  }
+  #app .scene-bottom {
+    left: 10px;
+    right: 10px;
+    bottom: calc(var(--mobile-dock) + 10px);
+    display: block;
+  }
+  .camera-presets {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: flex-start;
+  }
+  #app .camera-presets button {
+    flex: 1 0 62px;
+    min-height: 44px;
+    font-size: 11px;
+    padding: 9px 7px;
+    background: #13262ee8;
+  }
+  .orbit-help {
+    display: block;
+    position: static;
+    text-align: center;
+    font-size: 9px;
+    margin-bottom: 8px;
+  }
+  .mouse-help {
+    display: none;
+  }
+  .touch-help {
+    display: inline;
+  }
+  .corner-label {
+    display: none;
+  }
+  .mobile-cockpit {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--mobile-dock);
+    padding: 10px 14px 6px;
+    background: linear-gradient(145deg, #203337, #14252b);
+    border-top: 1px solid #58776e;
+    box-shadow: 0 -8px 28px #08151b55;
+  }
+  .mobile-readings {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 8px;
+  }
+  .mobile-readings > div + div {
+    border-left: 1px solid #3b5557;
+    padding-left: 14px;
+  }
+  .mobile-readings span {
+    display: block;
+    font: 8px var(--mono);
+    letter-spacing: 0.3px;
+    color: #b2c4be;
+  }
+  .mobile-readings small {
+    color: #7f9a99;
+    font-size: 8px;
+  }
+  .mobile-readings strong {
+    display: block;
+    font:
+      27px/1.1 "Barlow Condensed",
+      sans-serif;
+    color: #dbede2;
+    padding-top: 3px;
+  }
+  .mobile-readings > div:first-child strong {
+    color: var(--orange);
+  }
+  .mobile-readings strong.danger {
+    color: var(--red);
+  }
+  .mobile-engine-buttons {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 7px;
+  }
+  .mobile-engine-buttons button {
+    min-height: 44px;
+    font-size: 12px;
+    padding: 8px 3px;
+    border-radius: 9px;
+  }
+  #mobile-stop {
+    color: #efb2a4;
+    background: #382f2c;
+    border-color: #76594f;
+  }
+  .mobile-gas {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 44px;
+    font: 10px var(--mono);
+  }
+  .mobile-gas output {
+    color: var(--orange);
+    width: 36px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  #mobile-throttle {
+    flex: 1;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    background: transparent;
+    border-radius: 0;
+    --gas: 0%;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  #mobile-throttle::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 4px;
+    background: linear-gradient(
+      to right,
+      var(--orange) 0 var(--gas),
+      #4b6466 var(--gas) 100%
+    );
+  }
+  #mobile-throttle::-webkit-slider-thumb {
+    margin-top: -9px;
+  }
+  #mobile-throttle::-moz-range-track {
+    height: 6px;
+    border-radius: 4px;
+    background: #4b6466;
+  }
+  #mobile-throttle::-moz-range-progress {
+    height: 6px;
+    background: var(--orange);
+  }
+  #app .setup-panel,
+  #app .telemetry-panel {
+    display: none;
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    padding: 20px 18px;
+    border: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  #app[data-mobile-section="setup-section"] .setup-panel {
+    display: flex;
+  }
+  #app[data-mobile-section="telemetry-section"] .telemetry-panel {
+    display: block;
+    padding-bottom: 240px;
+  }
+  .panel-title {
+    font-size: 11px;
+    margin-bottom: 18px;
+  }
+  .setup-panel .setup-scroll {
+    flex: 1;
+    min-height: 80px;
+    overflow: auto;
+  }
+  .setup-panel .preset-note {
+    font-size: 12px;
+    min-height: 36px;
+    line-height: 1.5;
+  }
+  #preset,
+  #oilGrade {
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .preset-row button {
+    width: 46px;
+  }
+  .setup-tabs button,
+  .telemetry-tabs button,
+  .cylinder-selector button {
+    min-height: 44px;
+    font-size: 13px !important;
+  }
+  .setup-group summary {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .setting-caption label {
+    font-size: 13px;
+  }
+  .info-button {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -8px 0;
+    font-size: 13px;
+  }
+  .precise-control,
+  .driver-controls .precise-control {
+    min-height: 46px;
+    height: 46px;
+  }
+  .precise-control > button,
+  .driver-controls .precise-control > button {
+    width: 44px;
+    min-height: 44px;
+    font-size: 21px;
+  }
+  .precise-control > input,
+  .driver-controls .precise-control > input {
+    font-size: 16px;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .setup-panel input[type="range"],
+  .driver-controls input[type="range"],
+  .modal input[type="range"],
+  #replay-scrub {
+    height: 44px;
+    padding: 19px 0;
+    background-clip: content-box;
+    margin: 7px 0 0;
+  }
+  .check {
+    min-height: 44px;
+    font-size: 13px;
+  }
+  input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  .wide,
+  .rebuild {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .telemetry-panel .rpm-block {
+    margin-top: 0;
+    padding-bottom: 20px;
+  }
+  #rpm {
+    font-size: 66px;
+  }
+  .telemetry-panel .rpm-block .eyebrow {
+    font-size: 10px;
+  }
+  #app .telemetry-tabs {
+    margin: 0 0 15px;
+  }
+  #app .telemetry-panel #overview-panel,
+  #app .telemetry-panel #cylinder-panel {
+    margin-top: 0;
+  }
+  .telemetry-panel .metrics {
+    grid-template-columns: 1fr 1fr;
+    gap: 0 18px;
+  }
+  .telemetry-panel .metric {
+    flex-wrap: wrap;
+    padding: 14px 0;
+    gap: 4px;
+  }
+  .telemetry-panel .metric > span {
+    width: 100%;
+    font-size: 12px;
+  }
+  .telemetry-panel .metric b {
+    margin-left: 0;
+    font-size: 23px;
+  }
+  .telemetry-panel #health {
+    display: block;
+  }
+  .telemetry-panel .health-label {
+    display: block;
+    margin-top: 24px;
+  }
+  .telemetry-panel .cylinder-selector {
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .telemetry-panel .cylinder-heading {
+    padding: 8px 0 14px;
+  }
+  .telemetry-panel .cylinder-stats {
+    gap: 12px;
+    margin: 15px 0;
+  }
+  .telemetry-panel .cylinder-stats > div {
+    font-size: 11px;
+  }
+  .telemetry-panel .cylinder-stats b {
+    font-size: 18px;
+  }
+  .telemetry-panel #cylinder-readout > .health-row {
+    display: flex;
+    width: 100%;
+    margin: 12px 0;
+  }
+  .telemetry-panel #cylinder-panel > .wide {
+    min-height: 44px;
+    max-width: none;
+    font-size: 12px;
+  }
+  .telemetry-panel .diagnosis-card {
+    padding: 15px;
+    margin-top: 20px;
+  }
+  .telemetry-panel .diagnosis-card p {
+    font-size: 13px;
+  }
+  .telemetry-panel .diagnosis-card b {
+    font-size: 14px;
+  }
+  #app .bottom-deck {
+    display: contents;
+    border: 0;
+  }
+  #app .driver-controls,
+  #app .graph-panel,
+  #app .log-panel {
+    display: none;
+  }
+  #app[data-mobile-section="controls-section"] .driver-controls {
+    display: block;
+    position: absolute;
+    top: calc(var(--mobile-header) + env(safe-area-inset-top, 0px));
+    bottom: var(--mobile-nav);
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
+    height: auto;
+    padding: 24px 18px !important;
+    background: linear-gradient(145deg, #203237, #15252a);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .engine-buttons {
+    gap: 8px;
+  }
+  .engine-buttons button {
+    min-height: 48px;
+    font-size: 11px;
+    padding: 9px 5px;
+  }
+  .operator-note {
+    margin: 17px 0 8px;
+    height: auto;
+    min-height: 36px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .driver-sliders {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    margin-top: 24px;
+  }
+  .driver-controls .setting-caption label {
+    font-size: 14px;
+  }
+  .transport {
+    margin-top: 26px;
+  }
+  .transport button,
+  .transport select {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .speed-label {
+    font-size: 12px;
+  }
+  #app[data-mobile-section="telemetry-section"] .graph-panel {
+    position: absolute;
+    display: flex;
+    bottom: var(--mobile-nav);
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
+    height: 215px;
+    padding: 16px 18px !important;
+    background: #14252bf5;
+    backdrop-filter: blur(16px);
+    border-top: 1px solid #45655d;
+    box-shadow: 0 -8px 24px #08151b44;
+  }
+  .graph-keys {
+    font-size: 8px;
+    gap: 10px;
+  }
+  .graph-panel .panel-title {
+    margin-bottom: 10px;
+  }
+  .mobile-nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 25;
+    height: var(--mobile-nav);
+    padding: 6px max(8px, env(safe-area-inset-right, 0px))
+      calc(6px + env(safe-area-inset-bottom, 0px))
+      max(8px, env(safe-area-inset-left, 0px));
+    gap: 6px;
+    border-color: #476059;
+    background: #101f26f5;
+  }
+  #app .mobile-nav button {
+    flex: 1;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    color: #9db6b0;
+    padding: 4px;
+    border-radius: 10px;
+    opacity: 1;
+  }
+  .mobile-nav button > span {
+    font:
+      21px/1.1 Barlow,
+      sans-serif;
+  }
+  .mobile-nav svg {
+    width: 22px;
+    height: 22px;
+    display: block;
+  }
+  #app .mobile-nav button.active {
+    color: #f5c777;
+    background: #334037;
+    box-shadow: inset 0 0 0 1px #736b49;
+  }
+  #app footer {
+    display: none;
+  }
+  .toast {
+    top: calc(var(--mobile-header) + env(safe-area-inset-top, 0px) + 8px);
+    bottom: auto;
+    pointer-events: none;
+    font-size: 13px;
+    max-width: calc(100vw - 28px);
+    z-index: 50;
+  }
+  .modal-overlay {
+    align-items: flex-end;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+  .modal {
+    border-radius: 20px 20px 0 0;
+    padding: 20px;
+    max-height: calc(
+      100dvh - 16px - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px)
+    );
+    width: 100%;
+    overscroll-behavior: contain;
+  }
+  .modal-top {
+    position: sticky;
+    top: -20px;
+    padding: 12px 0;
+    margin: -12px 0 12px;
+    background: #24383b;
+    z-index: 1;
+  }
+  .modal-top .eyebrow {
+    font-size: 8px;
+    line-height: 1.5;
+  }
+  .modal-top button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    font-size: 25px;
+    border-radius: 10px;
+  }
+  .modal h2 {
+    font-size: 38px;
+  }
+  .menu-art {
+    width: 62px;
+    height: 62px;
+    font-size: 48px;
+    margin: 16px 0;
+  }
+  .menu-options {
+    margin: 18px 0;
+  }
+  .menu-options button {
+    min-height: 48px;
+  }
+  .modal p {
+    font-size: 14px;
+  }
+  .modal select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .modal button,
+  .part button {
+    min-height: 44px;
+  }
+  .part {
+    gap: 12px;
+  }
+  .part button {
+    font-size: 11px;
+  }
+  #app #failure-panel {
+    top: auto;
+    bottom: var(--mobile-dock);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: calc(100% - var(--mobile-dock) - 64px);
+    padding: 18px;
+    border-radius: 16px 16px 0 0;
+    overscroll-behavior: contain;
+    z-index: 5;
+  }
+  #failure-panel p,
+  #failure-panel ol {
+    font-size: 13px;
+  }
+  #failure-panel button {
+    min-height: 44px;
+  }
+  #app .failure-report {
+    top: 150px;
+    right: 65px;
+    min-height: 44px;
+    font-size: 10px;
+  }
+  #app.focus-mode {
+    --mobile-dock: 0px;
+  }
+  #app.focus-mode .mobile-cockpit {
+    display: none;
+  }
+  #debug {
+    top: calc(var(--mobile-header) + 8px);
+    max-height: calc(100dvh - var(--mobile-header) - var(--mobile-nav) - 16px);
+  }
+}
+
+@media (max-width: 380px) {
+  .brand {
+    font-size: 17px;
+  }
+  .brand small {
+    display: none;
+  }
+  .brand-mark {
+    width: 28px;
+  }
+  #app .scene-top h1 .touch-help {
+    font-size: 18px;
+  }
+}
+@media (max-width: 650px) and (max-height: 700px) {
+  #app .view-legend,
+  .orbit-help {
+    display: none;
+  }
+  #app .scene-top h1 {
+    font-size: 22px;
+  }
+  #app .view-tabs {
+    top: 60px;
+  }
+  #app .warnings,
+  #app .scene-tools {
+    top: 120px;
+  }
+  #app .telemetry-panel {
+    padding-bottom: 195px;
+  }
+  #app[data-mobile-section="telemetry-section"] .graph-panel {
+    height: 175px;
+  }
+}
+@media (max-width: 960px) and (max-height: 500px) and (min-width: 651px) {
+  :root {
+    --mobile-header: 50px;
+    --mobile-dock: 0px;
+    --mobile-nav: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+  .brand small {
+    display: none;
+  }
+  #app:not(.focus-mode) #scene {
+    right: 250px;
+  }
+  .mobile-cockpit {
+    left: auto;
+    width: 250px;
+    height: 100%;
+    border-top: 0;
+    border-left: 1px solid #58776e;
+    padding: 24px 16px;
+    justify-content: center;
+    gap: 15px;
+  }
+  .mobile-engine-buttons {
+    grid-template-columns: 1fr 1fr;
+  }
+  #mobile-start {
+    grid-column: 1 / -1;
+  }
+  .mobile-readings {
+    gap: 8px;
+  }
+  .mobile-readings > div + div {
+    padding-left: 8px;
+  }
+  .mobile-readings span,
+  .mobile-readings small {
+    font-size: 7px;
+  }
+  #app:not(.focus-mode) .scene-top,
+  #app:not(.focus-mode) .view-tabs,
+  #app:not(.focus-mode) .scene-bottom {
+    right: 260px;
+  }
+  #app .scene-top {
+    top: 8px;
+  }
+  #app .scene-top h1 {
+    font-size: 19px;
+  }
+  .scene-top p {
+    display: none;
+  }
+  #app .view-tabs {
+    top: 42px;
+  }
+  #app .view-legend,
+  .orbit-help {
+    display: none;
+  }
+  #app .scene-tools {
+    top: 103px;
+    right: 260px;
+    flex-direction: row;
+  }
+  #app.focus-mode .scene-tools {
+    right: 10px;
+  }
+  #app .scene-bottom {
+    bottom: 8px;
+  }
+  #app .warnings {
+    top: 103px;
+    right: 360px;
+  }
+  #app .mobile-nav button {
+    flex-direction: row;
+    min-height: 44px;
+    gap: 8px;
+  }
+  #app .telemetry-panel {
+    padding-bottom: 20px;
+    padding-right: 45%;
+  }
+  #app[data-mobile-section="telemetry-section"] .graph-panel {
+    left: 58%;
+    height: calc(
+      100dvh - var(--mobile-header) - var(--mobile-nav) -
+        env(safe-area-inset-top, 0px)
+    );
+  }
+  .graph-keys {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .driver-sliders {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 8px;
+  }
+  .operator-note {
+    margin: 10px 0;
+    min-height: 0;
+  }
+  .driver-controls .transport {
+    margin-top: 15px;
+  }
+  #app[data-mobile-section="controls-section"] .driver-controls {
+    padding: 14px 22px !important;
+  }
+  #app #failure-panel {
+    right: 258px;
+    max-height: calc(100% - 45px);
+  }
+  #app .failure-report {
+    top: 103px;
+    right: 360px;
+  }
+  .modal-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+  .modal {
+    max-width: 600px;
+    border-radius: 16px;
+  }
+}

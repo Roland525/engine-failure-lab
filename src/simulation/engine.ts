@@ -1,0 +1,752 @@
+import type { EngineState, Setup, LabEvent, FailureType } from "../core/types";
+import { clamp, approach } from "../core/math";
+import { defaultSetup, oilGrades, factor, failures } from "../data/catalog";
+import { stepDrivetrain } from "./drivetrain";
+import { stepElectrical } from "./electrical";
+import { freshTransmission, shiftTransmission } from "./transmission";
+import { stepAirManagement } from "./air-management";
+import { stepThermalManagement } from "./thermal-management";
+import { lowOilPressure } from "../core/engine-readings";
+// Constant engine inertia in every gear; drivetrain reaction is a separate torque.
+const rpmPerTorqueSecond = 42;
+
+/** Stable per-cylinder ignition dropout for one complete 720-degree cycle. */
+function firingSample(seed: number, cycle: number, cylinder: number) {
+  let hash =
+    (seed ^
+      Math.imul(cycle + 1, 0x9e3779b1) ^
+      Math.imul(cylinder + 1, 0x85ebca6b)) >>>
+    0;
+  hash = Math.imul(hash ^ (hash >>> 16), 0x7feb352d);
+  hash = Math.imul(hash ^ (hash >>> 15), 0x846ca68b);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
+}
+export class Engine {
+  setup: Setup;
+  state: EngineState;
+  ignition = false;
+  starter = false;
+  throttle = 0;
+  clutch = 0;
+  brake = 0;
+  events: LabEvent[] = [];
+  private warningTimes = new Map<string, number>();
+  private starterWasEngaged = false;
+  constructor(
+    setup: Setup = defaultSetup,
+    public seed = 42,
+  ) {
+    this.setup = {
+      ...structuredClone(defaultSetup),
+      ...structuredClone(setup),
+    };
+    this.state = this.fresh();
+  }
+  private fresh(): EngineState {
+    const t = this.setup.ambient;
+    return {
+      time: 0,
+      runningTime: 0,
+      tick: 0,
+      status: "OFF",
+      seized: false,
+      activeCylinders: 4,
+      starterEngaged: false,
+      starterRequested: false,
+      batteryCharge: this.setup.batteryCharge ?? 100,
+      batteryVoltage:
+        this.setup.batteryConnected === false
+          ? 0
+          : 10.8 + (this.setup.batteryCharge ?? 100) * 0.018,
+      starterCurrent: 0,
+      starterAngle: 0,
+      gear: 0,
+      speedKph: 0,
+      clutch: 0,
+      brake: 0,
+      gearboxTemp: t,
+      driveTorque: 0,
+      clutchTemp: t,
+      shiftRemaining: 0,
+      shiftEvent: 0,
+      shiftRejected: false,
+      automaticClutch: 0,
+      transmission: freshTransmission(this.setup),
+      drivelineAngle: 0,
+      rpm: 0,
+      angle: 0,
+      crankCycles: 0,
+      torque: 0,
+      power: 0,
+      boost: 0,
+      afr: this.setup.afr,
+      oilPressure: 0,
+      oilFlow: 0,
+      coolantFlow: 0,
+      intakeFlow: 0,
+      fanSpeed: 0,
+      oilTemp: t,
+      coolantTemp: t,
+      radiatorTemp: t,
+      intakeTemp: t,
+      blockTemp: t,
+      headTemp: t,
+      exhaustTemp: t,
+      exhaustGasTemp: t,
+      coolantLevel: this.setup.coolant,
+      turboTemp: t,
+      friction: 0,
+      vibration: 0,
+      wear: 0,
+      stress: 0,
+      peakRpm: 0,
+      peakStress: 0,
+      fuelCut: false,
+      throttle: 0,
+      throttlePlate: 0,
+      manifoldPressureKpa: 101,
+      idleTargetRpm: 850,
+      idleIntegrator: 0,
+      overrunCut: false,
+      thermostatOpen: 0,
+      radiatorFlow: 0,
+      startAttempts: 0,
+      startWarmth: 0,
+      oilLevel: this.setup.oil,
+      oilSpilled: 0,
+      oilLeak: 0,
+      oilLeakTime: -1,
+      oilSpray: 0,
+      crankcasePressure: 0,
+      limiterStress: 0,
+      oilQuality: 1,
+      cylinders: Array.from({ length: 4 }, () => ({
+        compression: 1,
+        temp: t,
+        piston: 1,
+        rod: 1,
+        bearing: 1,
+        valve: 1,
+        knock: 0,
+        lubrication: 0,
+        oilFilm: this.setup.oil > 0 ? 0.85 : 0.08,
+        bearingTemp: t,
+        combustion: 0,
+      })),
+      health: { crank: 1, turbo: 1, oilPump: 1, cooling: 1, headGasket: 1 },
+      warnings: [],
+      faults: [],
+    };
+  }
+  repair() {
+    this.state = this.fresh();
+    this.ignition = false;
+    this.starter = false;
+    this.starterWasEngaged = false;
+    this.throttle = 0;
+    this.clutch = 0;
+    this.brake = 0;
+    this.events = [];
+    this.warningTimes.clear();
+  }
+  configure(patch: Partial<Setup>) {
+    Object.assign(this.setup, patch);
+    const box = this.state.transmission;
+    if (box) {
+      if (patch.gearboxOil !== undefined)
+        box.oilLevel = clamp(patch.gearboxOil, 0, 3);
+      if (patch.gearCondition !== undefined)
+        box.gears[clamp(Math.round(this.setup.damagedGear ?? 2), 1, 5) - 1] =
+          clamp(patch.gearCondition);
+      if (patch.gearboxBearingCondition !== undefined)
+        box.bearing = clamp(patch.gearboxBearingCondition);
+      if (patch.synchronizerCondition !== undefined)
+        box.synchronizer = clamp(patch.synchronizerCondition);
+    }
+    if (patch.oil !== undefined) this.state.oilLevel = clamp(patch.oil, 0, 8);
+    if (patch.coolant !== undefined)
+      this.state.coolantLevel = clamp(patch.coolant, 0, 100);
+    if (patch.batteryCharge !== undefined)
+      this.state.batteryCharge = clamp(patch.batteryCharge, 0, 100);
+    if (
+      patch.ambient !== undefined &&
+      this.state.rpm === 0 &&
+      !this.state.failure
+    ) {
+      const s = this.state,
+        t = this.setup.ambient;
+      s.oilTemp =
+        s.headTemp =
+        s.blockTemp =
+        s.coolantTemp =
+        s.radiatorTemp =
+        s.intakeTemp =
+        s.exhaustTemp =
+        s.exhaustGasTemp =
+        s.turboTemp =
+        s.gearboxTemp =
+        s.clutchTemp =
+          t;
+      for (const cylinder of s.cylinders)
+        cylinder.temp = cylinder.bearingTemp = t;
+      s.startWarmth = 0;
+      s.startAttempts = 0;
+      s.thermostatOpen = 0;
+      s.radiatorFlow = 0;
+      s.idleIntegrator = 0;
+      s.throttlePlate = 0;
+      s.manifoldPressureKpa = 101;
+      this.starterWasEngaged = false;
+    }
+  }
+  setGear(gear: number): void {
+    if (!Number.isFinite(gear)) return;
+    const s = this.state,
+      target = clamp(Math.round(gear), 0, 5);
+    if ((s.shiftRemaining ?? 0) > 0 || target === s.gear) return;
+    if (target > 0 && (s.transmission?.synchronizer ?? 1) < 0.12) {
+      s.shiftRejected = true;
+      this.log(
+        "Механизм выбора передач повреждён: передача не включается",
+        "warning",
+      );
+      return;
+    }
+    s.shiftRejected = false;
+    s.pendingGear = target;
+    s.shiftRemaining = shiftTransmission(s, target);
+    s.automaticClutch = 1;
+    s.shiftEvent = (s.shiftEvent ?? 0) + 1;
+    this.log(`SHIFT ${s.gear} → ${target}`);
+  }
+  serviceTransmission() {
+    this.configure({
+      gearboxOil: 2,
+      gearboxLeak: 0,
+      gearCondition: 1,
+      gearboxBearingCondition: 1,
+      synchronizerCondition: 1,
+      clutchHealth: 1,
+    });
+    this.state.transmission = freshTransmission(this.setup);
+    this.state.gear = 0;
+    this.state.pendingGear = undefined;
+    this.state.shiftRemaining = 0;
+    this.state.shiftRejected = false;
+    this.state.driveTorque = 0;
+    this.state.automaticClutch = 0;
+    this.log(
+      "Коробка обслужена: масло, шестерни, подшипники и механизм выбора восстановлены",
+    );
+  }
+  log(message: string, kind: LabEvent["kind"] = "info") {
+    this.events.push({ time: this.state.time, message, kind });
+    if (this.events.length > 60) this.events.shift();
+  }
+  forceFailure(type: FailureType = "rod") {
+    this.fail(type, 0);
+  }
+  private fail(type: FailureType, cylinder: number) {
+    const s = this.state;
+    if (s.faults.some((f) => f.type === type && f.cylinder === cylinder))
+      return;
+    const failure = {
+      angle: s.angle,
+      type,
+      time: s.time,
+      cylinder,
+      rpm: s.rpm,
+      cause: failures[type].cause,
+      chain: [...failures[type].chain],
+    };
+    s.faults.push(failure);
+    s.failure = failure;
+    const x = s.cylinders[cylinder];
+    // In this sandbox a broken reciprocating part jams the crankcase; an
+    // isolated bent valve, leaking gasket or turbo shaft can be restarted.
+    if (type === "bearing" || type === "rod" || type === "piston")
+      s.seized = true;
+    if (type === "bearing") x.bearing = Math.min(x.bearing, 0.1);
+    if (type === "rod") x.rod = Math.min(x.rod, 0.1);
+    if (type === "piston") x.piston = Math.min(x.piston, 0.1);
+    if (type === "valve") x.valve = Math.min(x.valve, 0.1);
+    if (type === "gasket")
+      s.health.headGasket = Math.min(s.health.headGasket, 0.1);
+    if (type === "turbo") s.health.turbo = Math.min(s.health.turbo, 0.1);
+    this.updateCompression();
+    if (s.seized) {
+      s.status = "FAILED";
+      s.torque = 0;
+      s.power = 0;
+    }
+    // A local valve, gasket or turbo fault reduces the next combustion/torque
+    // calculation. Only the actual RPM/combustion balance may stall the engine.
+    if ((type === "rod" || type === "piston") && s.oilLevel > 0) {
+      if (s.oilLeakTime < 0) s.oilLeakTime = s.time;
+      s.oilLeak = 1;
+      s.oilSpray = clamp(s.oilLevel / 2) * clamp(s.rpm / 4000);
+    }
+    this.log(failures[type].title, "failure");
+    if (type === "bearing") {
+      s.cylinders[cylinder].rod = clamp(s.cylinders[cylinder].rod - 0.45);
+      s.health.crank = clamp(s.health.crank - 0.5);
+    }
+  }
+  private updateCompression() {
+    const s = this.state;
+    for (let i = 0; i < s.cylinders.length; i++) {
+      const x = s.cylinders[i];
+      const bent = s.faults.some((f) => f.type === "valve" && f.cylinder === i);
+      x.compression = clamp(
+        Math.min(1, 0.5 + x.piston, 0.7 + x.valve) *
+          (bent ? 0.12 : 1) *
+          (s.health.headGasket < 0.15 ? 0.62 : 1),
+        0.05,
+        1,
+      );
+    }
+    s.activeCylinders = s.seized
+      ? 0
+      : s.cylinders.filter((x) => x.compression > 0.25).length;
+  }
+  step(dt: number) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    const s = this.state,
+      c = this.setup;
+    s.time += dt;
+    s.tick++;
+    // Accessory inertia is recorded alongside crank phase for exact replay.
+    s.fanRotorSpeed = (s.fanRotorSpeed ?? 0) + (s.fanSpeed - (s.fanRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2.8));
+    s.fanAngle = ((s.fanAngle ?? 0) + s.fanRotorSpeed * 35 * dt) % (Math.PI * 2);
+    const spool = s.seized ? 0 : Math.max(0, s.rpm / 7000) * Math.max(.06, s.boost + .08) * s.health.turbo * 110;
+    s.turboRotorSpeed = (s.turboRotorSpeed ?? 0) + (spool - (s.turboRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2));
+    s.turboAngle = ((s.turboAngle ?? 0) + s.turboRotorSpeed * dt) % (Math.PI * 2);
+    s.afr = c.afr;
+    s.throttle = clamp(this.throttle);
+    const startingDrive = this.starter && s.status !== "RUNNING";
+    const waitingForGas = s.gear > 0 && s.speedKph < 3 && this.throttle < 0.025;
+    s.automaticClutch =
+      (s.shiftRemaining ?? 0) > 0 || startingDrive || waitingForGas
+        ? 1
+        : Math.max(0, (s.automaticClutch ?? 0) - dt * 3);
+    s.clutch = Math.max(
+      clamp(this.clutch),
+      s.automaticClutch,
+      (s.transmission?.bearing ?? 1) < 0.12 ? 1 : 0,
+    );
+    s.brake = clamp(this.brake);
+    s.starterRequested = this.ignition && this.starter;
+    const oil = oilGrades[c.oilGrade],
+      cold = Math.max(0, (20 - s.oilTemp) / 60) * oil.cold;
+    const electricalSpeed = stepElectrical(
+      s,
+      c,
+      this.ignition,
+      this.starter,
+      cold,
+      dt,
+    );
+    const starterEngaged = s.starterEngaged;
+    const ignitionPower =
+      this.ignition &&
+      c.batteryConnected !== false &&
+      ((c.alternator !== false && s.status === "RUNNING") ||
+        (s.batteryCharge ?? 100) > 0.3);
+    if (starterEngaged && !this.starterWasEngaged && s.status !== "RUNNING")
+      s.startAttempts++;
+    this.starterWasEngaged = starterEngaged;
+    if (!s.seized) {
+      if (!this.ignition) {
+        if (s.status !== "OFF") this.log("Зажигание выключено");
+        s.status = "OFF";
+      } else if (starterEngaged && s.status !== "RUNNING")
+        s.status = "CRANKING";
+      else if (s.status === "CRANKING" && !starterEngaged) s.status = "STALLED";
+      if (s.status === "CRANKING") {
+        // Local combustion-chamber/oil-film warmth is retained between attempts;
+        // bulk oil still warms through the existing, slower thermal model.
+        s.startWarmth = clamp(
+          s.startWarmth + (dt * 0.06) / (1 + oil.cold * 0.5),
+        );
+        const starterDrag = cold * (1 - s.startWarmth * 0.97);
+        const target = (250 * electricalSpeed) / (1 + starterDrag * 1.6);
+        s.rpm = approach(s.rpm, target, 4, dt);
+        if (
+          s.rpm > 185 &&
+          (c.spark ?? 100) > 10 &&
+          ignitionPower &&
+          s.health.crank > 0.2 &&
+          s.activeCylinders > 0
+        ) {
+          s.status = "RUNNING";
+          s.runStartTime = s.time;
+          this.log(
+            `Двигатель запущен. Работают ${s.activeCylinders} цилиндра.`,
+          );
+        }
+      }
+    } else s.status = "FAILED";
+    if (starterEngaged && !s.seized)
+      s.starterAngle =
+        (s.starterAngle ?? 0) + (s.rpm / 60) * Math.PI * 2 * 12 * dt;
+    const running = s.status === "RUNNING",
+      rotating = s.rpm > 20;
+    if (s.status !== "CRANKING" && !running)
+      s.startWarmth = approach(s.startWarmth, 0, 1 / 90, dt);
+    if (running) s.runningTime += dt;
+    const oilSupply = clamp(s.oilLevel / 3.5),
+      pump = c.oilPump ? factor(c, "pump") * s.health.oilPump : 0;
+    s.coolantLevel = clamp(
+      (s.coolantLevel ?? c.coolant) - clamp(c.coolantLeak ?? 0) * 0.7 * dt,
+      0,
+      100,
+    );
+    const coolant = s.coolantLevel;
+    const viscosity = clamp(
+      oil.hot * Math.exp((85 - s.oilTemp) * 0.018),
+      0.45,
+      3.8,
+    );
+    const pressureTarget = rotating
+      ? Math.min(5.5, (0.5 + s.rpm / 1100) * viscosity) *
+        oilSupply *
+        pump *
+        s.oilQuality *
+        (1 - s.oilLeak * 0.6)
+      : 0;
+    s.oilPressure = approach(s.oilPressure, pressureTarget, 7, dt);
+    if (s.oilLevel <= 0) s.oilPressure = 0;
+    s.oilFlow = rotating
+      ? clamp(
+          (s.rpm / 3500) *
+            oilSupply *
+            pump *
+            s.oilQuality *
+            (1 - s.oilLeak * 0.35),
+        )
+      : 0;
+    s.coolantFlow = rotating
+      ? clamp(s.rpm / 3000) * clamp(coolant / 100) * s.health.cooling
+      : 0;
+    s.intakeFlow = running
+      ? clamp((s.rpm / 7000) * (0.12 + this.throttle * 0.88))
+      : 0;
+    const rpmRatio = s.rpm / 7000;
+    const targetBoost = running
+      ? c.boost * clamp((s.rpm - 1700) / 2800) * this.throttle * s.health.turbo
+      : 0;
+    s.boost = approach(s.boost, targetBoost, 1.8, dt);
+    const knock = clamp(
+      (s.boost - 1.1) * 0.42 +
+        Math.max(0, c.afr - 13.5) * 0.1 +
+        Math.max(0, s.headTemp - 115) / 90,
+    );
+    s.overrunCut =
+      running &&
+      this.throttle < 0.015 &&
+      s.rpm > (s.idleTargetRpm ?? 1200) + 450;
+    s.fuelCut =
+      s.overrunCut ||
+      (running &&
+        c.limiter > 0 &&
+        (s.rpm > c.limiter || (s.fuelCut && s.rpm > c.limiter - 250)));
+    const abusingLimiter =
+      running &&
+      c.limiter >= 6500 &&
+      this.throttle > 0.88 &&
+      s.rpm >= c.limiter - 300;
+    s.limiterStress = clamp(
+      s.limiterStress + (abusingLimiter ? dt / 11 : -dt / 14),
+    );
+    const blowBy =
+      1 -
+      s.cylinders.reduce((sum, cylinder) => sum + cylinder.compression, 0) / 4;
+    s.crankcasePressure = approach(
+      s.crankcasePressure,
+      running
+        ? (0.012 +
+            Math.pow(s.rpm / 7000, 2) * 0.015 +
+            blowBy * 0.4 +
+            s.boost * 0.04) *
+            (1 - s.oilLeak * 0.4)
+        : 0,
+      3,
+      dt,
+    );
+    const rupturedBlock =
+      s.failure && (s.failure.type === "rod" || s.failure.type === "piston");
+    const burstAge = rupturedBlock ? s.time - s.failure!.time : Infinity;
+    const burst =
+      burstAge < 3
+        ? Math.exp(-burstAge * 1.3) * clamp(s.failure!.rpm / 4000)
+        : 0;
+    s.oilSpray =
+      oilSupply *
+      Math.max(
+        burst,
+        running
+          ? s.oilLeak * clamp(s.rpm / 6500) * clamp(s.crankcasePressure / 0.42)
+          : 0,
+      );
+    const lost = Math.min(
+      s.oilLevel,
+      (s.oilSpray * 0.32 + clamp(c.oilLeakRate ?? 0) * 0.025) * dt,
+    );
+    s.oilLevel -= lost;
+    s.oilSpilled += lost;
+    s.friction =
+      17 +
+      s.rpm * 0.0018 +
+      s.rpm * s.rpm * 0.00000032 +
+      cold * 35 * (1 - s.startWarmth * 0.55) +
+      Math.max(0, s.oilTemp - 130) * 0.6 +
+      (1 - Math.min(...s.cylinders.map((x) => x.bearing))) * 90;
+    const spark = clamp((c.spark ?? 100) / 100);
+    for (let i = 0; i < s.cylinders.length; i++)
+      s.cylinders[i].combustion =
+        running &&
+        ignitionPower &&
+        !s.fuelCut &&
+        firingSample(this.seed, s.crankCycles ?? 0, i) < spark
+          ? 1
+          : 0;
+    const combustion =
+      s.cylinders.reduce(
+        (sum, x) => sum + (x.combustion ?? 0) * x.compression,
+        0,
+      ) / 4;
+    const air = stepAirManagement(s, c, this.throttle, combustion, dt);
+    const indicated = air.indicated;
+    s.torque = running
+      ? indicated - s.friction - air.pumping - air.accessory
+      : 0;
+    s.power = (s.torque * s.rpm) / 9549;
+    const driveReaction = stepDrivetrain(
+      s,
+      c.load,
+      c.ambient,
+      dt,
+      c.clutchHealth ?? 1,
+      c.gearboxLeak ?? 0,
+    );
+    if (running) {
+      const resistance = s.friction + air.pumping + air.accessory + air.dyno;
+      s.rpm = Math.max(
+        0,
+        s.rpm +
+          (indicated - resistance - driveReaction) * rpmPerTorqueSecond * dt,
+      );
+      if (s.rpm < 350 && s.time - (s.runStartTime ?? -100) > 1.5) {
+        s.status = "STALLED";
+        this.log("Двигатель заглох", "warning");
+      }
+    } else if (s.seized) s.rpm = Math.max(0, s.rpm - 50000 * dt);
+    else if (s.status !== "CRANKING")
+      s.rpm = Math.max(
+        0,
+        s.rpm -
+          (350 + s.rpm * 1.8) * dt -
+          driveReaction * rpmPerTorqueSecond * dt,
+      );
+    s.peakRpm = Math.max(s.peakRpm, s.rpm);
+    const phase = s.angle + (s.rpm / 60) * Math.PI * 2 * dt;
+    s.crankCycles = (s.crankCycles ?? 0) + Math.floor(phase / (Math.PI * 4));
+    s.angle = phase % (Math.PI * 4);
+    s.stress = Math.pow(s.rpm / 8500, 2) + s.boost * 0.6 + knock * 0.7;
+    s.peakStress = Math.max(s.peakStress, s.stress);
+    const heat = running
+      ? (1.2 +
+          this.throttle * 2.6 +
+          s.rpm * 0.00006 +
+          s.boost * 0.55 +
+          knock +
+          c.load * this.throttle * 1.3 +
+          (Math.abs(driveReaction) / 450) * 0.4) *
+        combustion
+      : 0;
+    stepThermalManagement(s, c, heat, factor(c, "radiator"), dt);
+    s.exhaustGasTemp = approach(
+      s.exhaustGasTemp ?? s.exhaustTemp,
+      running
+        ? c.ambient +
+            (350 +
+              this.throttle * 380 +
+              s.boost * 90 +
+              (c.afr - 12.8) * 20 -
+              c.ambient) *
+              combustion
+        : c.ambient,
+      0.9,
+      dt,
+    );
+    // Exhaust gas reacts in seconds; surface metal stores heat for about a minute.
+    s.exhaustTemp = approach(
+      s.exhaustTemp,
+      c.ambient + (s.exhaustGasTemp - c.ambient) * 0.75,
+      0.018,
+      dt,
+    );
+    s.turboTemp = approach(
+      s.turboTemp,
+      c.ambient + (s.exhaustTemp - c.ambient) * 0.72,
+      0.1,
+      dt,
+    );
+    s.oilQuality = clamp(
+      s.oilQuality - Math.max(0, s.oilTemp - 125) * 0.00006 * dt,
+      0.1,
+      1,
+    );
+    for (const x of s.cylinders) {
+      const required = 0.8 + clamp(s.rpm / 7000) * 1.2;
+      const replenishment = rotating
+        ? clamp(s.oilPressure / required) *
+          s.oilQuality *
+          clamp(s.oilLevel / 2.2)
+        : 0;
+      x.oilFilm = approach(
+        x.oilFilm ?? x.lubrication,
+        replenishment,
+        replenishment > (x.oilFilm ?? x.lubrication)
+          ? 3
+          : rotating
+            ? 0.16 + rpmRatio * 0.3 + c.load * 0.1
+            : 0.0005,
+        dt,
+      );
+      x.lubrication = clamp(x.oilFilm);
+      const contact = Math.pow(1 - x.lubrication, 2);
+      const localHeat = rotating
+        ? contact * (14 + Math.max(0, rpmRatio) * 35) + (1 - x.bearing) * 10
+        : 0;
+      x.bearingTemp =
+        (x.bearingTemp ?? s.oilTemp) +
+        (localHeat - ((x.bearingTemp ?? s.oilTemp) - s.oilTemp) * 0.06) * dt;
+    }
+    if (running) {
+      s.health.oilPump = clamp(
+        s.health.oilPump -
+          (Math.max(0, 1 - oilSupply) * 0.0012 +
+            Math.max(0, s.oilTemp - 150) * 0.00001) *
+            dt,
+      );
+      s.health.headGasket = clamp(
+        s.health.headGasket - Math.max(0, s.headTemp - 130) * 0.0003 * dt,
+      );
+      s.health.cooling = clamp(
+        s.health.cooling - Math.max(0, s.headTemp - 150) * 0.00008 * dt,
+      );
+      s.health.turbo = clamp(
+        s.health.turbo -
+          (Math.max(0, s.turboTemp - 650 * factor(c, "turbo")) * 0.00003 +
+            (s.boost > 0.1 ? Math.max(0, 1 - s.oilPressure) * 0.008 : 0)) *
+            dt,
+      );
+      for (let i = 0; i < 4; i++) {
+        const x = s.cylinders[i];
+        const asym = 1 + i * 0.018 + Math.sin(this.seed + i) * 0.012;
+        x.knock = knock * asym * (x.combustion ?? 0);
+        x.temp = approach(
+          x.temp,
+          s.headTemp +
+            this.throttle * 20 * (x.combustion ?? 0) +
+            x.knock * 45 +
+            (1 - x.lubrication) * 40,
+          0.3,
+          dt,
+        );
+        x.bearing = clamp(
+          x.bearing -
+            (Math.pow(1 - x.lubrication, 2) * (0.018 + rpmRatio * 0.023) +
+              Math.max(0, (x.bearingTemp ?? x.temp) - 155) * 0.00015) *
+              asym *
+              dt,
+        );
+        x.piston = clamp(
+          x.piston -
+            ((x.knock * 0.034) / factor(c, "pistons") +
+              Math.max(0, x.temp - 185) * 0.0002) *
+              dt,
+        );
+        x.rod = clamp(
+          x.rod -
+            (Math.max(0, s.stress / factor(c, "rods") - 1.9) * 0.04 +
+              (x.bearing < 0.2 ? 0.08 : 0)) *
+              dt,
+        );
+        x.valve = clamp(
+          x.valve -
+            Math.max(0, s.rpm - 8500 * factor(c, "springs")) *
+              0.000035 *
+              asym *
+              dt,
+        );
+        if (x.bearing < 0.12) this.fail("bearing", i);
+        else if (x.valve < 0.15) this.fail("valve", i);
+        else if (x.piston < 0.15) this.fail("piston", i);
+        else if (x.rod < 0.15) this.fail("rod", i);
+        if (s.status !== "RUNNING") break;
+      }
+      if (s.health.headGasket < 0.15) this.fail("gasket", 0);
+      if (s.health.turbo < 0.15) this.fail("turbo", 0);
+      s.health.crank = clamp(
+        s.health.crank - Math.max(0, s.stress - 2.2) * 0.002 * dt,
+      );
+    }
+    this.updateCompression();
+    if (s.status !== "RUNNING") {
+      for (const cylinder of s.cylinders) cylinder.combustion = 0;
+      s.torque = s.power = 0;
+    }
+    s.wear =
+      1 -
+      Math.min(
+        ...s.cylinders.flatMap((x) => [x.piston, x.rod, x.bearing, x.valve]),
+        ...Object.values(s.health),
+      );
+    s.vibration =
+      (s.rpm / 7000) * 0.15 +
+      s.wear * 0.9 +
+      knock * 0.3 +
+      (running ? (1 - clamp((c.spark ?? 100) / 100)) * 0.4 : 0);
+    s.warnings = [];
+    if (s.transmission) {
+      if (s.transmission.oilLevel < 0.4) s.warnings.push("GEARBOX LOW OIL");
+      if (s.transmission.bearingTemp > 150)
+        s.warnings.push("GEARBOX OVERHEATING");
+      if (s.transmission.faults.length) s.warnings.push("GEARBOX DAMAGE");
+    }
+    if (s.seized && starterEngaged) s.warnings.push("ENGINE SEIZED");
+    if (this.ignition && c.batteryConnected === false)
+      s.warnings.push("BATTERY DISCONNECTED");
+    if (this.ignition && (s.batteryCharge ?? 100) < 25)
+      s.warnings.push("LOW BATTERY");
+    if (running && c.alternator === false) s.warnings.push("CHARGING FAULT");
+    if (running && (c.spark ?? 100) < 85) s.warnings.push("IGNITION MISFIRE");
+    if ((c.coolantLeak ?? 0) > 0.05) s.warnings.push("COOLANT LEAK");
+    if (running && (c.clutchHealth ?? 1) < 0.7 && s.gear > 0)
+      s.warnings.push("CLUTCH SLIP");
+    if (running && lowOilPressure(s)) s.warnings.push("LOW OIL PRESSURE");
+    if (s.headTemp > 145 || s.coolantTemp > 112)
+      s.warnings.push("HEAD OVERHEATING");
+    if (knock > 0.15 && running) s.warnings.push("DETONATION");
+    if (s.rpm > 8500 * factor(c, "springs")) s.warnings.push("VALVE FLOAT");
+    if (s.status === "CRANKING" && cold > 0.7)
+      s.warnings.push("COLD OIL • STARTER DRAG");
+    if (s.oilQuality < 0.7) s.warnings.push("OIL DEGRADED");
+    if (s.limiterStress > 0.35 && s.oilLeak < 0.05)
+      s.warnings.push("SUSTAINED LIMITER");
+    if (s.crankcasePressure > 0.4 && s.oilLevel > 0)
+      s.warnings.push("CRANKCASE PRESSURE");
+    if (s.oilLeak > 0.05 || (c.oilLeakRate ?? 0) > 0.05)
+      s.warnings.push("OIL LEAK");
+    if (s.cylinders.some((x) => (x.bearingTemp ?? s.oilTemp) > 160))
+      s.warnings.push("BEARING OVERHEATING");
+    for (const w of s.warnings) {
+      if (s.time - (this.warningTimes.get(w) ?? -100) > 15) {
+        this.warningTimes.set(w, s.time);
+        this.log(w, "warning");
+      }
+    }
+  }
+}

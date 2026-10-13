@@ -1,0 +1,808 @@
+import type { EngineState, Status, FailureType, Failure } from "../core/types";
+
+export interface AudioFrame {
+  rpm: number;
+  throttle: number;
+  status: Status;
+  boost: number;
+  wear: number;
+  knock: number;
+  dry: number;
+  limiter: boolean;
+  volume: number;
+  audible: boolean;
+  impact: number;
+  blowoff: number;
+  spray: number;
+  failureType?: FailureType;
+  starterEdge?: number;
+  /** Physical cylinder order, not firing order; zero means no combustion. */
+  cylinderPower?: number[];
+  /** Fuel-off pumping still produces compression and mechanical sound. */
+  overrun?: boolean;
+  cylinderCompression?: number[];
+  seized?: boolean;
+  starterEngaged?: boolean;
+  load?: number;
+  turboHealth?: number;
+  gasketLeak?: number;
+  batteryVoltage?: number;
+  starterCurrent?: number;
+  gearLoad?: number;
+  gearMeshHz?: number;
+  clutchSlip?: number;
+  /** One-frame engagement transient, consumed by AudioTimeline. */
+  shift?: number;
+  gearDamage?: number;
+}
+
+/** Events belong to forward simulation time, rather than render frames. */
+export class AudioTimeline {
+  private highWater = -1;
+  private failures = new Set<string>();
+  private throttle = 0;
+  private boost = 0;
+  private starter = false;
+  private eventUntil = -1;
+  private shiftHighWater = -1;
+  private pendingShift = false;
+
+  reset() {
+    this.highWater = -1;
+    this.failures.clear();
+    this.throttle = this.boost = 0;
+    this.starter = false;
+    this.eventUntil = -1;
+    this.shiftHighWater = -1;
+    this.pendingShift = false;
+  }
+
+  update(
+    s: EngineState,
+    throttle: number,
+    paused: boolean,
+    volume: number,
+  ): AudioFrame {
+    // A rewind may include OFF/time=0; only an explicit rebuild starts a new
+    // event timeline (EngineAudio.reset is called by the coordinator).
+    const forward = s.time > this.highWater;
+    // Older replay snapshots may predate the explicit starter/fault fields.
+    const mechanical = s as EngineState & {
+      starterEngaged?: boolean;
+      seized?: boolean;
+      faults?: Failure[];
+      driveTorque?: number;
+      batteryVoltage?: number;
+      starterCurrent?: number;
+      shiftEvent?: number;
+      shiftRemaining?: number;
+    };
+    const voltage = Math.max(
+      0,
+      Math.min(16, mechanical.batteryVoltage ?? 10.8),
+    );
+    const starter =
+      voltage > 2 && (mechanical.starterEngaged ?? s.status === "CRANKING");
+    const starterEdge =
+      forward && !paused && volume > 0
+        ? starter && !this.starter
+          ? 1
+          : !starter && this.starter && voltage > 2
+            ? -1
+            : 0
+        : 0;
+    let impact = 0;
+    let shift = 0;
+    const shiftEvent = Math.max(0, mechanical.shiftEvent ?? 0);
+    if (s.time < this.highWater || paused || volume <= 0)
+      this.pendingShift = false;
+    if (forward) {
+      if (shiftEvent > this.shiftHighWater) {
+        this.pendingShift = this.shiftHighWater >= 0 && !paused && volume > 0;
+        this.shiftHighWater = shiftEvent;
+      }
+      if (this.pendingShift && (mechanical.shiftRemaining ?? 0) <= 0) {
+        shift = s.rpm > 0 && !mechanical.seized ? 0.35 : 0;
+        this.pendingShift = false;
+      }
+    }
+    let failureType = s.failure?.type;
+    const faults = mechanical.faults?.length
+      ? mechanical.faults
+      : s.failure
+        ? [s.failure]
+        : [];
+    for (const fault of faults) {
+      const key = `${fault.time}:${fault.type}:${fault.cylinder}`;
+      if (!this.failures.has(key)) {
+        if (forward && this.highWater >= 0 && !paused && volume > 0) {
+          impact = fault.type === "rod" || fault.type === "piston" ? 1 : 0.65;
+          failureType = fault.type;
+        }
+        this.failures.add(key);
+      }
+    }
+    if (impact > 0) this.eventUntil = s.time + 0.3;
+    if (starterEdge) this.eventUntil = Math.max(this.eventUntil, s.time + 0.15);
+    const rotating =
+      s.rpm > 0 && !mechanical.seized && (s.status !== "CRANKING" || starter);
+    const audible =
+      !paused &&
+      (rotating || (s.time >= this.highWater && s.time < this.eventUntil));
+    const blowoff =
+      forward &&
+      audible &&
+      volume > 0 &&
+      this.throttle > 0.45 &&
+      throttle < this.throttle - 0.25
+        ? Math.min(1.5, this.boost)
+        : 0;
+    if (forward) {
+      this.highWater = s.time;
+      this.throttle = throttle;
+      this.boost = s.boost;
+      this.starter = starter;
+    }
+    const engaged =
+      rotating &&
+      s.status === "RUNNING" &&
+      s.gear > 0 &&
+      (mechanical.shiftRemaining ?? 0) <= 0 &&
+      s.clutch < 0.99;
+    const gearLoad = engaged
+      ? Math.min(1, Math.abs(mechanical.driveTorque ?? 0) / 1100) *
+        (1 - s.clutch)
+      : 0;
+    const ratio = [0, 3.6, 2.15, 1.45, 1.05, 0.82][s.gear] ?? 0;
+    const drivenRpm =
+      (((s.speedKph / 3.6 / 0.31) * 60) / (Math.PI * 2)) * ratio * 4.1;
+    const clutchSlip = engaged
+      ? gearLoad * Math.min(1, Math.abs(s.rpm - drivenRpm) / 1800)
+      : 0;
+    return {
+      rpm: Math.max(0, Math.min(20000, s.rpm)),
+      throttle: Math.max(0, Math.min(1, throttle)),
+      status: s.status,
+      boost: Math.max(0, Math.min(4, s.boost)),
+      wear: Math.max(0, Math.min(1, s.wear)),
+      knock: Math.max(0, ...s.cylinders.map((c) => c.knock)),
+      dry:
+        1 -
+        Math.max(
+          0,
+          Math.min(
+            1,
+            s.cylinders.reduce((a, c) => a + c.lubrication, 0) /
+              Math.max(1, s.cylinders.length),
+          ),
+        ),
+      limiter: s.fuelCut && !s.overrunCut,
+      overrun: !!s.overrunCut,
+      cylinderCompression: s.cylinders.map(c => Math.max(0, Math.min(1, c.compression))),
+      volume: Math.max(0, Math.min(1, volume)),
+      audible,
+      impact,
+      blowoff,
+      spray: Math.max(0, Math.min(1, s.oilSpray)),
+      failureType,
+      starterEdge,
+      starterEngaged: starter,
+      seized:
+        mechanical.seized ??
+        (s.status === "FAILED" &&
+          (s.failure?.type === "bearing" ||
+            s.failure?.type === "rod" ||
+            s.failure?.type === "piston")),
+      cylinderPower: s.cylinders.map((c) =>
+        Math.max(
+          0,
+          Math.min(
+            1,
+            // Compression already includes the simulation's gasket pressure loss.
+            // Multiplying by gasket health again can silence a restartable cylinder.
+            c.compression * Math.min(c.piston, c.valve) * (c.combustion ?? 1),
+          ),
+        ),
+      ),
+      load: Math.max(
+        0,
+        Math.min(
+          1,
+          Math.max(Math.abs(mechanical.driveTorque ?? 0), Math.abs(s.torque)) /
+            350,
+        ),
+      ),
+      turboHealth: Math.max(0, Math.min(1, s.health.turbo)),
+      gasketLeak: 1 - Math.max(0, Math.min(1, s.health.headGasket)),
+      batteryVoltage: voltage,
+      starterCurrent: Math.max(
+        0,
+        Math.min(600, mechanical.starterCurrent ?? 190),
+      ),
+      gearLoad,
+      gearMeshHz: Math.max(
+        80,
+        Math.min(3800, (s.rpm / 60) * (17 + s.gear * 2)),
+      ),
+      clutchSlip,
+      shift,
+      gearDamage:
+        rotating &&
+        s.status === "RUNNING" &&
+        s.gear > 0 &&
+        (s.transmission?.bearing ?? 1) >= 0.12
+          ? Math.min(
+              1,
+              Math.max(
+                0,
+                1 - (s.transmission?.gears[s.gear - 1] ?? 1),
+                1 - (s.transmission?.bearing ?? 1),
+              ),
+            )
+          : 0,
+    };
+  }
+}
+
+/** Combustion is a train of short pressure/noise grains, not sustained oscillators.
+ * Each firing has its own cylinder, compression, texture and intake response.
+ * All runtime dependencies stay inside this factory for worklet serialization. */
+function createEngineSynth(sampleRate: number) {
+  let frame: AudioFrame = {
+    rpm: 0,
+    throttle: 0,
+    status: "OFF",
+    boost: 0,
+    wear: 0,
+    knock: 0,
+    dry: 0,
+    limiter: false,
+    volume: 0,
+    audible: false,
+    impact: 0,
+    blowoff: 0,
+    spray: 0,
+  };
+  const dt = 1 / sampleRate;
+  let seed = 0x51f15e;
+  function noise() {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 2147483648 - 1;
+  }
+  // Finite pressure grains contain a fast exhaust front, a slower return wave,
+  // and turbulent gas. No resonance continues after its firing envelope ends.
+  const grainLength = Math.ceil(sampleRate * 0.032);
+  let ringLength = 1;
+  while (ringLength < grainLength * 2) ringLength *= 2;
+  const mask = ringLength - 1;
+  const exhaustRing = new Float32Array(ringLength);
+  const intakeRing = new Float32Array(ringLength);
+  const grains: Float32Array[] = [];
+  const intakeGrains: Float32Array[] = [];
+  for (let variant = 0; variant < 32; variant++) {
+    const grain = new Float32Array(grainLength);
+    const intake = new Float32Array(grainLength);
+    let body = 0,
+      rasp = 0,
+      breath = 0;
+    const bodyFilter =
+      1 - Math.exp(-2 * Math.PI * (180 + (variant % 8) * 13) * dt);
+    const raspFilter =
+      1 - Math.exp(-2 * Math.PI * (1600 + (variant % 8) * 95) * dt);
+    for (let i = 0; i < grainLength; i++) {
+      const t = i * dt,
+        n = noise();
+      body += (n - body) * bodyFilter;
+      rasp += (n - rasp) * raspFilter;
+      breath += (n - breath) * 0.18;
+      const attack = 1 - Math.exp(-t / 0.00018);
+      const end = Math.min(1, (grainLength - 1 - i) / (sampleRate * 0.002));
+      // A sharp pressure front followed by a signed exhaust return, with
+      // cylinder-specific widths; there is no sinusoidal body oscillator.
+      const width = 0.0023 + (variant % 8) * 0.00016;
+      const pressure = 0.9 * Math.exp(-t / width) - 0.3 * Math.exp(-t / 0.01);
+      grain[i] =
+        attack *
+        end *
+        (pressure + (body * 2.1 + (rasp - body) * 0.65) * Math.exp(-t / 0.007));
+      intake[i] = attack * end * breath * Math.exp(-t / 0.007);
+    }
+    grains.push(grain);
+    intakeGrains.push(intake);
+  }
+  let ringIndex = 0,
+    rpm = 0,
+    throttle = 0,
+    boost = 0,
+    gain = 0,
+    load = 0;
+  let phase = 0,
+    firing = 0,
+    clock = 0,
+    limiterPhase = 0;
+  let noiseBody = 0,
+    noiseRasp = 0,
+    motorPhase = 0,
+    motorBody = 0;
+  let outputLeft = 0,
+    outputRight = 0,
+    dcLeft = 0,
+    dcRight = 0;
+  let impact = 0,
+    damageAge = 1,
+    damageType: FailureType = "rod";
+  let blowoff = 0,
+    backfire = 0,
+    starterClunk = 0,
+    tailRemaining = 0;
+  let shiftClunk = 0,
+    gearLoad = 0,
+    clutchSlip = 0,
+    gearBand = 0,
+    gearLow = 0;
+  let wasRotating = false,
+    lastGate = true;
+  let exhaustFlow = 0;
+  const reflection = new Float32Array(Math.ceil(sampleRate * 0.009));
+  let reflectionIndex = 0;
+  const rpmSmooth = 1 - Math.exp(-dt / 0.026);
+  const loadSmooth = 1 - Math.exp(-dt / 0.035);
+  const gainSmooth = 1 - Math.exp(-dt / 0.009);
+  const noiseBodySmooth = 1 - Math.exp(-2 * Math.PI * 450 * dt);
+  const noiseRaspSmooth = 1 - Math.exp(-2 * Math.PI * 2800 * dt);
+  const dcSmooth = 1 - Math.exp(-2 * Math.PI * 22 * dt);
+  const blowDecay = Math.exp(-dt / 0.07);
+  const popDecay = Math.exp(-dt / 0.009);
+  const clunkDecay = Math.exp(-dt / 0.012);
+
+  function clearSound() {
+    exhaustRing.fill(0);
+    intakeRing.fill(0);
+    reflection.fill(0);
+    outputLeft = outputRight = dcLeft = dcRight = 0;
+    noiseBody = noiseRasp = motorBody = 0;
+    exhaustFlow = 0;
+    impact = blowoff = backfire = starterClunk = shiftClunk = 0;
+    gearBand = gearLow = gearLoad = clutchSlip = 0;
+    damageAge = 1;
+  }
+
+  return {
+    setFrame(next: AudioFrame) {
+      frame = next;
+      if (!next.audible || next.volume <= 0) {
+        // Pausing/rewinding never stores a transient for a later resume.
+        impact = blowoff = backfire = starterClunk = shiftClunk = 0;
+        damageAge = 1;
+      } else {
+        if (next.impact > 0) {
+          impact = next.impact;
+          damageAge = 0;
+          damageType = next.failureType ?? "rod";
+          tailRemaining = 0.3;
+        }
+        if (next.starterEdge) {
+          starterClunk =
+            (next.starterEdge > 0 ? 0.95 : 0.38) *
+            Math.min(1, (next.batteryVoltage ?? 10.8) / 10.8) ** 2;
+          tailRemaining = 0.3;
+        }
+        if (next.blowoff > 0) {
+          blowoff = Math.max(blowoff, next.blowoff);
+          tailRemaining = 0.3;
+        }
+        if (next.shift) shiftClunk = next.shift;
+      }
+    },
+    render(left: Float32Array, right: Float32Array) {
+      for (let i = 0; i < left.length; i++) {
+        const rotating =
+          frame.rpm > 0 &&
+          !frame.seized &&
+          (frame.status !== "CRANKING" ||
+            ((frame.batteryVoltage ?? 10.8) > 2 &&
+              (frame.starterEngaged ?? true)));
+        if (wasRotating && !rotating)
+          tailRemaining = Math.max(tailRemaining, 0.3);
+        wasRotating = rotating;
+        if (!rotating) tailRemaining = Math.max(0, tailRemaining - dt);
+        const allowed = frame.audible && (rotating || tailRemaining > dt);
+        const targetGain = allowed ? frame.volume : 0;
+        gain += (targetGain - gain) * gainSmooth;
+        if (!rotating && tailRemaining <= dt) {
+          // Real sample time bounds the tail even if a frozen simulation keeps
+          // reporting audible=true or stale RPM on a seized shaft.
+          if (
+            gain ||
+            rpm ||
+            outputLeft ||
+            outputRight ||
+            impact ||
+            starterClunk
+          )
+            clearSound();
+          gain = 0;
+          rpm = 0;
+        }
+        if (gain < 0.00001 && targetGain === 0) {
+          gain = 0;
+          left[i] = right[i] = 0;
+          if (outputLeft || outputRight || impact || starterClunk) clearSound();
+          continue;
+        }
+        rpm += ((rotating ? frame.rpm : 0) - rpm) * rpmSmooth;
+        throttle += (frame.throttle - throttle) * loadSmooth;
+        boost += (frame.boost - boost) * loadSmooth;
+        load += ((frame.load ?? 0) - load) * loadSmooth;
+        gearLoad +=
+          ((rotating ? (frame.gearLoad ?? 0) : 0) - gearLoad) * loadSmooth;
+        clutchSlip +=
+          ((rotating ? (frame.clutchSlip ?? 0) : 0) - clutchSlip) * loadSmooth;
+        clock += dt;
+        const n = noise();
+        noiseBody += (n - noiseBody) * noiseBodySmooth;
+        noiseRasp += (n - noiseRasp) * noiseRaspSmooth;
+        const highNoise = n - noiseRasp;
+        const idleFlutter =
+          rpm < 1200
+            ? 1 + 0.014 * Math.sin(clock * 15.1) + 0.006 * noiseBody
+            : 1;
+        if (rotating) phase += (rpm / 30) * dt * idleFlutter;
+        limiterPhase = (limiterPhase + 12.5 * dt) % 1;
+        const gate = !frame.limiter || limiterPhase < 0.43;
+        if (lastGate && !gate && rotating) backfire = 0.3 + throttle * 0.3;
+        lastGate = gate;
+        while (phase >= 1) {
+          phase -= 1;
+          const cylinder = [0, 2, 3, 1][firing & 3];
+          const power = frame.cylinderPower?.[cylinder] ?? 1;
+          const cranking = frame.starterEngaged ?? frame.status === "CRANKING";
+          const running = frame.status === "RUNNING";
+          // Marginal compression misses deterministic but irregular firings;
+          // a dead cylinder is always absent in its own 720-degree slot.
+          const spark =
+            power > 0.12 && (power >= 0.75 || noise() < power * 2 - 0.5);
+          const variation = 0.94 + noise() * 0.11 + cylinder * 0.025;
+          const starterStrength = Math.min(
+            1.1,
+            (frame.batteryVoltage ?? 10.8) / 10.8,
+          );
+          const amplitude =
+            running && gate && spark
+              ? (0.34 + throttle * 0.93 + load * 0.13) *
+                power *
+                variation *
+                Math.min(1.2, Math.sqrt(2800 / Math.max(700, rpm)))
+              : running && frame.overrun
+                ? 0.14 * (frame.cylinderCompression?.[cylinder] ?? 1) * variation
+                : cranking
+                ? 0.1 * power * starterStrength
+                : 0;
+          const variant = cylinder * 8 + Math.floor((noise() + 1) * 3.999);
+          const grain = grains[variant],
+            intake = intakeGrains[variant];
+          const breath = running ? amplitude * (0.22 + throttle * 0.48) : 0;
+          // Gas velocity shortens the pressure pulse as RPM rises. Low speed
+          // keeps separate chuffs; high speed gains crisp pressure fronts.
+          const stride = 0.82 + Math.min(1.2, rpm / 8000) + load * 0.18;
+          for (let j = 0; j * stride < grainLength; j++) {
+            const index = (ringIndex + j) & mask;
+            const source = Math.floor(j * stride);
+            exhaustRing[index] += grain[source] * amplitude;
+            intakeRing[index] += intake[source] * breath;
+          }
+          exhaustFlow += amplitude * (0.15 + throttle * 0.3 + load * 0.4);
+          firing++;
+        }
+        const exhaust = exhaustRing[ringIndex],
+          intake = intakeRing[ringIndex];
+        exhaustRing[ringIndex] = intakeRing[ringIndex] = 0;
+        ringIndex = (ringIndex + 1) & mask;
+        const shaftNoise = rotating
+          ? (noiseBody * (frame.overrun ? 0.045 : 0.012) +
+              noiseRasp * (frame.overrun ? 0.035 : 0.01)) * (0.5 + phase * 0.5) +
+            (noiseRasp - noiseBody) *
+              (frame.wear * 0.12 + frame.dry * 0.05) *
+              (0.25 + Math.pow(1 - phase, 5))
+          : 0;
+        // A narrow compression-load band punctuates the brushed starter gear.
+        const starting =
+          rotating && (frame.starterEngaged ?? frame.status === "CRANKING");
+        motorPhase = (motorPhase + (50 + rpm * 0.38) * dt) % 1;
+        const brush =
+          motorPhase < 0.5 ? motorPhase * 4 - 1 : 3 - motorPhase * 4;
+        motorBody += (brush * 0.45 + noiseRasp * 0.8 - motorBody) * 0.085;
+        const crank = starting
+          ? motorBody *
+            0.18 *
+            (0.35 + Math.pow(1 - phase, 5) * 1.4) *
+            Math.min(1.1, (frame.batteryVoltage ?? 10.8) / 10.8) *
+            (0.5 + 0.5 * Math.min(1.5, (frame.starterCurrent ?? 190) / 190))
+          : 0;
+        // Helical mesh and clutch friction are filtered turbulent textures.
+        // Tooth speed moves the band; transmitted load controls its amplitude.
+        // No sustained gearbox oscillator competes with the combustion pulses.
+        const meshHz = frame.gearMeshHz ?? 900;
+        gearBand += (n - gearBand) * (1 - Math.exp(-2 * Math.PI * meshHz * dt));
+        gearLow +=
+          (n - gearLow) * (1 - Math.exp(-2 * Math.PI * meshHz * 0.4 * dt));
+        const gearbox = rotating
+          ? (gearBand - gearLow) * gearLoad * 0.042 +
+            (noiseRasp - noiseBody) * clutchSlip * 0.026 +
+            (noiseRasp - noiseBody * 0.7) *
+              (frame.gearDamage ?? 0) *
+              0.075 *
+              (0.2 + 0.8 * Math.pow(1 - phase, 6))
+          : 0;
+        const engagement =
+          shiftClunk * (noiseBody * 0.7 + (noiseRasp - noiseBody) * 0.35);
+        const induction =
+          rotating && frame.status === "RUNNING"
+            ? (noiseRasp - noiseBody) *
+              (0.018 + throttle * throttle * 0.09) *
+              (1 + Math.sqrt(boost) * 0.45) *
+              (0.3 + phase * 0.7)
+            : 0;
+        // Turbo air is turbulent rather than an unvarying whistle oscillator.
+        const turbineDamage = 1 - (frame.turboHealth ?? 1);
+        const turbo =
+          rotating && frame.status === "RUNNING"
+            ? throttle *
+              (highNoise *
+                (Math.sqrt(boost) * 0.012 +
+                  Math.max(Math.sqrt(boost), Math.min(1, rpm / 4500) * 0.85) *
+                    turbineDamage *
+                    0.65) +
+                (noiseRasp - noiseBody) *
+                  turbineDamage *
+                  0.2 *
+                  (0.3 + phase * 0.7))
+            : 0;
+        // Escaping cylinder pressure remains audible after restarting with a
+        // failed gasket. Its pulse follows compression, rather than a fault timer.
+        const leak =
+          rotating && frame.status === "RUNNING"
+            ? highNoise *
+              (frame.gasketLeak ?? 0) *
+              (0.08 + throttle * 0.36) *
+              (0.45 + Math.pow(1 - phase, 3))
+            : 0;
+        exhaustFlow *= Math.exp(-dt / 0.004);
+        const gas =
+          rotating && frame.status === "RUNNING"
+            ? (noiseRasp - noiseBody + highNoise * (0.25 + load * 0.75)) *
+              Math.min(1, exhaustFlow) *
+              (0.12 + load * 0.3)
+            : 0;
+        const knock =
+          rotating && frame.status === "RUNNING"
+            ? highNoise * frame.knock * Math.pow(1 - phase, 18) * 0.26
+            : 0;
+        damageAge += dt;
+        const eventEnvelope =
+          damageAge < 0.28
+            ? Math.exp(-damageAge / 0.055) *
+              Math.min(1, (0.28 - damageAge) / 0.02)
+            : 0;
+        let fracture = 0;
+        if (impact && eventEnvelope) {
+          switch (damageType) {
+            case "bearing":
+              fracture =
+                (noiseRasp * 1.1 + highNoise * 0.16) *
+                (0.35 +
+                  Math.abs(Math.sin(damageAge * (900 - damageAge * 2100)))) *
+                0.85;
+              break;
+            case "gasket":
+              fracture = (noiseRasp - noiseBody) * 0.7 + highNoise * 0.08;
+              break;
+            case "turbo":
+              fracture =
+                highNoise * 0.2 +
+                Math.sin(damageAge * (18000 - damageAge * 22000)) * 0.25;
+              break;
+            case "valve":
+              fracture = highNoise * 0.45 + Math.sin(damageAge * 12500) * 0.23;
+              break;
+            case "piston":
+              fracture = noiseBody * 3.5 + highNoise * 0.27;
+              break;
+            default:
+              fracture =
+                noiseBody * 4.8 +
+                highNoise * 0.3 +
+                Math.sin(damageAge * 4800) * 0.25;
+          }
+          fracture *= impact * eventEnvelope;
+        }
+        if (!eventEnvelope) impact = 0;
+        const solenoid = starterClunk * (noiseBody * 2.8 + noiseRasp * 0.6);
+        const burst = (noiseRasp - noiseBody) * blowoff * 0.4;
+        const pop = backfire * (noiseBody * 1.8 + highNoise * 0.12);
+        const spray =
+          rotating && frame.status === "RUNNING"
+            ? (noiseRasp - noiseBody) * frame.spray * 0.035
+            : 0;
+        starterClunk *= clunkDecay;
+        shiftClunk *= Math.exp(-dt / 0.018);
+        blowoff *= blowDecay;
+        backfire *= popDecay;
+        const common =
+          exhaust +
+          shaftNoise +
+          crank +
+          knock +
+          fracture +
+          solenoid +
+          pop +
+          engagement;
+        const reflected = reflection[reflectionIndex];
+        reflection[reflectionIndex] = common;
+        reflectionIndex = (reflectionIndex + 1) % reflection.length;
+        const rawLeft =
+          common +
+          gas +
+          leak +
+          intake * 1.2 +
+          induction +
+          turbo +
+          burst +
+          spray +
+          gearbox +
+          reflected * 0.11;
+        const rawRight =
+          common * 0.97 +
+          intake * 0.67 +
+          induction * 0.65 +
+          turbo * 0.8 +
+          gas * 0.9 +
+          leak * 0.73 +
+          burst * 0.76 +
+          spray * 0.8 +
+          gearbox * 0.72 +
+          reflected * 0.16;
+        dcLeft += (rawLeft - dcLeft) * dcSmooth;
+        dcRight += (rawRight - dcRight) * dcSmooth;
+        const muffler =
+          1 -
+          Math.exp(
+            -2 *
+              Math.PI *
+              (1400 +
+                throttle * 1400 +
+                load * 2600 +
+                Math.min(1400, rpm * 0.13)) *
+              dt,
+          );
+        outputLeft += (rawLeft - dcLeft - outputLeft) * muffler;
+        outputRight += (rawRight - dcRight - outputRight) * muffler;
+        // Finite envelopes finish naturally; fade the final 20ms of any stopped
+        // tail before enforcing exact silence (no hard discontinuity at 300ms).
+        const tailFade = rotating ? 1 : Math.min(1, tailRemaining / 0.02);
+        left[i] = Math.tanh(outputLeft * 2.5) * 0.86 * gain * tailFade;
+        right[i] = Math.tanh(outputRight * 2.5) * 0.86 * gain * tailFade;
+      }
+    },
+  };
+}
+
+export class EngineSynth {
+  private synth: ReturnType<typeof createEngineSynth>;
+  constructor(sampleRate: number) {
+    this.synth = createEngineSynth(sampleRate);
+  }
+  setFrame(frame: AudioFrame) {
+    this.synth.setFrame(frame);
+  }
+  render(left: Float32Array, right: Float32Array) {
+    this.synth.render(left, right);
+  }
+}
+
+/** This production source is also exercised by the real offline browser test. */
+export function engineWorkletSource() {
+  return `const createEngineSynth = ${createEngineSynth.toString()};
+    class InlineFourProcessor extends AudioWorkletProcessor {
+      constructor(options) {
+        super(); this.synth = createEngineSynth(sampleRate);
+        if (options.processorOptions && options.processorOptions.frame) this.synth.setFrame(options.processorOptions.frame);
+        this.port.onmessage = event => this.synth.setFrame(event.data);
+      }
+      process(inputs, outputs) {
+        const channels = outputs[0];
+        if (channels && channels.length >= 2) this.synth.render(channels[0], channels[1]);
+        return true;
+      }
+    }
+    registerProcessor('inline-four-engine', InlineFourProcessor);`;
+}
+
+export class EngineAudio {
+  private context?: AudioContext;
+  private node?: AudioWorkletNode | ScriptProcessorNode;
+  private fallback?: EngineSynth;
+  private pending?: Promise<void>;
+  private frame?: AudioFrame;
+  private timeline = new AudioTimeline();
+  volume = 0.35;
+
+  /** Rebuild starts a new event timeline; seeking replay deliberately does not. */
+  reset() {
+    this.timeline.reset();
+    if (this.frame && this.node)
+      this.sendFrame({ ...this.frame, audible: false, impact: 0, blowoff: 0 });
+    this.frame = undefined;
+  }
+
+  async unlock() {
+    if (this.pending) return this.pending;
+    this.pending = this.initialize()
+      .catch(() => {
+        // A later user gesture retries a blocked context without breaking gameplay.
+      })
+      .finally(() => {
+        this.pending = undefined;
+      });
+    return this.pending;
+  }
+
+  private async initialize() {
+    if (this.context && this.node) {
+      await this.context.resume();
+      return;
+    }
+    const ctx =
+      this.context ?? new AudioContext({ latencyHint: "interactive" });
+    this.context = ctx;
+    const resume = ctx.resume().catch(() => {});
+    if (ctx.audioWorklet) {
+      const url = URL.createObjectURL(
+        new Blob([engineWorkletSource()], { type: "application/javascript" }),
+      );
+      try {
+        await ctx.audioWorklet.addModule(url);
+        this.node = new AudioWorkletNode(ctx, "inline-four-engine", {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+          processorOptions: { frame: this.frame },
+        });
+      } catch {
+        // LAN HTTP and older browsers retain the identical synthesis path.
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    if (!this.node) {
+      const synth = new EngineSynth(ctx.sampleRate);
+      this.fallback = synth;
+      const node = ctx.createScriptProcessor(2048, 0, 2);
+      node.onaudioprocess = (event) =>
+        synth.render(
+          event.outputBuffer.getChannelData(0),
+          event.outputBuffer.getChannelData(1),
+        );
+      this.node = node;
+    }
+    this.node.connect(ctx.destination);
+    if (this.frame) this.sendFrame(this.frame);
+    await resume;
+  }
+
+  private sendFrame(frame: AudioFrame) {
+    if (
+      typeof AudioWorkletNode !== "undefined" &&
+      this.node instanceof AudioWorkletNode
+    )
+      this.node.port.postMessage(frame);
+    else this.fallback?.setFrame(frame);
+  }
+
+  update(s: EngineState, throttle: number, paused: boolean) {
+    this.frame = this.timeline.update(s, throttle, paused, this.volume);
+    if (this.node) this.sendFrame(this.frame);
+  }
+}

@@ -1,0 +1,186 @@
+export type Status = "OFF" | "CRANKING" | "RUNNING" | "STALLED" | "FAILED";
+export type OilGrade = "0W-20" | "5W-30" | "5W-40" | "10W-40" | "20W-50";
+export type View = "Normal" | "X-Ray" | "Thermal" | "Stress" | "Fluids";
+export type PartSlot =
+  "rods" | "pistons" | "pump" | "radiator" | "turbo" | "springs";
+export interface Setup {
+  limiter: number;
+  boost: number;
+  oil: number;
+  oilGrade: OilGrade;
+  coolant: number;
+  ambient: number;
+  fan: boolean;
+  oilPump: boolean;
+  load: number;
+  afr: number;
+  /** Optional to preserve builds saved before the electrical/fault sandbox. */
+  batteryCharge?: number;
+  batteryConnected?: boolean;
+  alternator?: boolean;
+  spark?: number;
+  coolantLeak?: number;
+  oilLeakRate?: number;
+  clutchHealth?: number;
+  gearboxOil?: number;
+  gearCondition?: number;
+  gearboxBearingCondition?: number;
+  synchronizerCondition?: number;
+  damagedGear?: number;
+  gearboxLeak?: number;
+  thermostat?: number;
+  airFilterRestriction?: number;
+  parts: Record<PartSlot, string>;
+}
+export interface Cylinder {
+  compression: number;
+  temp: number;
+  piston: number;
+  rod: number;
+  bearing: number;
+  valve: number;
+  knock: number;
+  lubrication: number;
+  /** Residual separating film; not instantaneous pump pressure. */
+  oilFilm?: number;
+  bearingTemp?: number;
+  /** Ignition/fuel firing availability, independent of mechanical compression. */
+  combustion?: number;
+}
+export type FailureType =
+  "bearing" | "rod" | "piston" | "valve" | "gasket" | "turbo";
+export interface Failure {
+  /** Captured crank phase preserves the mechanical pose at failure onset. */
+  angle?: number;
+  type: FailureType;
+  time: number;
+  cylinder: number;
+  rpm: number;
+  cause: string;
+  chain: string[];
+}
+export interface EngineState {
+  time: number;
+  runningTime: number;
+  tick: number;
+  status: Status;
+  /** Catastrophic crank/reciprocating damage physically blocks rotation. */
+  seized: boolean;
+  activeCylinders: number;
+  starterEngaged: boolean;
+  /** Physical ignition-key START command, even when no current can flow. */
+  starterRequested?: boolean;
+  batteryVoltage?: number;
+  batteryCharge?: number;
+  starterCurrent?: number;
+  /** Integrated motor rotor phase, including the starter reduction ratio. */
+  starterAngle?: number;
+  /** Live manual drivetrain controls; 0 is neutral, 1–5 forward gears. */
+  gear: number;
+  speedKph: number;
+  clutch: number;
+  brake: number;
+  gearboxTemp: number;
+  driveTorque: number;
+  clutchTemp?: number;
+  shiftRemaining?: number;
+  pendingGear?: number;
+  shiftEvent?: number;
+  shiftRejected?: boolean;
+  automaticClutch?: number;
+  transmission?: TransmissionState;
+  /** Integrated wheel/output phase for continuous rendering and replay. */
+  drivelineAngle: number;
+  rpm: number;
+  angle: number;
+  /** Completed 720-degree cycles; keeps divided shaft phases continuous. */
+  crankCycles?: number;
+  torque: number;
+  power: number;
+  boost: number;
+  afr: number;
+  oilPressure: number;
+  oilFlow: number;
+  coolantFlow: number;
+  intakeFlow: number;
+  fanSpeed: number;
+  fanAngle?: number;
+  fanRotorSpeed?: number;
+  turboAngle?: number;
+  turboRotorSpeed?: number;
+  oilTemp: number;
+  coolantTemp: number;
+  blockTemp: number;
+  headTemp: number;
+  exhaustTemp: number;
+  exhaustGasTemp?: number;
+  /** Runtime coolant inventory (%), separate from the configured fill. */
+  coolantLevel?: number;
+  turboTemp: number;
+  friction: number;
+  vibration: number;
+  wear: number;
+  stress: number;
+  peakRpm: number;
+  peakStress: number;
+  fuelCut: boolean;
+  throttle: number;
+  throttlePlate?: number;
+  manifoldPressureKpa?: number;
+  idleTargetRpm?: number;
+  idleIntegrator?: number;
+  runStartTime?: number;
+  overrunCut?: boolean;
+  thermostatOpen?: number;
+  radiatorFlow?: number;
+  radiatorTemp?: number;
+  intakeTemp?: number;
+  /** Starter engagements since rebuild or stopped-engine conditioning. */
+  startAttempts: number;
+  /** Retained local cranking/ignition warmth, normalized to 0–1. */
+  startWarmth: number;
+  /** Runtime oil inventory; setup.oil is the amount filled at rebuild. */
+  oilLevel: number;
+  oilSpilled: number;
+  oilLeak: number;
+  oilLeakTime: number;
+  oilSpray: number;
+  crankcasePressure: number;
+  limiterStress: number;
+  oilQuality: number;
+  cylinders: Cylinder[];
+  health: {
+    crank: number;
+    turbo: number;
+    oilPump: number;
+    cooling: number;
+    headGasket: number;
+  };
+  failure?: Failure;
+  /** Unique component failures, retained through restarts until repair. */
+  faults: Failure[];
+  warnings: string[];
+}
+export interface TransmissionState {
+  oilLevel: number;
+  leakedOil: number;
+  film: number;
+  bearing: number;
+  synchronizer: number;
+  gears: number[];
+  shock: number;
+  bearingTemp: number;
+  faults: string[];
+}
+export interface LabEvent {
+  time: number;
+  message: string;
+  kind: "info" | "warning" | "failure";
+}
+export interface SaveData {
+  version: 1;
+  setup: Setup;
+  progress: { points: number; completed: string[]; unlocked: string[] };
+  settings: { volume: number; quality: number };
+  seed: number;
+}

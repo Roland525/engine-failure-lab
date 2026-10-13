@@ -1,0 +1,61 @@
+import type { EngineState } from "../core/types";
+import { clamp } from "../core/math";
+import { updateTransmission } from "./transmission";
+
+/** Five forward ratios, a 4.1 final drive, 0.31m wheels and a 1400kg vehicle. */
+const ratios = [0, 3.6, 2.15, 1.45, 1.05, 0.82];
+export function stepDrivetrain(
+  s: EngineState,
+  load: number,
+  ambient: number,
+  dt: number,
+  clutchHealth = 1,
+  gearboxLeak = 0,
+) {
+  const velocity = s.speedKph / 3.6;
+  const ratio = ratios[s.gear] * 4.1;
+  const wheelRpm = ((velocity / 0.31) * 60) / (Math.PI * 2);
+  const slipRpm = s.rpm - wheelRpm * ratio;
+  const shifting = (s.shiftRemaining ?? 0) > 0;
+  const box = s.transmission;
+  const gearHealth = s.gear > 0 ? (box?.gears[s.gear - 1] ?? 1) : 1;
+  const healthyDrive = gearHealth >= 0.12 && (box?.bearing ?? 1) >= 0.12;
+  const engagement = ratio > 0 && !shifting && healthyDrive ? 1 - s.clutch : 0;
+  const fade = clamp(
+    1 - Math.max(0, (s.clutchTemp ?? ambient) - 220) / 400,
+    0.15,
+    1,
+  );
+  const capacity = 450 * clamp(clutchHealth) * fade * clamp(gearHealth / 0.6);
+  const reaction =
+    engagement > 0
+      ? clamp(slipRpm * 0.18, -capacity, capacity) * engagement * engagement
+      : 0;
+  s.driveTorque = reaction * ratio * 0.92;
+  const rolling =
+    velocity > 0.02 ? 130 + 0.42 * velocity * velocity + load * 250 : 0;
+  const acceleration =
+    (s.driveTorque / 0.31 - rolling - s.brake * 10500) / 1400;
+  s.speedKph = Math.max(0, velocity + acceleration * dt) * 3.6;
+  s.drivelineAngle += (s.speedKph / 3.6 / 0.31) * dt;
+  const slipPower = Math.abs((reaction * slipRpm * Math.PI * 2) / 60);
+  const gearLoss = Math.abs((s.driveTorque * velocity) / 0.31) * 0.025;
+  s.clutchTemp =
+    (s.clutchTemp ?? ambient) +
+    (slipPower / 9000 - ((s.clutchTemp ?? ambient) - ambient) * 0.025) * dt;
+  s.gearboxTemp +=
+    ((slipPower * 0.3 + gearLoss) / 18000 +
+      s.rpm / 500000 -
+      (s.gearboxTemp - ambient) * 0.007) *
+    dt;
+  if (shifting) {
+    s.shiftRemaining = Math.max(0, (s.shiftRemaining ?? 0) - dt);
+    if (s.shiftRemaining < 1e-8) {
+      s.shiftRemaining = 0;
+      s.gear = s.pendingGear ?? s.gear;
+      s.pendingGear = undefined;
+    }
+  }
+  updateTransmission(s, dt, gearboxLeak);
+  return reaction;
+}

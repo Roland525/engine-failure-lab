@@ -1,0 +1,150 @@
+.readings {
+  height: 96px;
+  top: 55px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 22px;
+  padding: 2px 18px;
+  background: linear-gradient(#202928, #101817);
+  border-bottom: 1px solid #515a55;
+}
+@media(max-width:650px) and (max-height:650px){
+  .transmission-status:not(.damaged){display:none}
+}
+.aux-gauge {
+  position: relative;
+  width: 100px;
+  height: 92px;
+  text-align: center;
+  flex: 0 0 100px;
+}
+.aux-gauge svg {
+  height: 80px;
+  width: 80px;
+  display: block;
+  margin: auto;
+  filter: drop-shadow(0 2px 3px #0009);
+}
+.aux-bezel {
+  fill: #171d1c;
+  stroke: #78817c;
+  stroke-width: 2;
+}
+.aux-face {
+  fill: #0b1110;
+  stroke: #343c36;
+  stroke-width: 0.8;
+}
+.aux-gauge text {
+  text-anchor: middle;
+  fill: #d1d6ce;
+  font:
+    7px Barlow,
+    sans-serif;
+}
+.aux-gauge .aux-unit {
+  font-size: 6px;
+  fill: #a2aea2;
+}
+.aux-gauge strong {
+  position: absolute;
+  top: 57px;
+  left: 0;
+  right: 0;
+  font: 10px var(--mono);
+  color: #e2e9d4;
+}
+.aux-gauge > span {
+  position: absolute;
+  bottom: 0;
+  left: -7px;
+  right: -7px;
+  font:
+    600 8px Barlow,
+    sans-serif;
+  letter-spacing: 0.45px;
+  color: #aeb8b0;
+}
+.aux-gauge.alarm strong {
+  color: #ff8567;
+}
+.aux-gauge.alarm .aux-bezel {
+  stroke: #e46748;
+}
+.inventory-readings {
+  width: 110px;
+  border-left: 1px solid #47504a;
+  padding-left: 14px;
+  display: grid;
+  gap: 5px;
+}
+.inventory-readings .reading > span {
+  font-size: 8px;
+}
+.inventory-readings .reading strong {
+  font: 14px var(--mono);
+}
+.viewbar {
+  top: 159px;
+}
+.camera-tools {
+  top: 159px;
+}
+#scene {
+  top: 174px;
+}
+.transmission-status {
+  top: 202px;
+}
+.thermal-legend {
+  top: 317px;
+}
+@media (max-width: 650px) {
+  .readings {
+    top: 49px;
+    height: 78px;
+    gap: 0;
+    padding: 0 4px;
+    justify-content: space-between;
+  }
+  .aux-gauge {
+    width: 19%;
+    height: 75px;
+    flex: 0 1 19%;
+  }
+  .aux-gauge svg {
+    width: 62px;
+    height: 62px;
+    max-width: 100%;
+  }
+  .aux-gauge strong {
+    top: 44px;
+    font-size: 8px;
+  }
+  .aux-gauge > span {
+    font-size: 5.5px;
+    letter-spacing: 0;
+    left: -2px;
+    right: -2px;
+    bottom: 2px;
+  }
+  .inventory-readings {
+    display: none;
+  }
+  .viewbar {
+    top: 132px;
+  }
+  .camera-tools {
+    top: 132px;
+  }
+  #scene {
+    top: 156px;
+  }
+  .transmission-status {
+    top: 164px;
+  }
+  .thermal-legend {
+    top: 249px;
+  }
+}

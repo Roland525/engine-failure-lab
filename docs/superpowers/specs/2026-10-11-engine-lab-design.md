@@ -1,0 +1,5 @@
+# ENGINE FAILURE LAB
+Playable desktop browser workshop for deliberately damaging a turbo inline four and learning the causal chain. Vite, strict TypeScript, Three.js and procedural Web Audio; no server or assets.
+Simulation owns a 120 Hz deterministic mechanical/thermal model. Rendering consumes snapshots only. Driver inputs, setup and parts feed the model; damage is persistent until a rebuild. Failure captures ten seconds of snapshots and presents replay and explanation.
+Three.js builds an engine and workshop from primitives with animated internals and five diagnostic views. UI provides setup, telemetry, parts, eight research challenges, menus, saves and F3 developer tools. localStorage uses validated versioned records; JSON import is transactional.
+Acceptance: stable normal operation, distinct oil/coolant/boost/overspeed/cold-start behavior, functioning replay and progress. npm install, typecheck, tests, harness, build and browser smoke must pass. Simplified educational model, not engineering certification.

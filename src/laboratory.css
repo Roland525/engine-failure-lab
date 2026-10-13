@@ -1,0 +1,959 @@
+/* Engine-first laboratory layout. All controls keep their original bindings. */
+:root {
+  --cockpit-height: 158px;
+  --accent: #bdda9a;
+}
+.topbar {
+  height: 46px;
+  padding: 6px 22px;
+  background: #11191ddd;
+  border-bottom: 1px solid #344047;
+}
+.brand b {
+  font-size: 21px;
+  letter-spacing: 2px;
+}
+.brand small {
+  font-size: 7px;
+  letter-spacing: 2.3px;
+}
+.header-actions button {
+  width: 30px;
+  min-height: 30px;
+  height: 30px;
+}
+.readings {
+  top: 46px;
+  height: 66px;
+  justify-content: center;
+  gap: 0;
+  padding: 0 18px;
+  background: #141e23;
+  border-bottom: 1px solid #344047;
+}
+.aux-gauge {
+  flex: 0 1 185px;
+  width: 185px;
+  height: 60px;
+  text-align: left;
+  border-right: 1px solid #ffffff10;
+}
+.aux-gauge svg {
+  position: absolute;
+  width: 55px;
+  height: 55px;
+  top: 3px;
+  left: 8px;
+  filter: none;
+}
+.aux-gauge strong {
+  top: 20px;
+  left: 73px;
+  right: auto;
+  font:
+    500 23px Barlow,
+    sans-serif;
+  color: #e9eeeb;
+}
+.aux-gauge > span {
+  left: 74px;
+  right: 0;
+  top: 8px;
+  bottom: auto;
+  font:
+    600 7px Barlow,
+    sans-serif;
+  letter-spacing: 0.6px;
+  color: #8faaa9;
+}
+.aux-gauge::after {
+  position: absolute;
+  left: 117px;
+  bottom: 11px;
+  color: #718d94;
+  font:
+    10px Barlow,
+    sans-serif;
+}
+.aux-gauge[data-gauge="oil-pressure"]::after,
+.aux-gauge[data-gauge="manifold-reading"]::after {
+  content: "bar";
+}
+.aux-gauge[data-gauge="oil-temp"]::after,
+.aux-gauge[data-gauge="coolant-temp"]::after {
+  content: "°C";
+}
+.aux-gauge[data-gauge="battery-voltage"]::after {
+  content: "V";
+}
+.inventory-readings {
+  width: 90px;
+  padding-left: 16px;
+  border: 0;
+  gap: 2px;
+}
+.inventory-readings .reading > span {
+  font-size: 7px;
+}
+.inventory-readings .reading strong {
+  font-size: 12px;
+}
+#scene {
+  inset: 112px 0 var(--cockpit-height);
+}
+.viewbar {
+  top: 124px;
+  left: 22px;
+  background: #142026d9;
+  border-color: #64767644;
+}
+.viewbar button {
+  min-height: 30px;
+  padding: 7px 13px;
+  font-size: 10px;
+}
+.camera-tools {
+  top: 124px;
+  right: 22px;
+}
+.camera-tools button {
+  min-height: 30px;
+  padding: 7px 11px;
+  font-size: 10px;
+  background: #142026d9;
+}
+.transmission-status {
+  top: auto;
+  bottom: calc(var(--cockpit-height) + 14px);
+  right: 22px;
+  width: 202px;
+  padding: 9px;
+  background: #111d23c9;
+  border-color: #64767644;
+}
+.transmission-status:not(.damaged) p {
+  display: none;
+}
+.transmission-status button {
+  margin-top: 5px;
+}
+.mechanical-state {
+  left: 22px;
+  bottom: calc(var(--cockpit-height) + 14px);
+  background: #101b20cc;
+  border: 1px solid #64767644;
+  border-radius: 5px;
+  padding: 9px 12px;
+  max-width: 340px;
+}
+.mechanical-state > span {
+  font-size: 10px;
+}
+.mechanical-state > div {
+  display: grid;
+  grid-template-columns: 1fr 55px 1fr 55px;
+  gap: 8px;
+  margin-top: 6px;
+  align-items: center;
+  font-size: 8px;
+  color: #8ea4a8;
+}
+.mechanical-state b {
+  font-size: 8px;
+  color: #c3d8bb;
+}
+.mechanical-state meter {
+  width: 55px;
+  height: 5px;
+}
+.cockpit.control-deck {
+  height: var(--cockpit-height);
+  padding: 9px 22px 5px;
+  background: linear-gradient(110deg, #172329, #111b21);
+  border-color: #526269;
+  box-shadow: 0 -8px 28px #07101655;
+}
+.cockpit-row {
+  height: 103px;
+  grid-template-columns: minmax(210px, 1.2fr) 90px 128px 166px minmax(
+      142px,
+      0.9fr
+    );
+  gap: 22px;
+  max-width: 1400px;
+}
+.instrument-cluster {
+  height: 103px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+}
+.dials {
+  gap: 14px;
+  justify-content: flex-start;
+  height: 73px;
+}
+.dial {
+  width: auto;
+  height: 73px;
+  flex: 1;
+  text-align: left;
+}
+.dial svg {
+  display: none;
+}
+.dial-value {
+  position: static;
+  display: flex;
+  justify-content: flex-start;
+  gap: 5px;
+  border: 0;
+  background: none;
+  padding-top: 12px;
+}
+.dial-value strong {
+  font:
+    500 42px Barlow,
+    sans-serif;
+  line-height: 1;
+  color: #ecf0e8;
+}
+.dial-value small {
+  font:
+    9px Barlow,
+    sans-serif;
+  color: #91a5aa;
+}
+.dial > span {
+  top: 0;
+  bottom: auto;
+  font:
+    600 8px Barlow,
+    sans-serif;
+  letter-spacing: 1px;
+  text-align: left;
+}
+.dial[aria-label="СПИДОМЕТР"] {
+  flex: 0.65;
+}
+.dial[aria-label="СПИДОМЕТР"] .dial-value strong {
+  font-size: 30px;
+  color: #a9babf;
+}
+.dial[aria-label="СПИДОМЕТР"] > span {
+  font-size: 0;
+}
+.dial[aria-label="СПИДОМЕТР"] > span::after {
+  content: "СКОРОСТЬ ПРИВОДА";
+  font-size: 8px;
+}
+.warning-lamps {
+  left: 0;
+  right: 4px;
+  bottom: 15px;
+  justify-content: flex-start;
+  gap: 11px;
+}
+.warning-lamp svg {
+  width: 17px;
+  height: 17px;
+}
+.warning-lamp small {
+  display: none;
+}
+.cluster-strip {
+  left: 0;
+  right: 8px;
+  bottom: 0;
+  font-size: 8px;
+}
+.ignition-module {
+  display: grid;
+  grid-template-columns: 55px 34px;
+  grid-template-rows: 14px 60px 18px;
+  align-items: center;
+  border: 0;
+  padding: 0;
+}
+.ignition-module .control-label {
+  grid-column: 1/3;
+  font-size: 7px;
+}
+.key-labels {
+  display: none;
+}
+.ignition-key {
+  width: 57px;
+  height: 57px;
+  grid-row: 2;
+  grid-column: 1;
+}
+.key-buttons {
+  grid-row: 2;
+  grid-column: 2;
+  display: grid;
+  gap: 4px;
+}
+.key-buttons button {
+  min-height: 25px;
+  height: 25px;
+  padding: 2px;
+  font-size: 8px;
+}
+#starter-label {
+  grid-row: 3;
+  grid-column: 1/3;
+  font-size: 8px;
+}
+.shifter-module {
+  height: 103px;
+  border: 0;
+  padding: 0;
+}
+.shifter-module .control-label {
+  display: none;
+}
+.physical-shifter {
+  height: 90px;
+  width: 108px;
+  margin: 0 auto;
+}
+#shift-feedback {
+  font-size: 7px;
+}
+.pedal-box {
+  height: 101px;
+  gap: 15px;
+  border: 0;
+  padding: 0;
+  align-items: center;
+}
+.physical-pedal {
+  height: 98px;
+  width: 65px;
+}
+.physical-pedal svg {
+  height: 76px;
+}
+.physical-pedal span {
+  font-size: 8px;
+}
+.physical-pedal small {
+  display: none;
+}
+.cockpit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.cockpit-actions > button {
+  height: 29px;
+  min-height: 29px;
+  padding: 4px 6px;
+  font-size: 9px;
+}
+.cockpit-actions > div {
+  display: flex;
+  gap: 4px;
+}
+.cockpit-actions > div button,
+.cockpit-actions > div select {
+  min-height: 29px;
+  height: 29px;
+  font-size: 9px;
+}
+.environment-row {
+  height: 30px;
+  gap: 20px;
+  grid-template-columns: 270px 1fr 1fr;
+  max-width: 1400px;
+  margin: 4px auto 0;
+}
+.ambient-control {
+  gap: 5px;
+  font-size: 8px;
+}
+.ambient-control input {
+  width: 53px;
+  height: 26px;
+  font-size: 11px;
+}
+.ambient-control button {
+  height: 26px;
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 9px;
+}
+.precise-throttle,
+.deck-load {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.precise-throttle span,
+.deck-load span {
+  white-space: nowrap;
+  font-size: 8px;
+}
+.precise-throttle input,
+.deck-load input {
+  flex: 1;
+  width: 60px;
+}
+.start-info {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 7px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.thermal-legend {
+  top: 171px;
+  right: 22px;
+  background: #0e1b22df;
+}
+.warning {
+  top: auto;
+  bottom: calc(var(--cockpit-height) + 76px);
+  max-width: 360px;
+  font-size: 10px;
+}
+.failure-card {
+  top: 168px;
+  right: 22px;
+  bottom: auto;
+  left: auto;
+  width: 300px;
+  max-height: calc(100% - 340px);
+  padding: 12px;
+  background: #131c22ee;
+  border: 1px solid #a1604655;
+}
+.failure-card h2 {
+  font-size: 16px;
+}
+.failure-card p,
+.failure-card details {
+  font-size: 10px;
+  line-height: 1.5;
+}
+.drawer {
+  top: 112px;
+  bottom: var(--cockpit-height);
+  width: 420px;
+}
+.damage-camera {
+  position: absolute;
+  top: 168px;
+  left: 22px;
+  width: 278px;
+  border: 1px solid #ce986677;
+  border-radius: 6px;
+  overflow: hidden;
+  z-index: 4;
+  background: transparent;
+  box-shadow: 0 8px 26px #0006;
+}
+.damage-camera header {
+  background: #10202a;
+  height: 31px;
+  padding: 8px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #edc18e;
+  font-size: 9px;
+  letter-spacing: 0.6px;
+}
+.damage-camera button {
+  padding: 0;
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: 0;
+  color: #bac9cb;
+}
+.damage-viewport {
+  height: 151px;
+  background: transparent;
+}
+.damage-camera footer {
+  padding: 9px 11px 10px;
+  background: #101e26;
+}
+.damage-camera h3 {
+  margin: 0 0 7px;
+  font-size: 12px;
+  color: #e8e3d6;
+}
+.damage-stages {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+.damage-stages span {
+  flex: 1;
+  font-size: 7px;
+  padding: 4px 1px;
+  text-align: center;
+  color: #7b9098;
+  border-top: 2px solid #34434b;
+}
+.damage-stages .reached {
+  border-color: #bf9458;
+  color: #f1c48b;
+}
+.damage-stages .critical {
+  border-color: #f47a55;
+  color: #ff9a78;
+}
+.damage-values {
+  font:
+    10px/1.5 "IBM Plex Mono",
+    monospace;
+  color: #b6c7cb;
+  line-height: 1.5;
+}
+.damage-camera.slow header::after {
+  content: "0.2×";
+  color: #ffad87;
+  margin-left: 8px;
+}
+@media (max-width: 1000px) {
+  .cockpit-row {
+    grid-template-columns: 190px 80px 112px 140px 1fr;
+    gap: 12px;
+  }
+  .aux-gauge {
+    flex: 1;
+  }
+  .aux-gauge strong {
+    left: 61px;
+    font-size: 20px;
+  }
+  .aux-gauge > span {
+    left: 61px;
+    font-size: 6px;
+  }
+  .aux-gauge::after {
+    left: 99px;
+    font-size: 8px;
+  }
+  .inventory-readings {
+    display: none;
+  }
+  .damage-camera {
+    width: 248px;
+  }
+  .damage-viewport {
+    height: 135px;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --cockpit-height: 205px;
+  }
+  .topbar {
+    height: 43px;
+    padding: 5px 10px;
+  }
+  .brand b {
+    font-size: 17px;
+  }
+  .brand small {
+    font-size: 6px;
+  }
+  .status {
+    font-size: 8px;
+  }
+  .readings {
+    top: 43px;
+    height: 53px;
+    padding: 0 4px;
+  }
+  .aux-gauge {
+    height: 49px;
+  }
+  .aux-gauge svg {
+    display: none;
+  }
+  .aux-gauge strong {
+    top: 22px;
+    left: 8px;
+    font-size: 19px;
+  }
+  .aux-gauge > span {
+    top: 6px;
+    left: 8px;
+    font-size: 5.5px;
+    max-width: 65px;
+  }
+  .aux-gauge::after {
+    display: none;
+  }
+  #scene {
+    top: 96px;
+  }
+  .viewbar {
+    top: 104px;
+    left: 9px;
+  }
+  .viewbar button {
+    font-size: 8px;
+    padding: 6px 8px;
+    min-height: 28px;
+  }
+  .camera-tools {
+    top: 104px;
+    right: 9px;
+  }
+  .camera-tools button {
+    padding: 6px;
+    font-size: 8px;
+  }
+  .camera-tools #exploded {
+    display: none;
+  }
+  .cockpit.control-deck {
+    padding: 9px 10px 4px;
+  }
+  .cockpit-row {
+    grid-template-columns: 1fr 67px 101px 114px;
+    gap: 4px;
+    height: 137px;
+    align-items: start;
+  }
+  .instrument-cluster {
+    height: 97px;
+  }
+  .dials {
+    height: 68px;
+    gap: 3px;
+    display: block;
+  }
+  .dial {
+    height: 43px;
+  }
+  .dial-value {
+    padding-top: 12px;
+    gap: 2px;
+  }
+  .dial-value strong {
+    font-size: 29px;
+  }
+  .dial-value small {
+    font-size: 6px;
+  }
+  .dial > span {
+    font-size: 6px;
+  }
+  .dial[aria-label="СПИДОМЕТР"] {
+    height: 23px;
+    margin-top: 3px;
+  }
+  .dial[aria-label="СПИДОМЕТР"] > span {
+    display: none;
+  }
+  .dial[aria-label="СПИДОМЕТР"] .dial-value {
+    padding: 0;
+  }
+  .dial[aria-label="СПИДОМЕТР"] .dial-value strong {
+    font-size: 16px;
+  }
+  .warning-lamps {
+    bottom: 10px;
+    gap: 4px;
+  }
+  .warning-lamp svg {
+    width: 14px;
+    height: 14px;
+  }
+  .cluster-strip {
+    bottom: -2px;
+    font-size: 6px;
+  }
+  .cluster-strip #clutch-reading {
+    display: none;
+  }
+  .ignition-module {
+    grid-template-columns: 43px 24px;
+    grid-template-rows: 13px 55px 16px;
+  }
+  .ignition-key {
+    height: 48px;
+    width: 48px;
+  }
+  .key-buttons button {
+    font-size: 6px;
+    min-height: 23px;
+    height: 23px;
+  }
+  #starter-label {
+    font-size: 7px;
+  }
+  .ignition-module .control-label {
+    font-size: 6px;
+  }
+  .physical-shifter {
+    width: 98px;
+    height: 85px;
+  }
+  .pedal-box {
+    height: 95px;
+    gap: 6px;
+  }
+  .physical-pedal {
+    width: 51px;
+    height: 92px;
+  }
+  .physical-pedal svg {
+    height: 68px;
+  }
+  .cockpit-actions {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 111px;
+    display: flex;
+    gap: 5px;
+  }
+  .cockpit-actions > button {
+    flex: 1;
+    min-height: 27px;
+    height: 27px;
+    font-size: 8px;
+  }
+  .cockpit-actions > div button,
+  .cockpit-actions > div select {
+    height: 27px;
+    min-height: 27px;
+  }
+  .environment-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    height: 50px;
+    margin: 5px 0 0;
+  }
+  .ambient-control {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 7px;
+    gap: 3px;
+  }
+  .ambient-control input {
+    width: 43px;
+    height: 24px;
+  }
+  .ambient-control button {
+    min-height: 24px;
+    height: 24px;
+    padding: 2px 5px;
+    font-size: 8px;
+  }
+  .precise-throttle {
+    display: flex;
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .deck-load {
+    grid-column: 1/3;
+    grid-row: 2;
+  }
+  .start-info {
+    display: none;
+  }
+  .mechanical-state {
+    left: 9px;
+    bottom: calc(var(--cockpit-height) + 8px);
+    padding: 6px 8px;
+    max-width: 205px;
+  }
+  .mechanical-state > span {
+    font-size: 7px;
+  }
+  .mechanical-state > div {
+    display: none;
+  }
+  .transmission-status {
+    right: 9px;
+    bottom: calc(var(--cockpit-height) + 8px);
+    width: 130px;
+    padding: 5px;
+  }
+  .transmission-status button {
+    font-size: 6px;
+  }
+  .transmission-status:not(.damaged) {
+    display: none;
+  }
+  .thermal-legend {
+    top: 140px;
+    right: 9px;
+    max-width: 200px;
+  }
+  .damage-camera {
+    top: 143px;
+    left: 9px;
+    width: 190px;
+  }
+  .damage-viewport {
+    height: 112px;
+  }
+  .damage-camera header {
+    font-size: 7px;
+    height: 26px;
+  }
+  .damage-camera footer {
+    padding: 6px 8px;
+  }
+  .damage-camera h3 {
+    font-size: 10px;
+  }
+  .damage-values {
+    font-size: 7px;
+  }
+  .damage-stages span {
+    font-size: 6px;
+  }
+  .failure-card {
+    top: auto;
+    bottom: calc(var(--cockpit-height) + 8px);
+    right: 9px;
+    width: 200px;
+    max-height: 145px;
+    padding: 8px;
+  }
+  .failure-card h2 {
+    font-size: 12px;
+  }
+  .failure-card p {
+    font-size: 8px;
+    margin: 4px 0;
+  }
+  .failure-card details {
+    display: none;
+  }
+  .failure-actions button {
+    font-size: 8px;
+    min-height: 27px;
+    padding: 4px;
+  }
+  .drawer {
+    top: 96px;
+    bottom: var(--cockpit-height);
+    width: min(420px, 100%);
+  }
+  .warning {
+    bottom: calc(var(--cockpit-height) + 44px);
+    font-size: 8px;
+  }
+}
+@media (max-height: 620px) and (min-width: 701px) {
+  .damage-camera {
+    top: 154px;
+    width: 232px;
+  }
+  .damage-viewport {
+    height: 103px;
+  }
+  .damage-camera footer {
+    padding: 6px 9px;
+  }
+  .failure-card {
+    top: 154px;
+    max-height: calc(100% - 320px);
+  }
+}
+
+.physical-pedal .pedal-arm {
+  height: 43px;
+  width: 9px;
+  top: 0;
+}
+.physical-pedal .pedal-pad {
+  height: 49px;
+  width: 40px;
+}
+.physical-pedal.accelerator .pedal-pad {
+  height: 60px;
+  width: 31px;
+}
+.physical-pedal .pedal-caption {
+  padding-top: 7px;
+  font-size: 8px;
+}
+.physical-pedal .pedal-caption kbd {
+  display: none;
+}
+.environment-row .pedal {
+  flex-direction: row;
+}
+.inventory-readings .reading {
+  height: 22px;
+}
+.inventory-readings .reading > span {
+  display: inline;
+  margin-right: 6px;
+}
+.inventory-readings .reading > div {
+  display: inline;
+}
+
+.inventory-readings {
+  width: 130px;
+  flex: 0 0 130px;
+  padding-left: 14px;
+  gap: 4px;
+}
+.inventory-readings .reading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 20px;
+  gap: 7px;
+}
+.inventory-readings .reading > span {
+  font-size: 7px;
+  white-space: nowrap;
+  margin: 0;
+}
+.inventory-readings .reading > div {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+.inventory-readings .reading strong {
+  font-size: 12px;
+}
+.inventory-readings .reading small {
+  font-size: 8px;
+}
+@media (max-width: 1000px) {
+  .inventory-readings {
+    display: none;
+  }
+}
+
+@media (max-width:700px) {
+  .cockpit-row .instrument-cluster { grid-column:1; grid-row:1; }
+  .cockpit-row .ignition-module { grid-column:2; grid-row:1; }
+  .cockpit-row .shifter-module { grid-column:3; grid-row:1; }
+  .cockpit-row .pedal-box { grid-column:4; grid-row:1; }
+  .environment-row .precise-throttle { display:flex !important; grid-column:2; grid-row:1; min-width:0; gap:3px; }
+  .environment-row .precise-throttle span { font-size:6px; }
+  .environment-row .deck-load { grid-column:1 / 3; grid-row:2; width:100%; flex-direction:row; }
+  .environment-row .deck-load input { flex:1; width:auto; }
+  .environment-row .ambient-control { min-width:0; gap:2px; }
+  .environment-row .ambient-control input { width:39px; }
+}
+@media (max-width:700px) {
+  .environment-row { grid-template-rows:26px 20px; }
+  .environment-row .deck-load { height:20px; min-height:0; }
+  .environment-row .deck-load input { height:18px; min-height:0; }
+}

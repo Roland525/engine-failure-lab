@@ -1,0 +1,92 @@
+import type { EngineState } from "../core/types";
+import { lowOilPressure } from "../core/engine-readings";
+
+export function gaugeAngle(value: number, maximum: number) {
+  return (
+    -130 +
+    260 * Math.min(1, Math.max(0, Number.isFinite(value) ? value / maximum : 0))
+  );
+}
+
+export function dashboardState(s: EngineState, ignition: boolean) {
+  const keyOn = ignition || s.starterEngaged || s.status === "RUNNING";
+  const powered = keyOn && (s.batteryVoltage ?? 12.6) > 3;
+  const test = powered && s.status === "OFF";
+  return {
+    key:
+      (s.starterRequested ?? s.starterEngaged) ? "START" : keyOn ? "ON" : "OFF",
+    oil: powered && lowOilPressure(s),
+    battery:
+      powered && (s.status !== "RUNNING" || (s.batteryVoltage ?? 14) < 13),
+    check:
+      powered &&
+      (test ||
+        s.seized ||
+        !!s.faults?.length ||
+        !!s.transmission?.faults.length ||
+        s.cylinders.some((c) => c.compression < 0.7) ||
+        s.warnings.includes("DETONATION") ||
+        s.warnings.includes("IGNITION MISFIRE")),
+    coolant: powered && (s.coolantTemp > 112 || (s.coolantLevel ?? 100) < 20),
+    brake: s.brake > 0.05,
+  };
+}
+
+export function dial(
+  id: string,
+  label: string,
+  unit: string,
+  maximum: number,
+  divisions: number,
+) {
+  const marks = Array.from({ length: divisions * 5 + 1 }, (_, i) => {
+    const a = gaugeAngle(i, divisions * 5),
+      r = (a * Math.PI) / 180;
+    const major = i % 5 === 0,
+      outer = 77,
+      inner = major ? 64 : 71;
+    const color =
+      id === "tach" && i > divisions * 5 * 0.75 ? "#f47566" : "#afbdc7";
+    const line = `<line x1="${90 + inner * Math.sin(r)}" y1="${90 - inner * Math.cos(r)}" x2="${90 + outer * Math.sin(r)}" y2="${90 - outer * Math.cos(r)}" stroke="${color}" stroke-width="${major ? 2 : 1}"/>`;
+    const value = id === "tach" ? i / 5 : ((i / 5) * maximum) / divisions;
+    return (
+      line +
+      (major
+        ? `<text x="${90 + 51 * Math.sin(r)}" y="${94 - 51 * Math.cos(r)}">${value}</text>`
+        : "")
+    );
+  }).join("");
+  return `<div class="dial" aria-label="${label}"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="86" class="dial-rim"/><circle cx="90" cy="90" r="80" class="dial-face"/>${marks}<text x="90" y="58" class="dial-unit">${unit}</text><g id="${id}-needle" transform="rotate(-130 90 90)"><path d="M87 108 L88.5 26 L91.5 26 L93 108 Z" fill="#f58c62"/><circle cx="90" cy="90" r="7" fill="#d4dee3"/><circle cx="90" cy="90" r="4" fill="#38444c"/></g></svg><div class="dial-value"><strong id="${id === "tach" ? "rpm" : "vehicle-speed"}">0</strong><small>${id === "tach" ? "об/мин" : "км/ч"}</small></div><span>${label}</span></div>`;
+}
+
+const lampPaths: Record<string, string> = {
+  check: '<path d="M5 9h3l2-3h9v3h4v12H8l-3-4H2v-5h3zM12 3h6M24 11h3v8h-3"/>',
+  oil: '<path d="M4 12h14l4 8H9zM10 12V8h6M3 10l-1 7M19 12l6-4 3 2-4 7M26 21c-3 4-3 5 0 5s3-1 0-5z"/>',
+  battery:
+    '<path d="M4 8h23v16H4zM8 8V5h4v3M19 8V5h4v3M8 16h5M18 16h5M20.5 13.5v5"/>',
+  coolant:
+    '<path d="M11 4v15a4 4 0 1 0 6 0V4a3 3 0 0 0-6 0zM14 10v12M21 9h5M21 14h5M2 27q3-4 6 0t6 0t6 0t6 0"/>',
+  brake:
+    '<circle cx="15" cy="15" r="9"/><path d="M4 5q-8 10 0 20M26 5q8 10 0 20M15 9v8M15 20v1"/>',
+};
+export function warningLamps() {
+  const labels: Record<string, string> = {
+    check: "CHECK",
+    oil: "МАСЛО",
+    battery: "АКБ",
+    coolant: "ПЕРЕГРЕВ",
+    brake: "ТОРМОЗ",
+  };
+  return `<div class="warning-lamps" aria-label="Контрольные лампы">${Object.keys(
+    lampPaths,
+  )
+    .map(
+      (id) =>
+        `<div id="lamp-${id}" class="warning-lamp ${id === "check" ? "amber" : ""}" role="img" aria-label="${labels[id]}: выключено"><svg viewBox="0 0 30 30" aria-hidden="true">${lampPaths[id]}</svg><small>${labels[id]}</small></div>`,
+    )
+    .join("")}</div>`;
+}
+
+export function pedal(id: string, label: string, key: string) {
+  return `<button id="${id}-hold" class="physical-pedal ${id === "gas" ? "accelerator" : ""}" aria-label="${label}: удерживай кнопку или ${key}" aria-pressed="false"><span class="pedal-arm"></span><span class="pedal-pad"><i></i><i></i><i></i><i></i></span><span class="pedal-caption">${label}<kbd>${key}</kbd></span></button>`;
+}

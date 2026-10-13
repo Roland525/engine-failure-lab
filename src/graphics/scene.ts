@@ -1,0 +1,453 @@
+import * as T from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { DamageCamera } from "./damage-camera";
+import { EngineModel } from "./engine-model";
+import { workshop } from "./workshop";
+import type { EngineState, View } from "../core/types";
+import {
+  temperatureForObject,
+  visibleSurfaceHit,
+  type SurfaceTemperature,
+} from "./thermal";
+
+export interface TemperatureHover extends SurfaceTemperature {
+  x: number;
+  y: number;
+}
+
+/** Quality is a user-selected scale of the actual display density. */
+export function renderPixelRatio(
+  quality: number,
+  displayDensity = globalThis.devicePixelRatio ?? 1,
+) {
+  return T.MathUtils.clamp(quality * displayDensity, 0.5, 2);
+}
+
+let framingPoints: T.Vector3[] | undefined;
+export function assemblyCameraPosition(aspect: number) {
+  // Fit actual connected hardware, including the low hoses and raised airbox.
+  // Reuse the layout samples; changing aspect does not allocate another assembly.
+  if (!framingPoints) {
+    const model = new EngineModel();
+    model.group.updateMatrixWorld(true);
+    framingPoints = [];
+    model.group.traverseVisible((object) => {
+      if (!(object instanceof T.Mesh) || object instanceof T.InstancedMesh)
+        return;
+      object.geometry.computeBoundingBox();
+      const box = object.geometry.boundingBox!;
+      for (const x of [box.min.x, box.max.x])
+        for (const y of [box.min.y, box.max.y])
+          for (const z of [box.min.z, box.max.z])
+            framingPoints!.push(
+              new T.Vector3(x, y, z).applyMatrix4(object.matrixWorld),
+            );
+    });
+  }
+  const target = new T.Vector3(1, 1.6, 0),
+    direction = new T.Vector3(-3.8, 3.1, 9.2).normalize();
+  const right = new T.Vector3(0, 1, 0).cross(direction).normalize(),
+    up = direction.clone().cross(right);
+  const tangent = Math.tan((21 * Math.PI) / 180);
+  let distance = 2;
+  for (const point of framingPoints) {
+    const relative = point.clone().sub(target),
+      depth = relative.dot(direction);
+    distance = Math.max(
+      distance,
+      depth + Math.abs(relative.dot(up)) / (tangent * 0.943),
+      depth +
+        Math.abs(relative.dot(right)) /
+          (tangent * 0.943 * Math.max(0.2, aspect)),
+    );
+  }
+  return target.addScaledVector(direction, distance);
+}
+
+export class LabScene {
+  renderer: T.WebGLRenderer;
+  scene = new T.Scene();
+  camera = new T.PerspectiveCamera(42, 1, 0.1, 100);
+  controls: OrbitControls;
+  model = new EngineModel();
+  onTemperature?: (surface: TemperatureHover | undefined) => void;
+  private latestState?: EngineState;
+  private hoverPointer?: { x: number; y: number };
+  private hoverAge = 0;
+  private smoke: T.Mesh[] = [];
+  private workshopGroup = new T.Group();
+  private damageCamera?: DamageCamera;
+  private targetPosition?: T.Vector3;
+  private targetLook?: T.Vector3;
+  private observer: ResizeObserver;
+  private environment: T.WebGLRenderTarget;
+  private raycaster = new T.Raycaster();
+  private pointerStart?: { x: number; y: number; id: number };
+  private shadowAge = 1;
+  private shadowDirty = true;
+  constructor(
+    private host: HTMLElement,
+    quality: number,
+    private onSelectCylinder?: (index: number) => void,
+  ) {
+    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer.setPixelRatio(renderPixelRatio(quality));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.setClearColor(0x18242c);
+    this.renderer.outputColorSpace = T.SRGBColorSpace;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.96;
+    host.append(this.renderer.domElement);
+    // Procedural studio softboxes create broad reflections on machined surfaces.
+    const pmrem = new T.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.environment = pmrem.fromScene(room, 0.04);
+    this.scene.environment = this.environment.texture;
+    room.dispose();
+    pmrem.dispose();
+    this.scene.environmentIntensity = 0.42;
+    this.scene.fog = new T.Fog(0x18242c, 13, 30);
+    // A raking warm key reveals casting relief; cooler fill preserves dark-side detail.
+    // Keep ambient below the key so metal reflects softboxes instead of turning chalk white.
+    this.scene.add(new T.HemisphereLight(0xc7e2e9, 0x11181e, 0.3));
+    const sun = new T.DirectionalLight(0xffe5c9, 2.6);
+    sun.position.set(-3.5, 6, 3);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -6;
+    sun.shadow.camera.right = 6;
+    sun.shadow.camera.top = 6;
+    sun.shadow.camera.bottom = -6;
+    sun.shadow.camera.near = 0.5;
+    sun.shadow.camera.far = 20;
+    sun.shadow.bias = -0.0002;
+    sun.shadow.normalBias = 0.015;
+    this.scene.add(sun);
+    const fill = new T.DirectionalLight(0xa5cbe0, 0.5);
+    fill.position.set(5, 3.8, 2);
+    this.scene.add(fill);
+    const rim = new T.DirectionalLight(0xc6e3ed, 2.5);
+    rim.position.set(3, 5, -5);
+    this.scene.add(rim);
+    workshop(this.workshopGroup);
+    this.scene.add(this.workshopGroup);
+    this.scene.add(this.model.group);
+    this.damageCamera = new DamageCamera(host.parentElement!, this.environment.texture);
+    this.camera.aspect =
+      Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight);
+    this.camera.position.copy(assemblyCameraPosition(this.camera.aspect));
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.set(1, 1.6, 0);
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 2;
+    this.controls.maxDistance = 18;
+    this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.controls.addEventListener("start", () => {
+      this.targetPosition = undefined;
+      this.targetLook = undefined;
+    });
+    this.controls.update();
+    this.renderer.domElement.addEventListener("pointerdown", this.pointerDown);
+    this.renderer.domElement.addEventListener("pointerup", this.pointerUp);
+    this.renderer.domElement.addEventListener("pointermove", this.pointerMove);
+    this.renderer.domElement.addEventListener(
+      "pointerleave",
+      this.pointerLeave,
+    );
+    this.renderer.domElement.addEventListener(
+      "pointercancel",
+      this.pointerCancel,
+    );
+    for (let i = 0; i < 12; i++) {
+      const m = new T.Mesh(
+        new T.SphereGeometry(0.15, 8, 6),
+        new T.MeshBasicMaterial({
+          color: 0x8c9796,
+          transparent: true,
+          opacity: 0.2,
+          depthWrite: false,
+        }),
+      );
+      m.visible = false;
+      this.smoke.push(m);
+      this.scene.add(m);
+    }
+    this.model.setView("Normal");
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(host);
+    this.resize();
+  }
+  private resize() {
+    const w = Math.max(1, this.host.clientWidth),
+      h = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(w, h);
+    const origin = new T.Vector3(1, 1.6, 0);
+    const fitRatio =
+      assemblyCameraPosition(w / h).distanceTo(origin) /
+      assemblyCameraPosition(this.camera.aspect).distanceTo(origin);
+    this.camera.position
+      .sub(this.controls.target)
+      .multiplyScalar(fitRatio)
+      .add(this.controls.target);
+    this.camera.aspect = w / h;
+    // Preserve the assembly's horizontal framing in portrait without resetting orbit.
+    this.camera.fov = 42;
+    this.camera.updateProjectionMatrix();
+    // Resizing clears the drawing buffer; repaint before the next browser composite.
+    this.renderer.render(this.scene, this.camera);
+  }
+  setQuality(q: number) {
+    this.renderer.setPixelRatio(renderPixelRatio(q));
+    this.resize();
+  }
+  setView(v: View) {
+    this.model.setView(v);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+  setExploded(value: boolean): void {
+    this.model.setExploded(value);
+    if (value) {
+      this.targetPosition = new T.Vector3(8.3, 6.3, 8.7);
+      this.targetLook = new T.Vector3(1, 2.2, 0);
+    }
+  }
+  selectCylinder(index: number): void {
+    this.model.selectCylinder(index);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.shadowDirty = true;
+  }
+  focusCylinder(index: number): void {
+    if (!Number.isInteger(index) || index < 0 || index > 3) return;
+    this.selectCylinder(index);
+    this.setView("X-Ray");
+    const x = -1.26 + index * 0.84;
+    this.targetPosition = new T.Vector3(x + 2.3, 2.95, 3.7);
+    this.targetLook = new T.Vector3(x, 1.85, 0);
+  }
+  private pointerDown = (event: PointerEvent) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    this.pointerStart = {
+      x: event.clientX,
+      y: event.clientY,
+      id: event.pointerId,
+    };
+  };
+  private pointerCancel = () => {
+    this.pointerStart = undefined;
+    this.pointerLeave();
+  };
+  private pointerMove = (event: PointerEvent) => {
+    if (!event.isPrimary) return;
+    this.hoverPointer = { x: event.clientX, y: event.clientY };
+    if (event.buttons) {
+      this.onTemperature?.(undefined);
+      return;
+    }
+    this.sampleTemperature();
+  };
+  private pointerLeave = () => {
+    this.hoverPointer = undefined;
+    this.onTemperature?.(undefined);
+  };
+  private pickSurface(x: number, y: number) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.raycaster.setFromCamera(
+      new T.Vector2(
+        ((x - rect.left) / rect.width) * 2 - 1,
+        1 - ((y - rect.top) / rect.height) * 2,
+      ),
+      this.camera,
+    );
+    this.model.group.updateMatrixWorld(true);
+    return visibleSurfaceHit(
+      this.raycaster.intersectObject(this.model.group, true),
+    );
+  }
+  private sampleTemperature() {
+    if (
+      !this.onTemperature ||
+      !this.hoverPointer ||
+      !this.latestState ||
+      this.pointerStart
+    )
+      return;
+    const { x, y } = this.hoverPointer;
+    const hit = this.pickSurface(x, y);
+    const surface = hit && temperatureForObject(hit.object, this.latestState);
+    this.onTemperature(surface ? { ...surface, x, y } : undefined);
+  }
+  private pointerUp = (event: PointerEvent) => {
+    const start = this.pointerStart;
+    this.pointerStart = undefined;
+    if (
+      !start ||
+      start.id !== event.pointerId ||
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5
+    )
+      return;
+    const hit = this.pickSurface(event.clientX, event.clientY);
+    if (hit) {
+      const object = hit.object as T.Mesh;
+      let index = -1;
+      for (
+        let parent: T.Object3D | null = object;
+        parent && parent !== this.model.group;
+        parent = parent.parent
+      ) {
+        if (
+          typeof parent.userData.cylinder === "number" &&
+          parent.userData.cylinder >= 0
+        ) {
+          index = parent.userData.cylinder;
+          break;
+        }
+      }
+      if (index >= 0) {
+        this.selectCylinder(index);
+        this.onSelectCylinder?.(index);
+      }
+    }
+    this.sampleTemperature();
+  };
+  preset(name: string) {
+    const poses: Record<string, number[]> = {
+      Front: [1, 3, 12],
+      Side: [12, 3, 0.1],
+      Top: [1, 12, 0.01],
+      Internal: [7.8, 4.8, 8.2],
+      Turbo: [4.4, 2.95, -2.65],
+      Starter: [2.3, 1.78, 2.9],
+      Transmission: [5.55, 2.75, 3.35],
+      Overview: [7.8, 4.8, 8.2],
+    };
+    const p = poses[name] ?? poses.Overview;
+    this.targetPosition = new T.Vector3(...(p as [number, number, number]));
+    if (name === "Overview" || name === "Internal")
+      this.targetPosition.copy(assemblyCameraPosition(this.camera.aspect));
+    const targets: Record<string, [number, number, number]> = {
+      Turbo: [1.9, 1.95, 0.8],
+      Starter: [1.46, 1.18, 0.78],
+      Transmission: [3.58, 1.08, -0.25],
+    };
+    this.targetLook = new T.Vector3(...(targets[name] ?? [1, 1.6, 0]));
+    if (name === "Starter") {
+      this.selectCylinder(-1);
+      this.setView("Normal");
+    }
+    if (name === "Transmission") this.setView("X-Ray");
+    if (name === "Internal") this.setView("X-Ray");
+  }
+  update(s: EngineState, dt: number) {
+    this.latestState = s;
+    if (this.workshopGroup) this.workshopGroup.visible = this.model.view !== "X-Ray";
+    const previousAngle = this.model.crank.rotation.x;
+    const previousHead = this.model.head.position.y;
+    const previousShift = this.model.group.position.x;
+    this.model.update(s, dt);
+    this.shadowDirty ||=
+      this.model.damageChanged ||
+      Math.abs(previousAngle - this.model.crank.rotation.x) > 1e-6 ||
+      Math.abs(previousHead - this.model.head.position.y) > 1e-6 ||
+      Math.abs(previousShift - this.model.group.position.x) > 1e-6;
+    // Small hardware receives shadows; only castings/pistons/rods cast them.
+    // Throttle the shadow pass independently from fluid/mechanical animation.
+    this.shadowAge += Math.min(Math.max(0, dt), 0.1);
+    if (
+      this.shadowDirty &&
+      this.shadowAge >= (this.model.view === "X-Ray" ? 1 / 20 : 1 / 12)
+    ) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowAge = 0;
+      this.shadowDirty = false;
+    }
+    this.damageCamera?.update(s, this.model);
+    this.smoke.forEach((m, i) => {
+      const activeFailure = s.failure && s.time >= s.failure.time;
+      const steaming =
+        activeFailure &&
+        (s.failure!.type === "gasket" || s.failure!.type === "turbo");
+      m.visible = !!steaming || s.headTemp > 135;
+      const age = (s.time * 0.45 + i / 12) % 1;
+      m.position.set(
+        activeFailure
+          ? s.failure!.type === "turbo"
+            ? 2.15
+            : -1.26 + s.failure!.cylinder * 0.84
+          : 0,
+        2.7 + age * 2.2,
+        Math.sin(i) * age * 0.4,
+      );
+      m.scale.setScalar(0.4 + age * 2);
+      (m.material as T.MeshBasicMaterial).opacity = (1 - age) * 0.065;
+    });
+    if (this.targetPosition && this.targetLook) {
+      this.camera.position.lerp(this.targetPosition, 1 - Math.exp(-dt * 4));
+      this.controls.target.lerp(this.targetLook, 1 - Math.exp(-dt * 4));
+      if (this.camera.position.distanceTo(this.targetPosition) < 0.02) {
+        this.targetPosition = undefined;
+        this.targetLook = undefined;
+      }
+    }
+    this.controls.update();
+    this.hoverAge += dt;
+    if (this.hoverAge >= 1 / 20) {
+      this.sampleTemperature();
+      this.hoverAge = 0;
+    }
+    this.renderer.render(this.scene, this.camera);
+    this.damageCamera?.render(this.renderer, this.renderer.domElement);
+  }
+  dispose() {
+    this.damageCamera?.dispose();
+    this.model.damage.dispose();
+    this.observer.disconnect();
+    this.controls.dispose();
+    this.renderer.domElement.removeEventListener(
+      "pointerdown",
+      this.pointerDown,
+    );
+    this.renderer.domElement.removeEventListener("pointerup", this.pointerUp);
+    this.renderer.domElement.removeEventListener(
+      "pointermove",
+      this.pointerMove,
+    );
+    this.renderer.domElement.removeEventListener(
+      "pointerleave",
+      this.pointerLeave,
+    );
+    this.renderer.domElement.removeEventListener(
+      "pointercancel",
+      this.pointerCancel,
+    );
+    this.environment.dispose();
+    const geometries = new Set<T.BufferGeometry>(),
+      materials = new Set<T.Material>(),
+      textures = new Set<T.Texture>();
+    this.scene.traverse((object) => {
+      if (!(object instanceof T.Mesh || object instanceof T.Line)) return;
+      if (object instanceof T.InstancedMesh) object.dispose();
+      geometries.add(object.geometry);
+      for (const material of Array.isArray(object.material)
+        ? object.material
+        : [object.material]) {
+        materials.add(material);
+        const physical = material as T.MeshStandardMaterial;
+        for (const map of [
+          physical.map,
+          physical.normalMap,
+          physical.roughnessMap,
+        ])
+          if (map) textures.add(map);
+      }
+    });
+    geometries.forEach((g) => g.dispose());
+    materials.forEach((m) => m.dispose());
+    textures.forEach((t) => t.dispose());
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

@@ -1,0 +1,555 @@
+import type {
+  EngineState,
+  Setup,
+  SaveData,
+  LabEvent,
+  View,
+} from "../core/types";
+import { lowOilPressure } from "../core/engine-readings";
+import { layout } from "./layout";
+import { failures } from "../data/catalog";
+import { boundedInput } from "./numeric-controls";
+import { diagnoseCylinder } from "./diagnosis";
+import { warningLabels } from "./labels";
+import { bindHoldControl } from "./hold-controls";
+import { dashboardState, gaugeAngle } from "./instruments";
+import { GearLever } from "./shifter";
+import { updateAuxiliaryInstruments } from "./aux-instruments";
+const escape = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (x) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        x
+      ]!,
+  );
+export class LabUI {
+  root: HTMLElement;
+  selectedCylinder = 0;
+  sceneVisible = true;
+  view: View = "Normal";
+  private setup?: Setup;
+  private graphFrames: EngineState[] = [];
+  private lastTime = -Infinity;
+  private toastTimer = 0;
+  private lever: GearLever;
+  constructor(private action: (a: string, v?: string) => void) {
+    document.getElementById("app")!.innerHTML = layout;
+    this.root = this.el("lab");
+    this.lever = new GearLever(
+      this.el("shifter-plate"),
+      this.el("gear-lever") as HTMLButtonElement,
+      (gear) => this.action("gear", String(gear)),
+    );
+    const starter = this.el("starter") as HTMLButtonElement;
+    bindHoldControl(starter, (held, source) =>
+      this.action(held ? "starter" : "starter-release", source),
+    );
+    bindHoldControl(this.el("gas-hold") as HTMLButtonElement, (held, source) =>
+      this.action(held ? "gas-hold" : "gas-release", source),
+    );
+    for (const kind of ["brake"] as const)
+      bindHoldControl(
+        this.el(kind + "-hold") as HTMLButtonElement,
+        (held, source) =>
+          this.action(kind + (held ? "-hold" : "-release"), source),
+      );
+    this.root.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+      if (!b || (b as HTMLButtonElement).disabled) return;
+      if (["starter", "gas-hold", "clutch-hold", "brake-hold"].includes(b.id))
+        return;
+      if (b.dataset.view) this.action("view", b.dataset.view);
+      else if (b.dataset.tab) this.telemetryTab(b.dataset.tab);
+      else if (b.dataset.cylinder) {
+        this.selectCylinder(Number(b.dataset.cylinder));
+        this.action("select-cylinder", b.dataset.cylinder);
+      } else if (b.dataset.action)
+        this.action(b.dataset.action, b.dataset.value);
+    });
+    this.root.addEventListener("input", (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.type === "range" && input.dataset.action)
+        this.action(input.dataset.action, input.value);
+    });
+    this.root.addEventListener("change", (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.dataset.part)
+        this.action(
+          input.value === "stock" ? "stock" : "equip",
+          input.value === "stock" ? input.dataset.part : input.value,
+        );
+      else if (input.dataset.setting)
+        this.action("setup", input.dataset.setting);
+      else if (input.dataset.action && input.type !== "range")
+        this.action(input.dataset.action, input.value);
+    });
+  }
+  el(id: string) {
+    return document.getElementById(id)!;
+  }
+  private text(id: string, value: string) {
+    this.el(id).textContent = value;
+  }
+  syncSetup(setup: Setup) {
+    this.setup = structuredClone(setup);
+    for (const id of [
+      "ambient",
+      "oil",
+      "oilGrade",
+      "coolant",
+      "boost",
+      "limiter",
+      "afr",
+      "fan",
+      "oilPump",
+      "batteryCharge",
+      "batteryConnected",
+      "alternator",
+      "spark",
+      "coolantLeak",
+      "oilLeakRate",
+      "gearboxOil",
+      "gearCondition",
+      "gearboxBearingCondition",
+      "synchronizerCondition",
+      "damagedGear",
+      "gearboxLeak",
+      "thermostat",
+      "airFilterRestriction",
+    ] as const) {
+      const el = this.el(id) as HTMLInputElement;
+      if (typeof setup[id] === "boolean") el.checked = setup[id] as boolean;
+      else
+        el.value = String(
+          id === "limiter" && setup.limiter === 0 ? 7000 : setup[id],
+        );
+    }
+    (this.el("limiter-off") as HTMLInputElement).checked = setup.limiter === 0;
+    (this.el("limiter") as HTMLInputElement).disabled = setup.limiter === 0;
+    (this.el("load") as HTMLInputElement).value = String(setup.load * 100);
+    this.text("load-value", Math.round(setup.load * 100) + "%");
+    for (const [slot, id] of Object.entries(setup.parts))
+      (this.el("part-" + slot) as HTMLSelectElement).value = id;
+  }
+  readSetup(key: string): Partial<Setup> {
+    const input = this.el(key) as HTMLInputElement;
+    if (["fan", "oilPump", "batteryConnected", "alternator"].includes(key))
+      return { [key]: input.checked };
+    if (key === "oilGrade")
+      return { oilGrade: input.value as Setup["oilGrade"] };
+    if (key === "thermostat") return { thermostat: Number(input.value) };
+    if (
+      key === "limiter" &&
+      (this.el("limiter-off") as HTMLInputElement).checked
+    )
+      return { limiter: 0 };
+    const value = boundedInput(
+      input.value,
+      Number(input.min),
+      Number(input.max),
+      Number(input.step) || 1,
+      Number(this.setup?.[key as keyof Setup]) || 0,
+    );
+    return { [key]: value };
+  }
+  setThrottle(n: number) {
+    (this.el("throttle") as HTMLInputElement).value = String(n * 100);
+    this.text("throttle-value", Math.round(n * 100) + "%");
+  }
+  setGasHeld(held: boolean) {
+    this.el("gas-hold").setAttribute("aria-pressed", String(held));
+  }
+  showTemperature(hit?: {
+    label: string;
+    temperature: number;
+    x: number;
+    y: number;
+  }) {
+    const tooltip = this.el("temperature-tooltip");
+    tooltip.hidden = !hit;
+    if (!hit) return;
+    tooltip.textContent = `${hit.label} · ${hit.temperature.toFixed(1)} °C`;
+    tooltip.style.left = `${Math.max(8, Math.min(window.innerWidth - 240, hit.x + 16))}px`;
+    tooltip.style.top = `${Math.max(8, Math.min(window.innerHeight - 50, hit.y + 18))}px`;
+  }
+  setPedalHeld(kind: "clutch" | "brake", held: boolean) {
+    this.el(kind + "-hold")?.setAttribute("aria-pressed", String(held));
+  }
+  setView(view: View) {
+    this.view = view;
+    this.root.querySelectorAll<HTMLElement>("[data-view]").forEach((el) => {
+      const active = el.dataset.view === view;
+      el.classList.toggle("active", active);
+      el.setAttribute("aria-pressed", String(active));
+    });
+    this.el("thermal-legend").hidden = view !== "Thermal";
+  }
+  closeModal() {
+    this.el("drawer").hidden = true;
+  }
+  showMenu(save: SaveData, page = "conditions") {
+    const names: Record<string, string> = {
+      conditions: "Условия теста",
+      diagnostics: "Данные двигателя",
+      settings: "Звук и настройки",
+      help: "Как играть",
+    };
+    if (!names[page]) page = "conditions";
+    this.text("drawer-title", names[page]);
+    this.root
+      .querySelectorAll<HTMLElement>(".drawer-page")
+      .forEach((p) => (p.hidden = p.id !== page + "-content"));
+    this.el("drawer").hidden = false;
+    (this.el("volume") as HTMLInputElement).value = String(
+      save.settings.volume,
+    );
+    (this.el("quality") as HTMLSelectElement).value = String(
+      save.settings.quality,
+    );
+  }
+  selectCylinder(index: number) {
+    this.selectedCylinder = index;
+    this.root
+      .querySelectorAll<HTMLElement>("[data-cylinder]")
+      .forEach((x) =>
+        x.classList.toggle("active", Number(x.dataset.cylinder) === index),
+      );
+  }
+  telemetryTab(tab: string) {
+    for (const name of ["graph", "events", "cylinder"])
+      this.el(name + "-page").hidden = name !== tab;
+    this.root
+      .querySelectorAll<HTMLElement>("[data-tab]")
+      .forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
+  }
+  resetGraph() {
+    this.graphFrames = [];
+    this.lastTime = -Infinity;
+    this.el("failure-panel").hidden = true;
+    this.el("replay-transport").hidden = true;
+  }
+  update(
+    s: EngineState,
+    events: LabEvent[],
+    _save: SaveData,
+    ignition: boolean,
+    paused: boolean,
+    replay: boolean,
+  ) {
+    const statuses: Record<string, string> = {
+      OFF: "Готов к запуску",
+      CRANKING: "Стартер крутит",
+      RUNNING: "Двигатель работает",
+      STALLED: "Прокрутка остановлена",
+      FAILED: "Коленвал заблокирован",
+    };
+    this.text(
+      "status",
+      replay
+        ? "Повтор поломки"
+        : paused
+          ? "Пауза"
+          : s.status === "RUNNING" && s.faults?.length
+            ? `Работает с повреждением · ${s.activeCylinders}/4`
+            : statuses[s.status],
+    );
+    this.el("status").dataset.state = s.status;
+    this.el("report").hidden = !s.failure && !replay;
+    this.text("rpm", Math.round(s.rpm).toLocaleString("ru"));
+    this.text("oil-pressure", s.oilPressure.toFixed(1));
+    this.text("oil-temp", Math.round(s.oilTemp).toString());
+    this.text("head-temp", Math.round(s.headTemp).toString());
+    this.text("coolant-temp", Math.round(s.coolantTemp).toString());
+    updateAuxiliaryInstruments(s);
+    this.text("boost-value", s.boost.toFixed(1));
+    this.text("oil-level", s.oilLevel.toFixed(1));
+    this.text(
+      "gearbox-temp",
+      Math.round(s.gearboxTemp ?? s.blockTemp).toString(),
+    );
+    this.text("vehicle-speed", Math.round(s.speedKph ?? 0).toString());
+    const dashboard = dashboardState(s, ignition);
+    this.el("tach-needle").setAttribute(
+      "transform",
+      `rotate(${gaugeAngle(s.rpm, 12000)} 90 90)`,
+    );
+    this.el("speedo-needle").setAttribute(
+      "transform",
+      `rotate(${gaugeAngle(s.speedKph ?? 0, 240)} 90 90)`,
+    );
+    for (const lamp of [
+      "oil",
+      "battery",
+      "check",
+      "coolant",
+      "brake",
+    ] as const) {
+      const node = this.el("lamp-" + lamp);
+      node.classList.toggle("lit", dashboard[lamp]);
+      node.setAttribute(
+        "aria-label",
+        node.getAttribute("aria-label")!.split(":")[0] +
+          (dashboard[lamp] ? ": горит" : ": выключено"),
+      );
+    }
+    this.el("key-shape").setAttribute(
+      "transform",
+      `rotate(${dashboard.key === "START" ? 65 : dashboard.key === "ON" ? 10 : -40} 50 50)`,
+    );
+    this.text("battery-voltage", (s.batteryVoltage ?? 12.6).toFixed(1));
+    this.text(
+      "battery-reading",
+      `${(s.batteryVoltage ?? 12.6).toFixed(1)} V · ${Math.round(s.batteryCharge ?? 100)}%`,
+    );
+    this.text(
+      "dashboard-gear",
+      (s.shiftRemaining ?? 0) > 0 ? "…" : s.gear ? String(s.gear) : "N",
+    );
+    this.text("clutch-reading", `КПП ${Math.round(s.gearboxTemp)}°`);
+    this.lever.update(s.pendingGear ?? s.gear ?? 0, replay);
+    this.root
+      .querySelectorAll<HTMLButtonElement>('[data-action="gear"]')
+      .forEach((button) => {
+        button.setAttribute(
+          "aria-pressed",
+          String(Number(button.dataset.value) === s.gear),
+        );
+        button.disabled = replay;
+      });
+    this.text(
+      "shift-feedback",
+      s.shiftRejected
+        ? "Механизм выбора сломан"
+        : (s.shiftRemaining ?? 0) > 0
+          ? "Переключение…"
+          : "Тяни рычаг · Q/E",
+    );
+    this.el("shift-feedback").classList.toggle("danger", !!s.shiftRejected);
+    this.text("drive-torque", Math.round(s.driveTorque ?? 0).toString());
+    (this.el("gear") as HTMLSelectElement).value = String(s.gear ?? 0);
+    this.setPedalHeld("clutch", s.clutch > 0.5);
+    this.setPedalHeld("brake", s.brake > 0.5);
+    for (const id of ["gear", "brake-hold"])
+      (this.el(id) as HTMLInputElement).disabled = replay;
+    const box = s.transmission;
+    this.text("box-oil", `${(box?.oilLevel ?? 2).toFixed(1)} л`);
+    this.text(
+      "box-health",
+      `${Math.round(Math.min(box?.bearing ?? 1, box?.synchronizer ?? 1, ...(box?.gears ?? [1])) * 100)}%`,
+    );
+    const faults = box?.faults ?? [];
+    const boxSummary = faults
+      .map((f) =>
+        f === "bearing"
+          ? "Подшипник вала заклинен"
+          : f === "selector"
+            ? "Механизм выбора сломан"
+            : `Срезаны зубья ${f.split(":")[1]}-й передачи`,
+      )
+      .join(" · ");
+    this.text(
+      "box-summary",
+      boxSummary ||
+        ((box?.oilLevel ?? 2) < 0.4
+          ? "Нет масла · растёт износ"
+          : (box?.synchronizer ?? 1) < 0.65
+            ? "Изношены синхронизаторы"
+            : "Передачи исправны"),
+    );
+    this.el("transmission-status").classList.toggle(
+      "damaged",
+      faults.length > 0,
+    );
+    const lubrication =
+      s.cylinders.reduce((sum, c) => sum + c.lubrication, 0) / 4;
+    this.text(
+      "lubrication-value",
+      s.rpm > 20 ? `${Math.round(lubrication * 100)}%` : "нет потока",
+    );
+    this.text("integrity-value", `${Math.round((1 - s.wear) * 100)}%`);
+    (this.el("lubrication-meter") as HTMLMeterElement).value = lubrication;
+    (this.el("integrity-meter") as HTMLMeterElement).value = 1 - s.wear;
+    this.text(
+      "mechanical-summary",
+      s.seized
+        ? "Механизм заклинен"
+        : s.faults?.length
+          ? `${s.activeCylinders}/4 цилиндра · повреждения сохраняются`
+          : s.wear > .1 ? "Растёт износ · проверь узел"
+          : s.rpm > 400 && lubrication < .4 ? "Недостаточная подача масла"
+          : "4 цилиндра · мотор исправен",
+    );
+    this.text(
+      "thermal-readout",
+      `Головка ${Math.round(s.headTemp)}° · выхлоп ${Math.round(s.exhaustTemp)}° · турбина ${Math.round(s.turboTemp)}°`,
+    );
+    this.el("head-temp").classList.toggle("danger", s.headTemp > 130);
+    this.el("oil-pressure").classList.toggle(
+      "danger",
+      s.status === "RUNNING" && lowOilPressure(s),
+    );
+    (this.el("starter") as HTMLButtonElement).disabled =
+      replay || s.status === "RUNNING";
+    this.root
+      .querySelectorAll<HTMLButtonElement>('[data-action="ignition"]')
+      .forEach((button) => (button.disabled = replay));
+    (this.el("gas-hold") as HTMLButtonElement).disabled = replay || s.seized;
+    (this.el("stop") as HTMLButtonElement).disabled =
+      replay || (s.status === "OFF" && !s.starterEngaged && !ignition);
+    (this.el("throttle") as HTMLInputElement).disabled = replay || s.seized;
+    if (replay) this.setThrottle(s.throttle);
+    this.text(
+      "starter-label",
+      s.starterEngaged
+        ? s.seized
+          ? "Заблокирован"
+          : "Крутит…"
+        : s.seized
+          ? "Ключ · клин"
+          : `Ключ · ${dashboard.key}`,
+    );
+    this.el("starter").setAttribute("aria-pressed", String(s.starterEngaged));
+    this.text("pause", paused ? "▶" : "Ⅱ");
+    this.el("pause").setAttribute(
+      "aria-label",
+      paused ? "Продолжить" : "Пауза",
+    );
+    this.text(
+      "start-info",
+      replay
+        ? "Перематывай момент поломки · закрой повтор, чтобы вернуться к мотору"
+        : s.seized
+          ? "Коленвал заклинен: стартер не провернёт механизм"
+          : s.status === "CRANKING"
+            ? `Прокрутка ${s.startAttempts} · тепло ${Math.round(s.startWarmth * 100)}% — держи до запуска`
+            : s.status === "STALLED"
+              ? s.faults?.length
+                ? "Мотор заглох с повреждением — попробуй стартер, детали останутся повреждёнными"
+                : `Попытка ${s.startAttempts} · тепло ${Math.round(s.startWarmth * 100)}% сохранено — повтори`
+              : s.status === "RUNNING"
+                ? "W — газ · тяни рычаг / Q/E — передачи · B — тормоз"
+                : s.status === "FAILED"
+                  ? "Осмотри повреждение или пересобери двигатель"
+                  : s.startWarmth > 0.01
+                    ? `Тепло ${Math.round(s.startWarmth * 100)}% сохранено · стартер / S — запуск`
+                    : "Удерживай стартер или S для запуска",
+    );
+    const warning = s.warnings
+      .slice(0, 2)
+      .map((x) => warningLabels[x] ?? x)
+      .join(" · ");
+    this.el("warning").hidden = !warning || s.seized;
+    this.text("warning", warning);
+    this.el("events").innerHTML = events
+      .slice(-16)
+      .reverse()
+      .map(
+        (e) =>
+          `<li class="${e.kind}"><time>${e.time.toFixed(1)} с</time>${escape(e.message)}</li>`,
+      )
+      .join("");
+    const c = s.cylinders[this.selectedCylinder],
+      diagnosis = diagnoseCylinder(s, this.selectedCylinder);
+    this.el("cylinder-detail").innerHTML =
+      `<h3>${escape(diagnosis.title)}</h3><p>${escape(diagnosis.advice)}</p><div class="health-list">${[
+        ["Поршень", c.piston],
+        ["Шатун", c.rod],
+        ["Вкладыш", c.bearing],
+        ["Клапаны", c.valve],
+      ]
+        .map(
+          ([name, h]) =>
+            `<label>${name}<strong>${Math.round(Number(h) * 100)}%</strong><meter min="0" max="1" value="${h}"></meter></label>`,
+        )
+        .join(
+          "",
+        )}</div><p>Цилиндр ${c.temp.toFixed(1)}°C · вкладыш ${(c.bearingTemp ?? c.temp).toFixed(1)}°C<br>Масляная плёнка ${Math.round((c.oilFilm ?? c.lubrication) * 100)}% · детонация ${Math.round(c.knock * 100)}%<br>АКБ ${(s.batteryVoltage ?? 12.6).toFixed(1)} V · ток стартера ${Math.round(s.starterCurrent ?? 0)} A</p>`;
+    if (!replay && s.time >= this.lastTime + 0.1) {
+      this.graphFrames.push(structuredClone(s));
+      this.lastTime = s.time;
+      while (
+        this.graphFrames.length > 1 &&
+        s.time - this.graphFrames[0].time > 30
+      )
+        this.graphFrames.shift();
+    }
+    if (
+      !this.el("drawer").hidden &&
+      !this.el("diagnostics-content").hidden &&
+      !this.el("graph-page").hidden
+    )
+      this.drawGraph();
+  }
+  private drawGraph() {
+    const canvas = this.el("graph") as HTMLCanvasElement,
+      rect = canvas.getBoundingClientRect(),
+      dpr = Math.min(window.devicePixelRatio, 2);
+    if (!rect.width || !rect.height) return;
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    const ctx = canvas.getContext("2d")!;
+    ctx.scale(dpr, dpr);
+    const w = rect.width,
+      h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = "#394553";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, 10 + (i * (h - 20)) / 4);
+      ctx.lineTo(w, 10 + (i * (h - 20)) / 4);
+      ctx.stroke();
+    }
+    const now = this.graphFrames.at(-1)?.time ?? 0;
+    const traces: [keyof EngineState, number, string][] = [
+      ["rpm", 12000, "#b4e477"],
+      ["oilPressure", 8, "#66c7f4"],
+      ["headTemp", 200, "#ff996f"],
+    ];
+    for (const [key, max, color] of traces) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      this.graphFrames.forEach((s, i) => {
+        const x = w * (1 - (now - s.time) / 30),
+          y =
+            h - 10 - Math.max(0, Math.min(1, Number(s[key]) / max)) * (h - 20);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+  }
+  showFailure(s: EngineState) {
+    if (!s.failure) return;
+    const f = failures[s.failure.type];
+    this.text("failure-title", f.title);
+    this.text(
+      "failure-cause",
+      `Цилиндр ${s.failure.cylinder + 1} · ${Math.round(s.failure.rpm)} RPM. ${s.failure.cause} ${s.seized ? "Механизм заблокирован." : s.status === "RUNNING" ? "Мотор работает с повреждением." : "Можно попробовать запустить снова; повреждение остаётся."}`,
+    );
+    this.el("failure-chain").innerHTML = s.failure.chain
+      .map((x) => `<li>${escape(x)}</li>`)
+      .join("");
+    this.text("failure-fix", f.fix);
+    this.el("failure-panel").hidden = false;
+  }
+  toast(message: string) {
+    this.text("toast", message);
+    this.el("toast").hidden = false;
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(
+      () => (this.el("toast").hidden = true),
+      4000,
+    );
+  }
+  debug(s: EngineState, fps: number, seed: number, enabled: boolean) {
+    this.el("debug").hidden = !enabled;
+    if (enabled)
+      this.text(
+        "debug",
+        `${fps.toFixed(0)} FPS · seed ${seed}\nt ${s.time.toFixed(2)} · ${s.status}\nRPM ${s.rpm.toFixed(0)} · stress ${s.stress.toFixed(2)}`,
+      );
+  }
+}
