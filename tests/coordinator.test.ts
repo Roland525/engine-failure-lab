@@ -102,6 +102,15 @@ function fixture() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("coordinator lifecycle and diagnostic integrity", () => {
+  it("experiments reset transmission tuning and keep the removed manual load disabled", () => {
+    const { lab } = fixture();
+    lab.engine.configure({ load: .9, gearboxRating: 750, clutchRating: 850, finalDrive: 3.6 });
+    lab.action("experiment", "healthy");
+    expect(lab.engine.setup.load).toBe(0);
+    expect(lab.engine.state.transmission!.rating).toBe(320);
+    expect(lab.engine.state.transmission!.clutchRating).toBe(450);
+    expect(lab.engine.state.transmission!.finalDrive).toBe(4.1);
+  });
   it("clears the failure inspection when rebuilding so normal castings are visible", () => {
     const { lab } = fixture();
     lab.engine.forceFailure("bearing");

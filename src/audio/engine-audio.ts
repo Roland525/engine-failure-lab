@@ -1,4 +1,15 @@
 import type { EngineState, Status, FailureType, Failure } from "../core/types";
+export type DamageSound =
+  | FailureType
+  | "gear"
+  | "selector"
+  | "hammer-sheet"
+  | "hammer-cast"
+  | "hammer-steel";
+export interface DamageSoundEvent {
+  kind: DamageSound;
+  strength: number;
+}
 
 export interface AudioFrame {
   rpm: number;
@@ -34,6 +45,12 @@ export interface AudioFrame {
   /** One-frame engagement transient, consumed by AudioTimeline. */
   shift?: number;
   gearDamage?: number;
+  damageEvents?: DamageSoundEvent[];
+  bearingKnock?: number[];
+  valveTick?: number[];
+  pistonSlap?: number[];
+  gearboxBearingDamage?: number;
+  gearRotationHz?: number;
 }
 
 /** Events belong to forward simulation time, rather than render frames. */
@@ -46,6 +63,9 @@ export class AudioTimeline {
   private eventUntil = -1;
   private shiftHighWater = -1;
   private pendingShift = false;
+  private hammerHighWater = 0;
+  private boxFaults = new Set<string>();
+  private rejectHighWater = -1;
 
   reset() {
     this.highWater = -1;
@@ -55,6 +75,9 @@ export class AudioTimeline {
     this.eventUntil = -1;
     this.shiftHighWater = -1;
     this.pendingShift = false;
+    this.hammerHighWater = 0;
+    this.boxFaults.clear();
+    this.rejectHighWater = -1;
   }
 
   update(
@@ -93,6 +116,35 @@ export class AudioTimeline {
         : 0;
     let impact = 0;
     let shift = 0;
+    const damageEvents: DamageSoundEvent[] = [];
+    const canEmit = forward && this.highWater >= 0 && !paused && volume > 0;
+    if (forward) {
+      const faults = s.transmission?.faults ?? [];
+      for (const fault of faults) {
+        if (
+          canEmit &&
+          !this.boxFaults.has(fault) &&
+          (s.rpm > 50 || s.speedKph > 1)
+        ) {
+          damageEvents.push({
+            kind: fault.startsWith("gear:")
+              ? "gear"
+              : fault === "selector"
+                ? "selector"
+                : "bearing",
+            strength: 0.8,
+          });
+        }
+      }
+      this.boxFaults = new Set(faults);
+      const rejected = s.shiftRejectEvent ?? 0;
+      if (canEmit && rejected > this.rejectHighWater)
+        damageEvents.push({
+          kind: "selector",
+          strength: s.rpm > 50 ? 0.65 : 0.3,
+        });
+      this.rejectHighWater = Math.max(this.rejectHighWater, rejected);
+    }
     const shiftEvent = Math.max(0, mechanical.shiftEvent ?? 0);
     if (s.time < this.highWater || paused || volume <= 0)
       this.pendingShift = false;
@@ -102,7 +154,10 @@ export class AudioTimeline {
         this.shiftHighWater = shiftEvent;
       }
       if (this.pendingShift && (mechanical.shiftRemaining ?? 0) <= 0) {
-        shift = s.rpm > 0 && !mechanical.seized ? 0.35 : 0;
+        shift =
+          s.rpm > 0 && !mechanical.seized
+            ? 0.55 + (s.transmission?.shiftShock ?? 0) * 0.45
+            : 0;
         this.pendingShift = false;
       }
     }
@@ -118,11 +173,33 @@ export class AudioTimeline {
         if (forward && this.highWater >= 0 && !paused && volume > 0) {
           impact = fault.type === "rod" || fault.type === "piston" ? 1 : 0.65;
           failureType = fault.type;
+          damageEvents.push({ kind: fault.type, strength: impact });
         }
         this.failures.add(key);
       }
     }
-    if (impact > 0) this.eventUntil = s.time + 0.3;
+    for (const hit of s.impacts ?? []) {
+      if (hit.id <= this.hammerHighWater) continue;
+      if (
+        forward &&
+        !paused &&
+        volume > 0 &&
+        hit.time >= (this.highWater < 0 ? s.time - 0.05 : this.highWater)
+      ) {
+        const strength = 0.2 + hit.energy / 250;
+        impact = Math.max(impact, strength);
+        damageEvents.push({
+          kind: ["oil", "coolant"].includes(hit.target)
+            ? "hammer-sheet"
+            : ["head", "block", "turbo", "gearbox"].includes(hit.target)
+              ? "hammer-cast"
+              : "hammer-steel",
+          strength,
+        });
+      }
+      this.hammerHighWater = hit.id;
+    }
+    if (impact > 0 || damageEvents.length) this.eventUntil = s.time + 0.3;
     if (starterEdge) this.eventUntil = Math.max(this.eventUntil, s.time + 0.15);
     const rotating =
       s.rpm > 0 && !mechanical.seized && (s.status !== "CRANKING" || starter);
@@ -155,7 +232,9 @@ export class AudioTimeline {
       : 0;
     const ratio = [0, 3.6, 2.15, 1.45, 1.05, 0.82][s.gear] ?? 0;
     const drivenRpm =
-      (((s.speedKph / 3.6 / 0.31) * 60) / (Math.PI * 2)) * ratio * 4.1;
+      (((s.speedKph / 3.6 / 0.31) * 60) / (Math.PI * 2)) *
+      ratio *
+      (s.transmission?.finalDrive ?? 4.1);
     const clutchSlip = engaged
       ? gearLoad * Math.min(1, Math.abs(s.rpm - drivenRpm) / 1800)
       : 0;
@@ -178,7 +257,9 @@ export class AudioTimeline {
         ),
       limiter: s.fuelCut && !s.overrunCut,
       overrun: !!s.overrunCut,
-      cylinderCompression: s.cylinders.map(c => Math.max(0, Math.min(1, c.compression))),
+      cylinderCompression: s.cylinders.map((c) =>
+        Math.max(0, Math.min(1, c.compression)),
+      ),
       volume: Math.max(0, Math.min(1, volume)),
       audible,
       impact,
@@ -226,6 +307,20 @@ export class AudioTimeline {
       ),
       clutchSlip,
       shift,
+      damageEvents: damageEvents.slice(-8),
+      bearingKnock: s.cylinders.map((c) =>
+        Math.max(0, Math.min(1, 1 - c.bearing)),
+      ),
+      valveTick: s.cylinders.map((c) => Math.max(0, Math.min(1, 1 - c.valve))),
+      pistonSlap: s.cylinders.map((c) =>
+        Math.max(0, Math.min(1, 1 - c.piston)),
+      ),
+      gearboxBearingDamage:
+        rotating && s.clutch < 0.99 && (s.transmission?.bearing ?? 1) >= 0.12
+          ? 1 - (s.transmission?.bearing ?? 1)
+          : 0,
+      gearRotationHz:
+        rotating && (s.transmission?.bearing ?? 1) >= 0.12 ? s.rpm / 60 : 0,
       gearDamage:
         rotating &&
         s.status === "RUNNING" &&
@@ -279,6 +374,23 @@ function createEngineSynth(sampleRate: number) {
   const mask = ringLength - 1;
   const exhaustRing = new Float32Array(ringLength);
   const intakeRing = new Float32Array(ringLength);
+  const damageRing = new Float32Array(ringLength);
+  // Short, independently decaying structural modes; never persistent oscillators.
+  const damageProfiles: Record<DamageSound, number[]> = {
+    rod: [115, 670, 0.045, 0.28, 2.6, 0.5, 0.5],
+    piston: [260, 2350, 0.05, 0.28, 1.8, 0.55, 0.65],
+    bearing: [420, 1500, 0.075, 0.28, 0.4, 0.15, 1.3],
+    valve: [980, 4300, 0.034, 0.2, 0.25, 0.75, 0.35],
+    gasket: [200, 1100, 0.11, 0.28, 0.4, 0.05, 1],
+    turbo: [1700, 6000, 0.05, 0.28, 0.18, 0.5, 0.8],
+    gear: [380, 2700, 0.07, 0.28, 1.1, 0.7, 0.55],
+    selector: [900, 3200, 0.048, 0.24, 0.3, 0.55, 0.65],
+    "hammer-sheet": [190, 950, 0.1, 0.28, 1.6, 0.8, 0.2],
+    "hammer-cast": [420, 1750, 0.045, 0.24, 0.8, 0.55, 0.45],
+    "hammer-steel": [1000, 4600, 0.06, 0.27, 0.2, 1, 0.16],
+  };
+  const damageVoices: { age: number; strength: number; profile: number[] }[] =
+    [];
   const grains: Float32Array[] = [];
   const intakeGrains: Float32Array[] = [];
   for (let variant = 0; variant < 32; variant++) {
@@ -342,6 +454,7 @@ function createEngineSynth(sampleRate: number) {
     clutchSlip = 0,
     gearBand = 0,
     gearLow = 0;
+  let gearPhase = 0;
   let wasRotating = false,
     lastGate = true;
   let exhaustFlow = 0;
@@ -360,6 +473,8 @@ function createEngineSynth(sampleRate: number) {
   function clearSound() {
     exhaustRing.fill(0);
     intakeRing.fill(0);
+    damageRing.fill(0);
+    damageVoices.length = 0;
     reflection.fill(0);
     outputLeft = outputRight = dcLeft = dcRight = 0;
     noiseBody = noiseRasp = motorBody = 0;
@@ -376,8 +491,26 @@ function createEngineSynth(sampleRate: number) {
         // Pausing/rewinding never stores a transient for a later resume.
         impact = blowoff = backfire = starterClunk = shiftClunk = 0;
         damageAge = 1;
+        damageVoices.length = 0;
       } else {
-        if (next.impact > 0) {
+        if (next.damageEvents?.length) {
+          for (const event of next.damageEvents) {
+            const profile = damageProfiles[event.kind];
+            if (
+              !profile ||
+              !Number.isFinite(event.strength) ||
+              event.strength <= 0
+            )
+              continue;
+            if (damageVoices.length >= 8) damageVoices.shift();
+            damageVoices.push({
+              age: 0,
+              strength: Math.min(1.3, event.strength),
+              profile,
+            });
+          }
+          tailRemaining = 0.3;
+        } else if (next.impact > 0) {
           impact = next.impact;
           damageAge = 0;
           damageType = next.failureType ?? "rod";
@@ -476,14 +609,40 @@ function createEngineSynth(sampleRate: number) {
                 variation *
                 Math.min(1.2, Math.sqrt(2800 / Math.max(700, rpm)))
               : running && frame.overrun
-                ? 0.14 * (frame.cylinderCompression?.[cylinder] ?? 1) * variation
+                ? 0.14 *
+                  (frame.cylinderCompression?.[cylinder] ?? 1) *
+                  variation
                 : cranking
-                ? 0.1 * power * starterStrength
-                : 0;
+                  ? 0.1 * power * starterStrength
+                  : 0;
           const variant = cylinder * 8 + Math.floor((noise() + 1) * 3.999);
           const grain = grains[variant],
             intake = intakeGrains[variant];
           const breath = running ? amplitude * (0.22 + throttle * 0.48) : 0;
+          const bearing = frame.bearingKnock?.[cylinder] ?? 0;
+          const valve = frame.valveTick?.[cylinder] ?? 0;
+          const piston = frame.pistonSlap?.[cylinder] ?? 0;
+          if (bearing + valve + piston > 0.001) {
+            for (let j = 0; j < grainLength; j++) {
+              const t = j * dt,
+                fade = Math.min(1, (grainLength - j) / (sampleRate * 0.003));
+              const metallic = noise();
+              damageRing[(ringIndex + j) & mask] +=
+                fade *
+                (bearing *
+                  (0.15 + load * 0.6) *
+                  (Math.sin(t * 2 * Math.PI * 240) + metallic * 0.35) *
+                  Math.exp(-t / 0.007) +
+                  valve *
+                    0.17 *
+                    (Math.sin(t * 2 * Math.PI * 2900) + metallic * 0.6) *
+                    Math.exp(-t / 0.003) +
+                  piston *
+                    (0.08 + load * 0.25) *
+                    metallic *
+                    Math.exp(-t / 0.012));
+            }
+          }
           // Gas velocity shortens the pressure pulse as RPM rises. Low speed
           // keeps separate chuffs; high speed gains crisp pressure fronts.
           const stride = 0.82 + Math.min(1.2, rpm / 8000) + load * 0.18;
@@ -497,12 +656,17 @@ function createEngineSynth(sampleRate: number) {
           firing++;
         }
         const exhaust = exhaustRing[ringIndex],
-          intake = intakeRing[ringIndex];
-        exhaustRing[ringIndex] = intakeRing[ringIndex] = 0;
+          intake = intakeRing[ringIndex],
+          mechanicalDamage = damageRing[ringIndex];
+        exhaustRing[ringIndex] =
+          intakeRing[ringIndex] =
+          damageRing[ringIndex] =
+            0;
         ringIndex = (ringIndex + 1) & mask;
         const shaftNoise = rotating
           ? (noiseBody * (frame.overrun ? 0.045 : 0.012) +
-              noiseRasp * (frame.overrun ? 0.035 : 0.01)) * (0.5 + phase * 0.5) +
+              noiseRasp * (frame.overrun ? 0.035 : 0.01)) *
+              (0.5 + phase * 0.5) +
             (noiseRasp - noiseBody) *
               (frame.wear * 0.12 + frame.dry * 0.05) *
               (0.25 + Math.pow(1 - phase, 5))
@@ -528,13 +692,20 @@ function createEngineSynth(sampleRate: number) {
         gearBand += (n - gearBand) * (1 - Math.exp(-2 * Math.PI * meshHz * dt));
         gearLow +=
           (n - gearLow) * (1 - Math.exp(-2 * Math.PI * meshHz * 0.4 * dt));
+        gearPhase = (gearPhase + (frame.gearRotationHz ?? rpm / 60) * dt) % 1;
+        const chippedTooth = Math.pow(1 - gearPhase, 24);
         const gearbox = rotating
           ? (gearBand - gearLow) * gearLoad * 0.042 +
             (noiseRasp - noiseBody) * clutchSlip * 0.026 +
             (noiseRasp - noiseBody * 0.7) *
               (frame.gearDamage ?? 0) *
-              0.075 *
-              (0.2 + 0.8 * Math.pow(1 - phase, 6))
+              0.1 *
+              (0.35 + gearLoad * 0.65) *
+              (0.3 + 2.5 * chippedTooth) +
+            (noiseBody * 1.4 + (noiseRasp - noiseBody) * 0.3) *
+              (frame.gearboxBearingDamage ?? 0) *
+              0.16 *
+              (0.75 + 0.25 * Math.sin(gearPhase * Math.PI * 6))
           : 0;
         const engagement =
           shiftClunk * (noiseBody * 0.7 + (noiseRasp - noiseBody) * 0.35);
@@ -587,6 +758,30 @@ function createEngineSynth(sampleRate: number) {
               Math.min(1, (0.28 - damageAge) / 0.02)
             : 0;
         let fracture = 0;
+        for (let v = damageVoices.length - 1; v >= 0; v--) {
+          const voice = damageVoices[v],
+            [bodyHz, metalHz, decay, duration, body, metal, scrape] =
+              voice.profile;
+          const t = voice.age;
+          if (t >= duration) {
+            damageVoices.splice(v, 1);
+            continue;
+          }
+          const envelope =
+            Math.exp(-t / decay) * Math.min(1, (duration - t) / 0.02);
+          const bounce =
+            t > 0.026 && t < 0.06 ? Math.exp(-(t - 0.026) / 0.009) * 0.2 : 0;
+          fracture +=
+            voice.strength *
+            (envelope + bounce) *
+            (noiseBody * body +
+              Math.sin(2 * Math.PI * bodyHz * t) * body * 0.12 +
+              Math.sin(2 * Math.PI * metalHz * t * (1 - 0.7 * t)) *
+                metal *
+                0.27 +
+              (noiseRasp - noiseBody + highNoise * 0.16) * scrape);
+          voice.age += dt;
+        }
         if (impact && eventEnvelope) {
           switch (damageType) {
             case "bearing":
@@ -633,6 +828,7 @@ function createEngineSynth(sampleRate: number) {
         const common =
           exhaust +
           shaftNoise +
+          mechanicalDamage +
           crank +
           knock +
           fracture +
@@ -768,7 +964,6 @@ export class EngineAudio {
           numberOfInputs: 0,
           numberOfOutputs: 1,
           outputChannelCount: [2],
-          processorOptions: { frame: this.frame },
         });
       } catch {
         // LAN HTTP and older browsers retain the identical synthesis path.

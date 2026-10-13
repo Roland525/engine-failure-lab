@@ -4,6 +4,16 @@ export const experiments: Record<
   string,
   { name: string; hint: string; patch: Partial<Setup> }
 > = {
+  torqueAbuse: {
+    name: "Наддув против штатной КПП",
+    hint: "1.8 bar, усиленное сцепление, штатные зубья 320 Н·м. Газ и тормоз во второй создают перегрузку: сравни момент с пределом КПП.",
+    patch: { boost: 1.8, afr: 12.2, gearboxRating: 320, clutchRating: 850, parts: { rods: "forged-rods", pistons: "forged-pistons", pump: "race-pump", radiator: "race-radiator", turbo: "race-turbo", springs: "race-springs" } },
+  },
+  trackBuild: {
+    name: "Усиленная трековая сборка",
+    hint: "1.5 bar, ковка, охлаждение и КПП 750 Н·м. Сравни разгон и температуры со штатной сборкой.",
+    patch: { boost: 1.5, afr: 12.2, limiter: 8200, gearboxRating: 750, clutchRating: 850, parts: { rods: "forged-rods", pistons: "forged-pistons", pump: "race-pump", radiator: "race-radiator", turbo: "race-turbo", springs: "race-springs" } },
+  },
   healthy: {
     name: "Исправный мотор",
     hint: "Заведи и вставь рычаг в первую передачу, затем добавляй газ. Привод переключается сам.",

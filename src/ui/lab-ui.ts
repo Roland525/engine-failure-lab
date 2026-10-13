@@ -15,6 +15,31 @@ import { bindHoldControl } from "./hold-controls";
 import { dashboardState, gaugeAngle } from "./instruments";
 import { GearLever } from "./shifter";
 import { updateAuxiliaryInstruments } from "./aux-instruments";
+import { tunes, gearboxTunes } from "../data/tuning";
+import {
+  createIcons,
+  createElement,
+  Power,
+  Square,
+  KeyRound,
+  Pause,
+  Play,
+  CircleHelp,
+  Settings2,
+  Box,
+  Thermometer,
+  ScanLine,
+  RotateCcw,
+  Layers,
+  SlidersHorizontal,
+  Activity,
+  Wrench,
+  X,
+  TriangleAlert,
+  Hammer,
+  MousePointer2,
+  Gauge,
+} from "lucide";
 const escape = (s: string) =>
   s.replace(
     /[&<>"']/g,
@@ -36,6 +61,31 @@ export class LabUI {
   constructor(private action: (a: string, v?: string) => void) {
     document.getElementById("app")!.innerHTML = layout;
     this.root = this.el("lab");
+    createIcons({
+      root: this.root,
+      icons: {
+        Power,
+        Square,
+        KeyRound,
+        Pause,
+        Play,
+        CircleHelp,
+        Settings2,
+        Box,
+        Thermometer,
+        ScanLine,
+        RotateCcw,
+        Layers,
+        SlidersHorizontal,
+        Activity,
+        Wrench,
+        X,
+        TriangleAlert,
+        Hammer,
+        MousePointer2,
+        Gauge,
+      },
+    });
     this.lever = new GearLever(
       this.el("shifter-plate"),
       this.el("gear-lever") as HTMLButtonElement,
@@ -127,10 +177,42 @@ export class LabUI {
     }
     (this.el("limiter-off") as HTMLInputElement).checked = setup.limiter === 0;
     (this.el("limiter") as HTMLInputElement).disabled = setup.limiter === 0;
-    (this.el("load") as HTMLInputElement).value = String(setup.load * 100);
-    this.text("load-value", Math.round(setup.load * 100) + "%");
+    for (const id of ["gearboxRating", "clutchRating", "finalDrive"] as const) {
+      const input = this.el(id) as HTMLInputElement;
+      input.value = String(
+        setup[id] ??
+          { gearboxRating: 320, clutchRating: 450, finalDrive: 4.1 }[id],
+      );
+    }
     for (const [slot, id] of Object.entries(setup.parts))
       (this.el("part-" + slot) as HTMLSelectElement).value = id;
+    for (const action of ["tune", "gearbox-tune"] as const) {
+      const catalog = action === "tune" ? tunes : gearboxTunes;
+      this.root
+        .querySelectorAll<HTMLElement>(`[data-action="${action}"]`)
+        .forEach((button) => {
+          const patch = catalog[button.dataset.value ?? ""]?.patch;
+          const selected =
+            !!patch &&
+            Object.entries(patch).every(([key, value]) =>
+              key === "parts"
+                ? Object.entries(value as Setup["parts"]).every(
+                    ([slot, part]) =>
+                      setup.parts[slot as keyof Setup["parts"]] === part,
+                  )
+                : (setup[key as keyof Setup] ??
+                    (
+                      {
+                        gearboxRating: 320,
+                        clutchRating: 450,
+                        finalDrive: 4.1,
+                      } as Record<string, number>
+                    )[key]) === value,
+            );
+          button.classList.toggle("active", selected);
+          button.setAttribute("aria-pressed", String(selected));
+        });
+    }
   }
   readSetup(key: string): Partial<Setup> {
     const input = this.el(key) as HTMLInputElement;
@@ -194,6 +276,7 @@ export class LabUI {
       diagnostics: "Данные двигателя",
       settings: "Звук и настройки",
       help: "Как играть",
+      tuning: "Тюнинг",
     };
     if (!names[page]) page = "conditions";
     this.text("drawer-title", names[page]);
@@ -292,11 +375,8 @@ export class LabUI {
         node.getAttribute("aria-label")!.split(":")[0] +
           (dashboard[lamp] ? ": горит" : ": выключено"),
       );
+      node.title = node.getAttribute("aria-label")!;
     }
-    this.el("key-shape").setAttribute(
-      "transform",
-      `rotate(${dashboard.key === "START" ? 65 : dashboard.key === "ON" ? 10 : -40} 50 50)`,
-    );
     this.text("battery-voltage", (s.batteryVoltage ?? 12.6).toFixed(1));
     this.text(
       "battery-reading",
@@ -306,7 +386,12 @@ export class LabUI {
       "dashboard-gear",
       (s.shiftRemaining ?? 0) > 0 ? "…" : s.gear ? String(s.gear) : "N",
     );
-    this.text("clutch-reading", `КПП ${Math.round(s.gearboxTemp)}°`);
+    this.text(
+      "clutch-reading",
+      (s.transmission?.clutch ?? 1) < 0.7
+        ? `Сцепление ${Math.round((s.transmission?.clutch ?? 1) * 100)}%`
+        : `КПП ${Math.round(s.gearboxTemp)}°`,
+    );
     this.lever.update(s.pendingGear ?? s.gear ?? 0, replay);
     this.root
       .querySelectorAll<HTMLButtonElement>('[data-action="gear"]')
@@ -323,9 +408,17 @@ export class LabUI {
         ? "Механизм выбора сломан"
         : (s.shiftRemaining ?? 0) > 0
           ? "Переключение…"
-          : "Тяни рычаг · Q/E",
+          : s.gear && (s.transmission?.gears[s.gear - 1] ?? 1) < 0.12
+            ? "Нет тяги · зубья срезаны"
+            : s.gear
+              ? `${s.gear}-я передача`
+              : "Нейтраль",
     );
-    this.el("shift-feedback").classList.toggle("danger", !!s.shiftRejected);
+    this.el("shift-feedback").classList.toggle(
+      "danger",
+      !!s.shiftRejected ||
+        (s.gear > 0 && (s.transmission?.gears[s.gear - 1] ?? 1) < 0.12),
+    );
     this.text("drive-torque", Math.round(s.driveTorque ?? 0).toString());
     (this.el("gear") as HTMLSelectElement).value = String(s.gear ?? 0);
     this.setPedalHeld("clutch", s.clutch > 0.5);
@@ -333,10 +426,25 @@ export class LabUI {
     for (const id of ["gear", "brake-hold"])
       (this.el(id) as HTMLInputElement).disabled = replay;
     const box = s.transmission;
+    this.text(
+      "gear-rating",
+      `${Math.round(Math.abs(box?.inputTorque ?? 0))} / ${box?.rating ?? 320} Н·м`,
+    );
+    this.el("gear-rating").classList.toggle(
+      "danger",
+      Math.abs(box?.inputTorque ?? 0) > (box?.rating ?? 320),
+    );
+    this.root
+      .querySelectorAll<HTMLElement>("[data-gear-health]")
+      .forEach((el) => {
+        const h = box?.gears[Number(el.dataset.gearHealth) - 1] ?? 1;
+        el.textContent = `${el.dataset.gearHealth}: ${Math.round(h * 100)}%`;
+        el.classList.toggle("danger", h < 0.6);
+      });
     this.text("box-oil", `${(box?.oilLevel ?? 2).toFixed(1)} л`);
     this.text(
       "box-health",
-      `${Math.round(Math.min(box?.bearing ?? 1, box?.synchronizer ?? 1, ...(box?.gears ?? [1])) * 100)}%`,
+      `${Math.round(Math.min(box?.bearing ?? 1, box?.synchronizer ?? 1, box?.clutch ?? 1, ...(box?.gears ?? [1])) * 100)}%`,
     );
     const faults = box?.faults ?? [];
     const boxSummary = faults
@@ -355,7 +463,11 @@ export class LabUI {
           ? "Нет масла · растёт износ"
           : (box?.synchronizer ?? 1) < 0.65
             ? "Изношены синхронизаторы"
-            : "Передачи исправны"),
+            : (box?.clutch ?? 1) < 0.7
+              ? "Сцепление повреждено · привод буксует"
+              : Math.min(...(box?.gears ?? [1])) < 0.65
+                ? "Зубья изношены · снизь момент"
+                : "Передачи исправны"),
     );
     this.el("transmission-status").classList.toggle(
       "damaged",
@@ -376,9 +488,11 @@ export class LabUI {
         ? "Механизм заклинен"
         : s.faults?.length
           ? `${s.activeCylinders}/4 цилиндра · повреждения сохраняются`
-          : s.wear > .1 ? "Растёт износ · проверь узел"
-          : s.rpm > 400 && lubrication < .4 ? "Недостаточная подача масла"
-          : "4 цилиндра · мотор исправен",
+          : s.wear > 0.1
+            ? "Растёт износ · проверь узел"
+            : s.rpm > 400 && lubrication < 0.4
+              ? "Недостаточная подача масла"
+              : "4 цилиндра · мотор исправен",
     );
     this.text(
       "thermal-readout",
@@ -406,15 +520,23 @@ export class LabUI {
           ? "Заблокирован"
           : "Крутит…"
         : s.seized
-          ? "Ключ · клин"
-          : `Ключ · ${dashboard.key}`,
+          ? "Стартер: клин"
+          : dashboard.key === "ON"
+            ? "Зажигание вкл."
+            : "Зажигание выкл.",
     );
     this.el("starter").setAttribute("aria-pressed", String(s.starterEngaged));
-    this.text("pause", paused ? "▶" : "Ⅱ");
+    const pauseLabel = paused ? "Продолжить" : "Пауза";
+    if (this.el("pause").getAttribute("aria-label") !== pauseLabel) {
+      this.el("pause").replaceChildren(
+        createElement(paused ? Play : Pause, { "aria-hidden": "true" }),
+      );
+    }
     this.el("pause").setAttribute(
       "aria-label",
       paused ? "Продолжить" : "Пауза",
     );
+    this.el("pause").title = pauseLabel;
     this.text(
       "start-info",
       replay

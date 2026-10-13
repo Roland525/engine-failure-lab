@@ -506,7 +506,7 @@ export class Gearbox {
       1,
     );
     const gear = Math.max(0, Math.min(5, s.gear ?? 0));
-    const outputAngle = (s.drivelineAngle ?? 0) * 4.1;
+    const outputAngle = (s.drivelineAngle ?? 0) * (s.transmission?.finalDrive ?? 4.1);
     // The clutch decouples the engine. In a selected gear the rolling output
     // backdrives the input; in neutral a released input can rest independently.
     const clutch = T.MathUtils.clamp(s.clutch ?? 0, 0, 1);

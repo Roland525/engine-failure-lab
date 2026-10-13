@@ -1,6 +1,41 @@
 import { expect, it } from "vitest";
 import { Engine } from "../src/simulation/engine";
-import { damageFocus } from "../src/graphics/damage-camera";
+import { DamageCamera, damageFocus } from "../src/graphics/damage-camera";
+import * as T from "three";
+
+it("keeps camera projection finite when a responsive overlay collapses the damage viewport", () => {
+  for (const [width, height] of [
+    [0, 100],
+    [100, 0],
+  ]) {
+    const camera = new T.PerspectiveCamera(42, 1, 0.1, 100);
+    const inspection = Object.assign(Object.create(DamageCamera.prototype), {
+      panel: { hidden: false },
+      viewport: {
+        getBoundingClientRect: () => ({ left: 0, bottom: 100, width, height }),
+      },
+      camera,
+    });
+    const renderer = {
+      setScissorTest() {
+        throw new Error("Collapsed viewport must not enter the GPU pass");
+      },
+    } as unknown as T.WebGLRenderer;
+    const canvas = {
+      getBoundingClientRect: () => ({
+        left: 0,
+        bottom: 600,
+        width: 800,
+        height: 600,
+      }),
+    } as HTMLCanvasElement;
+    expect(() => inspection.render(renderer, canvas)).not.toThrow();
+    expect(camera.aspect).toBe(1);
+    expect([...camera.projectionMatrix.elements].every(Number.isFinite)).toBe(
+      true,
+    );
+  }
+});
 
 it("does not open damage inspection for a healthy stopped or running engine", () => {
   const s = new Engine().state;

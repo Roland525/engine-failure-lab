@@ -2,14 +2,18 @@ import { chromium } from "playwright";
 import fs from "node:fs/promises";
 import { transform } from "esbuild";
 
-const origin = process.env.AUDIO_ORIGIN ?? "http://127.0.0.1:5174";
+const origin = process.env.AUDIO_ORIGIN ?? "http://127.0.0.1:5173";
 const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium",
+  ...(process.env.CHROMIUM_PATH
+    ? { executablePath: process.env.CHROMIUM_PATH }
+    : { channel: "chrome" }),
   headless: true,
   args: [
     "--no-sandbox",
     "--disable-dev-shm-usage",
     "--autoplay-policy=no-user-gesture-required",
+    // Keep the actual realtime graph, with Chromium's test sink instead of speakers.
+    "--disable-audio-output",
   ],
 });
 const page = await browser.newPage();
@@ -17,12 +21,21 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 // Exercise the shipped shape too: helper closures introduced by transpilation
 // or minification must never leak into the serialized worklet function.
-const compiled = await transform(await fs.readFile("src/audio/engine-audio.ts", "utf8"), {
-  loader: "ts", target: "es2022", format: "esm", minify: true,
-});
-await page.route(`${origin}/audio-module.js`, route => route.fulfill({
-  contentType: "application/javascript", body: compiled.code,
-}));
+const compiled = await transform(
+  await fs.readFile("src/audio/engine-audio.ts", "utf8"),
+  {
+    loader: "ts",
+    target: "es2022",
+    format: "esm",
+    minify: true,
+  },
+);
+await page.route(`${origin}/audio-module.js`, (route) =>
+  route.fulfill({
+    contentType: "application/javascript",
+    body: compiled.code,
+  }),
+);
 await page.route(`${origin}/audio-check`, (route) =>
   route.fulfill({
     contentType: "text/html",
@@ -32,7 +45,7 @@ await page.route(`${origin}/audio-check`, (route) =>
 try {
   await page.goto(`${origin}/audio-check`);
   const result = await page.evaluate(async () => {
-    const { EngineAudio, AudioTimeline, engineWorkletSource } =
+    const { EngineAudio, EngineSynth, AudioTimeline, engineWorkletSource } =
       await import("/audio-module.js");
     const { Engine } = await import("/src/simulation/engine.ts");
     const state = (rpm = 3000) =>
@@ -98,23 +111,48 @@ try {
       { name: "idle", state: state(850), throttle: 0.04 },
       {
         name: "low-battery-starter",
-        state: { ...state(75), status: "CRANKING", starterEngaged: true,
-          batteryVoltage: 6, starterCurrent: 75 },
+        state: {
+          ...state(75),
+          status: "CRANKING",
+          starterEngaged: true,
+          batteryVoltage: 6,
+          starterCurrent: 75,
+        },
         throttle: 0,
       },
       {
         name: "disconnected-starter",
-        state: { ...state(180), status: "CRANKING", starterEngaged: true,
-          batteryVoltage: 0, starterCurrent: 0 },
-        throttle: 0, silent: true,
+        state: {
+          ...state(180),
+          status: "CRANKING",
+          starterEngaged: true,
+          batteryVoltage: 0,
+          starterCurrent: 0,
+        },
+        throttle: 0,
+        silent: true,
       },
       {
         name: "loaded-shift",
-        state: { ...state(4200), gear: 2, speedKph: 45, driveTorque: 350,
-          shiftEvent: 0, shiftRemaining: 0 },
-        transition: { ...state(3000), time: 2, gear: 3, speedKph: 45,
-          driveTorque: 350, shiftEvent: 1, shiftRemaining: 0 },
-        throttle: 0.7, nextThrottle: 0.7,
+        state: {
+          ...state(4200),
+          gear: 2,
+          speedKph: 45,
+          driveTorque: 350,
+          shiftEvent: 0,
+          shiftRemaining: 0,
+        },
+        transition: {
+          ...state(3000),
+          time: 2,
+          gear: 3,
+          speedKph: 45,
+          driveTorque: 350,
+          shiftEvent: 1,
+          shiftRemaining: 0,
+        },
+        throttle: 0.7,
+        nextThrottle: 0.7,
       },
       {
         name: "rev-limiter",
@@ -148,6 +186,42 @@ try {
         nextThrottle: 0,
       },
     ];
+    for (const kind of [
+      "rod",
+      "piston",
+      "bearing",
+      "valve",
+      "gasket",
+      "turbo",
+      "gear",
+      "selector",
+      "hammer-sheet",
+      "hammer-cast",
+      "hammer-steel",
+    ]) {
+      scenarios.push({
+        name: `damage-${kind}`,
+        state: { ...state(0), status: "OFF" },
+        throttle: 0,
+        event: { kind, strength: 0.85 },
+      });
+    }
+    const worn = state(3000);
+    worn.cylinders[0].bearing = 0.25;
+    scenarios.push({ name: "worn-bearing", state: worn, throttle: 0.65 });
+    const valve = state(3000);
+    valve.cylinders[0].valve = 0.25;
+    valve.cylinders[0].compression = 0.2;
+    scenarios.push({
+      name: "bent-valve-running",
+      state: valve,
+      throttle: 0.65,
+    });
+    const box = state(3000);
+    box.gear = 2;
+    box.transmission.gears[1] = 0.2;
+    box.transmission.bearing = 0.4;
+    scenarios.push({ name: "worn-gearbox", state: box, throttle: 0.65 });
     for (const scenario of scenarios) {
       const ctx = new OfflineAudioContext(2, 48000 * 4, 48000);
       const url = URL.createObjectURL(
@@ -169,6 +243,8 @@ try {
           false,
           0.65,
         );
+      if (scenario.event)
+        frame = { ...frame, audible: true, damageEvents: [scenario.event] };
       const node = new AudioWorkletNode(ctx, "inline-four-engine", {
         numberOfInputs: 0,
         outputChannelCount: [2],
@@ -183,7 +259,29 @@ try {
         buffer = await ctx.startRendering();
       const left = summary(buffer.getChannelData(0)),
         right = summary(buffer.getChannelData(1));
-      if ((scenario.silent ? left.rms !== 0 || right.rms !== 0 : left.rms < 0.005) || left.peak >= 0.95)
+      const reference = new EngineSynth(48000),
+        refLeft = new Float32Array(buffer.length),
+        refRight = new Float32Array(buffer.length);
+      reference.setFrame(frame);
+      reference.render(refLeft, refRight);
+      const actual = buffer.getChannelData(0);
+      if (
+        actual.some((sample, i) => sample !== refLeft[i]) ||
+        buffer.getChannelData(1).some((sample, i) => sample !== refRight[i])
+      )
+        throw new Error(`Worklet/fallback PCM mismatch: ${scenario.name}`);
+      if (
+        scenario.event &&
+        actual.subarray(14400).some((sample) => sample !== 0)
+      )
+        throw new Error(`Unbounded impact tail: ${scenario.name}`);
+      if (
+        (scenario.silent
+          ? left.rms !== 0 || right.rms !== 0
+          : left.rms < (scenario.event ? 0.002 : 0.005)) ||
+        left.peak >= 0.95 ||
+        processorError
+      )
         throw new Error(
           `Invalid worklet output: ${scenario.name} ${JSON.stringify({ left, processorError })}`,
         );
@@ -226,10 +324,15 @@ try {
       analyser.getFloatTimeDomainData(samples);
       const running = summary(samples);
       if (running.rms < 0.005)
-        throw new Error(`Silent realtime graph; fallback=${fallback}; ${JSON.stringify({
-          contextState: ctx.state, contextTime: ctx.currentTime, node: node.constructor.name,
-          frame: audio.frame, running,
-        })}`);
+        throw new Error(
+          `Silent realtime graph; fallback=${fallback}; ${JSON.stringify({
+            contextState: ctx.state,
+            contextTime: ctx.currentTime,
+            node: node.constructor.name,
+            frame: audio.frame,
+            running,
+          })}`,
+        );
       audio.update(state(), 0.8, true);
       await new Promise((resolve) => setTimeout(resolve, 400));
       analyser.getFloatTimeDomainData(samples);

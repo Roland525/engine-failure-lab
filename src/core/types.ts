@@ -30,6 +30,9 @@ export interface Setup {
   gearboxLeak?: number;
   thermostat?: number;
   airFilterRestriction?: number;
+  gearboxRating?: number;
+  clutchRating?: number;
+  finalDrive?: number;
   parts: Record<PartSlot, string>;
 }
 export interface Cylinder {
@@ -87,6 +90,7 @@ export interface EngineState {
   pendingGear?: number;
   shiftEvent?: number;
   shiftRejected?: boolean;
+  shiftRejectEvent?: number;
   automaticClutch?: number;
   transmission?: TransmissionState;
   /** Integrated wheel/output phase for continuous rendering and replay. */
@@ -160,6 +164,9 @@ export interface EngineState {
   /** Unique component failures, retained through restarts until repair. */
   faults: Failure[];
   warnings: string[];
+  impacts?: Impact[];
+  impactSequence?: number;
+  impactLeaks?: { oil: number; coolant: number; gearbox: number };
 }
 export interface TransmissionState {
   oilLevel: number;
@@ -171,6 +178,44 @@ export interface TransmissionState {
   shock: number;
   bearingTemp: number;
   faults: string[];
+  inputTorque?: number;
+  rating?: number;
+  finalDrive?: number;
+  clutchRating?: number;
+  debris?: number;
+  shiftShock?: number;
+  fatigue?: number[];
+  clutch?: number;
+}
+export type ImpactTarget =
+  | "oil"
+  | "coolant"
+  | "block"
+  | "head"
+  | "turbo"
+  | "gearbox"
+  | "gear"
+  | "clutch"
+  | "piston"
+  | "rod"
+  | "bearing"
+  | "valve"
+  | "other";
+export interface Strike {
+  mesh: number;
+  target: ImpactTarget;
+  cylinder: number;
+  point: [number, number, number];
+  normal: [number, number, number];
+  energy: number;
+  gear?: number;
+}
+export interface Impact extends Strike {
+  id: number;
+  time: number;
+  depth: number;
+  radius: number;
+  crack: boolean;
 }
 export interface LabEvent {
   time: number;

@@ -9,6 +9,9 @@ class ButtonNode extends EventTarget {
   querySelector() {
     return null;
   }
+  querySelectorAll() {
+    return [];
+  }
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 120, height: 110 };
   }

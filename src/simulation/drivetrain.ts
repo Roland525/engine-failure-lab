@@ -13,7 +13,7 @@ export function stepDrivetrain(
   gearboxLeak = 0,
 ) {
   const velocity = s.speedKph / 3.6;
-  const ratio = ratios[s.gear] * 4.1;
+  const ratio = ratios[s.gear] * (s.transmission?.finalDrive ?? 4.1);
   const wheelRpm = ((velocity / 0.31) * 60) / (Math.PI * 2);
   const slipRpm = s.rpm - wheelRpm * ratio;
   const shifting = (s.shiftRemaining ?? 0) > 0;
@@ -26,12 +26,29 @@ export function stepDrivetrain(
     0.15,
     1,
   );
-  const capacity = 450 * clamp(clutchHealth) * fade * clamp(gearHealth / 0.6);
+  const capacity =
+    (box?.clutchRating ?? 450) *
+    clamp(clutchHealth) *
+    (box?.clutch ?? 1) *
+    fade *
+    clamp(gearHealth / 0.6);
+  if (
+    box &&
+    Math.abs(slipRpm) > 800 &&
+    engagement > 0.1 &&
+    (s.clutchTemp ?? ambient) > 200
+  ) {
+    box.clutch = clamp(
+      (box.clutch ?? 1) -
+        Math.max(0, (s.clutchTemp ?? ambient) - 200) * 0.00001 * dt,
+    );
+  }
   const reaction =
     engagement > 0
       ? clamp(slipRpm * 0.18, -capacity, capacity) * engagement * engagement
       : 0;
   s.driveTorque = reaction * ratio * 0.92;
+  if (box) box.inputTorque = reaction;
   const rolling =
     velocity > 0.02 ? 130 + 0.42 * velocity * velocity + load * 250 : 0;
   const acceleration =

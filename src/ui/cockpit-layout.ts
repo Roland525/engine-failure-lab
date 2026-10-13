@@ -1,7 +1,7 @@
 import { shifterMarkup } from "./shifter";
 import { dial, pedal, warningLamps } from "./instruments";
 
-export const faultControls = `<details class="advanced" open><summary>Питание и неисправности</summary><div class="settings-grid">${[
+export const faultControls = `<details class="advanced"><summary>Питание и неисправности</summary><div class="settings-grid">${[
   ["batteryCharge", "Заряд аккумулятора", 100, 1, "%"],
   ["spark", "Исправность зажигания", 100, 1, "%"],
   ["coolantLeak", "Течь охлаждения", 1, 0.05, ""],
@@ -28,22 +28,22 @@ export const cockpit = `<footer class="control-deck cockpit">
       <div class="dials">${dial("tach", "ТАХОМЕТР", "×1000 RPM", 12000, 12)}${dial("speedo", "СПИДОМЕТР", "km/h", 240, 12)}</div>
       ${warningLamps()}<div class="cluster-strip"><span id="dashboard-gear">N</span><span id="battery-reading">12.6 V</span><span id="clutch-reading">Коробка исправна</span></div>
     </section>
-    <section class="ignition-module" aria-label="Ключ зажигания">
-      <span class="control-label">ЗАЖИГАНИЕ</span>
+    <section class="ignition-module" aria-label="Запуск и зажигание">
+      <span class="control-label">Двигатель</span>
       <div class="key-labels"><span>OFF</span><span>ON</span><span>START</span></div>
-      <button id="starter" class="ignition-key" aria-label="Ключ START: удерживай для запуска или S" aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43" fill="#11191d" stroke="#72818b" stroke-width="4"/><circle cx="50" cy="50" r="28" fill="#56636b" stroke="#aab7bd" stroke-width="2"/><g id="key-shape" transform="rotate(-40 50 50)"><path d="M43 20h14v44H43z" fill="#c9d0d1"/><path d="M34 49h32v37H34z" fill="#182229" stroke="#80909b" stroke-width="2"/><path d="M40 56h20M40 63h20M40 70h20" stroke="#46565f" stroke-width="2"/></g></svg></button>
-      <span id="starter-label">Ключ · OFF</span>
-      <div class="key-buttons"><button id="stop" data-action="stop" aria-label="Ключ OFF: выключить зажигание">OFF</button><button data-action="ignition" aria-label="Ключ ON: включить зажигание">ON</button></div>
+      <button id="starter" class="ignition-key" aria-label="Запустить двигатель: удерживать" title="Удерживай для запуска двигателя. S — ручной стартер." aria-pressed="false"><i data-lucide="power" aria-hidden="true"></i><span>ЗАПУСК</span></button>
+      <span id="starter-label">Зажигание выкл.</span>
+      <div class="key-buttons"><button id="stop" data-action="stop" aria-label="Заглушить двигатель" title="Выключить двигатель и зажигание"><i data-lucide="square" aria-hidden="true"></i><span>Стоп</span></button><button data-action="ignition" aria-label="Включить зажигание" title="Включить зажигание без запуска двигателя"><i data-lucide="key-round" aria-hidden="true"></i></button></div>
     </section>
     <section class="shifter-module" aria-label="Механическая коробка передач">
-      <span class="control-label">5 ПЕРЕДАЧ · АВТОПРИВОД</span>
+      <span class="control-label">Коробка передач</span>
       ${shifterMarkup}
       <select id="gear" data-action="gear" aria-label="Передача" class="accessible-gear"><option value="0">N</option>${[1, 2, 3, 4, 5].map((n) => `<option>${n}</option>`).join("")}</select>
-      <span id="shift-feedback">Тяни рычаг · Q/E</span>
+      <span id="shift-feedback">Нейтраль</span>
     </section>
     <section class="pedal-box" aria-label="Педали">${pedal("brake", "Тормоз", "B")}${pedal("gas", "Газ", "W")}</section>
-    <div class="cockpit-actions"><button data-action="conditions">Условия</button><button data-action="diagnostics">Диагностика</button><button id="report" data-action="report" hidden>Поломка</button><button data-action="repair" class="repair" title="Восстановить детали и температуры">↺ Пересобрать</button><div><button id="pause" data-action="pause" aria-label="Пауза">Ⅱ</button><select id="speed" data-action="speed" aria-label="Скорость симуляции"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select></div></div>
+    <div class="cockpit-actions"><button data-action="conditions"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>Условия</span></button><button data-action="diagnostics" title="График, события и состояние цилиндров"><i data-lucide="activity" aria-hidden="true"></i><span>Данные</span></button><button id="report" data-action="report" hidden><i data-lucide="triangle-alert" aria-hidden="true"></i><span>Поломка</span></button><button data-action="repair" class="repair" title="Восстановить двигатель, коробку и температуру"><i data-lucide="wrench" aria-hidden="true"></i><span>Починить</span></button><div><button id="pause" data-action="pause" aria-label="Пауза" title="Пауза"><i data-lucide="pause" aria-hidden="true"></i></button><select id="speed" data-action="speed" aria-label="Скорость симуляции"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select></div></div>
   </div>
-  <div class="environment-row"><label class="ambient-control"><span>Воздух <small>°C</small></span><input id="ambient" data-setting="ambient" type="number" min="-80" max="120" step="1" value="20" aria-label="Температура воздуха"><button data-action="ambient" data-value="-40">−40°</button><button data-action="ambient" data-value="20">+20°</button></label><label class="pedal precise-throttle"><span>Точный газ <strong id="throttle-value">0%</strong></span><input id="throttle" data-action="throttle" type="range" min="0" max="100" value="0" aria-label="Газ"></label><label class="deck-load"><span>Нагрузка <strong id="load-value"></strong></span><input id="load" data-action="load" type="range" min="0" max="100" step="1" aria-label="Нагрузка стенда"></label></div>
+  <div class="environment-row"><label class="pedal precise-throttle"><span>Газ <strong id="throttle-value">0%</strong></span><input id="throttle" data-action="throttle" type="range" min="0" max="100" value="0" aria-label="Газ" title="Зафиксировать положение газа"></label><div class="driveline-readout"><span>Момент / предел КПП</span><strong id="gear-rating">0 / 320 Н·м</strong></div></div>
   <div class="start-info" id="start-info">Поверни ключ в START и удерживай / S</div>
 </footer>`;

@@ -1,10 +1,12 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { DamageCamera } from "./damage-camera";
 import { EngineModel } from "./engine-model";
 import { workshop } from "./workshop";
-import type { EngineState, View } from "../core/types";
+import type { EngineState, View, Strike } from "../core/types";
+import { impactNames } from "../simulation/impacts";
 import {
   temperatureForObject,
   visibleSurfaceHit,
@@ -72,6 +74,15 @@ export class LabScene {
   controls: OrbitControls;
   model = new EngineModel();
   onTemperature?: (surface: TemperatureHover | undefined) => void;
+  onStrike?: (strike: Strike) => boolean;
+  onImpactTarget?: (name: string) => void;
+  hammerMode = false;
+  hammerEnergy = 50;
+  private hammer = new T.Group();
+  private hammerAge = 1;
+  private hammerRest = new T.Quaternion();
+  private hammerContact = new T.Vector3();
+  private hammerNormal = new T.Vector3();
   private latestState?: EngineState;
   private hoverPointer?: { x: number; y: number };
   private hoverAge = 0;
@@ -96,10 +107,10 @@ export class LabScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.setClearColor(0x18242c);
+    this.renderer.setClearColor(0x232526);
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.92;
     host.append(this.renderer.domElement);
     // Procedural studio softboxes create broad reflections on machined surfaces.
     const pmrem = new T.PMREMGenerator(this.renderer);
@@ -108,12 +119,12 @@ export class LabScene {
     this.scene.environment = this.environment.texture;
     room.dispose();
     pmrem.dispose();
-    this.scene.environmentIntensity = 0.42;
-    this.scene.fog = new T.Fog(0x18242c, 13, 30);
+    this.scene.environmentIntensity = 0.48;
+    this.scene.fog = new T.Fog(0x232526, 13, 30);
     // A raking warm key reveals casting relief; cooler fill preserves dark-side detail.
     // Keep ambient below the key so metal reflects softboxes instead of turning chalk white.
-    this.scene.add(new T.HemisphereLight(0xc7e2e9, 0x11181e, 0.3));
-    const sun = new T.DirectionalLight(0xffe5c9, 2.6);
+    this.scene.add(new T.HemisphereLight(0xe2e5e2, 0x252627, 0.36));
+    const sun = new T.DirectionalLight(0xfff2e2, 2.8);
     sun.position.set(-3.5, 6, 3);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -126,16 +137,35 @@ export class LabScene {
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.015;
     this.scene.add(sun);
-    const fill = new T.DirectionalLight(0xa5cbe0, 0.5);
+    const fill = new T.DirectionalLight(0xd8e0e2, 0.7);
     fill.position.set(5, 3.8, 2);
     this.scene.add(fill);
-    const rim = new T.DirectionalLight(0xc6e3ed, 2.5);
+    const rim = new T.DirectionalLight(0xe3e7e7, 1.3);
     rim.position.set(3, 5, -5);
     this.scene.add(rim);
     workshop(this.workshopGroup);
     this.scene.add(this.workshopGroup);
     this.scene.add(this.model.group);
-    this.damageCamera = new DamageCamera(host.parentElement!, this.environment.texture);
+    const handle = new T.Mesh(
+      new T.CylinderGeometry(0.025, 0.036, 0.65, 12),
+      new T.MeshStandardMaterial({ color: 0x927146, roughness: 0.8 }),
+    );
+    handle.position.y = -0.29;
+    const hammerHead = new T.Mesh(
+      new RoundedBoxGeometry(0.3, 0.12, 0.13, 3, .012),
+      new T.MeshStandardMaterial({
+        color: 0x8f9495,
+        metalness: 0.92,
+        roughness: 0.35,
+      }),
+    );
+    this.hammer.add(handle, hammerHead);
+    this.hammer.visible = false;
+    this.scene.add(this.hammer);
+    this.damageCamera = new DamageCamera(
+      host.parentElement!,
+      this.environment.texture,
+    );
     this.camera.aspect =
       Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight);
     this.camera.position.copy(assemblyCameraPosition(this.camera.aspect));
@@ -203,6 +233,33 @@ export class LabScene {
     this.renderer.setPixelRatio(renderPixelRatio(q));
     this.resize();
   }
+  setHammer(active: boolean) {
+    this.hammerMode = active;
+    this.controls.mouseButtons.LEFT = active ? null : T.MOUSE.ROTATE;
+    this.controls.touches.ONE = active ? null : T.TOUCH.ROTATE;
+    this.renderer.domElement.style.cursor = active ? "crosshair" : "grab";
+    if (active) this.onTemperature?.(undefined);
+    if (!active) this.onImpactTarget?.("");
+  }
+  private strikeFromHit(hit: T.Intersection): Strike | undefined {
+    const object = hit.object as T.Mesh;
+    if (!hit.face || typeof object.userData.impactMesh !== "number") return;
+    let target = object.userData.gearbox ? "gearbox" : object.userData.zone;
+    const gear = /^Gear (\d) (?:output|layshaft) wheel$/.exec(object.name);
+    if (gear) target = "gear";
+    if (object.userData.clutch) target = "clutch";
+    if (!Object.hasOwn(impactNames, target)) target = "other";
+    const point = object.worldToLocal(hit.point.clone());
+    return {
+      mesh: object.userData.impactMesh,
+      target,
+      cylinder: object.userData.cylinder ?? -1,
+      point: point.toArray(),
+      normal: hit.face.normal.toArray(),
+      energy: this.hammerEnergy,
+      gear: gear ? Number(gear[1]) : undefined,
+    };
+  }
   setView(v: View) {
     this.model.setView(v);
     this.renderer.shadowMap.needsUpdate = true;
@@ -242,6 +299,11 @@ export class LabScene {
   private pointerMove = (event: PointerEvent) => {
     if (!event.isPrimary) return;
     this.hoverPointer = { x: event.clientX, y: event.clientY };
+    if (this.hammerMode) {
+      const hit = this.pickSurface(event.clientX, event.clientY);
+      const strike = hit && this.strikeFromHit(hit);
+      this.onImpactTarget?.(strike ? impactNames[strike.target] : "");
+    }
     if (event.buttons) {
       this.onTemperature?.(undefined);
       return;
@@ -250,6 +312,7 @@ export class LabScene {
   };
   private pointerLeave = () => {
     this.hoverPointer = undefined;
+    if (this.hammerMode) this.onImpactTarget?.("");
     this.onTemperature?.(undefined);
   };
   private pickSurface(x: number, y: number) {
@@ -264,12 +327,19 @@ export class LabScene {
     );
     this.model.group.updateMatrixWorld(true);
     return visibleSurfaceHit(
-      this.raycaster.intersectObject(this.model.group, true),
+      this.raycaster
+        .intersectObject(this.model.group, true)
+        .filter(
+          (hit) =>
+            !this.hammerMode ||
+            typeof hit.object.userData.impactMesh === "number",
+        ),
     );
   }
   private sampleTemperature() {
     if (
       !this.onTemperature ||
+      this.hammerMode ||
       !this.hoverPointer ||
       !this.latestState ||
       this.pointerStart
@@ -290,6 +360,20 @@ export class LabScene {
     )
       return;
     const hit = this.pickSurface(event.clientX, event.clientY);
+    if (this.hammerMode) {
+      const strike = hit && this.strikeFromHit(hit);
+      if (strike && this.onStrike?.(strike)) {
+        this.hammer.position.copy(hit!.point);
+        const normal = new T.Vector3(...strike.normal).transformDirection(
+          hit!.object.matrixWorld,
+        );
+        this.hammerRest.setFromUnitVectors(new T.Vector3(0, 0, 1), normal);
+        this.hammerContact.copy(hit!.point);
+        this.hammerNormal.copy(normal);
+        this.hammerAge = 0;
+      }
+      return;
+    }
     if (hit) {
       const object = hit.object as T.Mesh;
       let index = -1;
@@ -343,11 +427,25 @@ export class LabScene {
   }
   update(s: EngineState, dt: number) {
     this.latestState = s;
-    if (this.workshopGroup) this.workshopGroup.visible = this.model.view !== "X-Ray";
+    if (this.workshopGroup)
+      this.workshopGroup.visible = this.model.view !== "X-Ray";
     const previousAngle = this.model.crank.rotation.x;
     const previousHead = this.model.head.position.y;
     const previousShift = this.model.group.position.x;
     this.model.update(s, dt);
+    this.hammerAge += dt;
+    this.hammer.visible = this.hammerAge < 0.42;
+    if (this.hammer.visible) {
+      this.hammer.position.copy(this.hammerContact).addScaledVector(this.hammerNormal, .065 + Math.sin(this.hammerAge / .42 * Math.PI) * .3);
+      this.hammer.quaternion
+        .copy(this.hammerRest)
+        .multiply(
+          new T.Quaternion().setFromAxisAngle(
+            new T.Vector3(1, 0, 0),
+            -Math.sin((this.hammerAge / 0.42) * Math.PI) * 0.9,
+          ),
+        );
+    }
     this.shadowDirty ||=
       this.model.damageChanged ||
       Math.abs(previousAngle - this.model.crank.rotation.x) > 1e-6 ||
@@ -404,6 +502,7 @@ export class LabScene {
   dispose() {
     this.damageCamera?.dispose();
     this.model.damage.dispose();
+    this.model.impacts.dispose();
     this.observer.disconnect();
     this.controls.dispose();
     this.renderer.domElement.removeEventListener(

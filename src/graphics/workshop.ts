@@ -40,11 +40,11 @@ export function workshop(scene: T.Scene | T.Group) {
     scene.add(m);
     return m;
   };
-  const floor = box([30, 0.15, 30], [0, -0.1, 0], 0x273139);
+  const floor = box([30, 0.15, 30], [0, -0.1, 0], 0x414240);
   const floorCanvas = document.createElement("canvas");
   floorCanvas.width = floorCanvas.height = 256;
   const floorCtx = floorCanvas.getContext("2d")!;
-  floorCtx.fillStyle = "#535e64";
+  floorCtx.fillStyle = "#656761";
   floorCtx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1200; i++) {
     const value =
@@ -52,7 +52,7 @@ export function workshop(scene: T.Scene | T.Group) {
     floorCtx.fillStyle = `rgba(${value},${value + 4},${value + 7},0.04)`;
     floorCtx.fillRect((i * 73) % 256, (i * 137) % 256, 1 + (i % 5), 1);
   }
-  floorCtx.strokeStyle = "#69737a";
+  floorCtx.strokeStyle = "#727570";
   floorCtx.lineWidth = 1;
   floorCtx.strokeRect(1, 1, 254, 254);
   const floorMap = new T.CanvasTexture(floorCanvas);
@@ -139,7 +139,7 @@ export function workshop(scene: T.Scene | T.Group) {
     ),
   );
   // Back wall, workbench, drawers, slatted tool board.
-  box([30, 5, 0.2], [0, 2.4, -5], 0x151f26);
+  box([30, 5, 0.2], [0, 2.4, -5], 0x303335);
   box([16, 0.12, 0.15], [0, 3.8, -4.84], 0x394a52);
   box([5, 0.18, 1.15], [-3, 1.2, -4.1], 0x87928a);
   box([1.6, 1.1, 1], [-4.4, 0.57, -4.1], 0x3c4f52);
@@ -208,18 +208,18 @@ export function workshop(scene: T.Scene | T.Group) {
   canvas.width = 1024;
   canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#151f26";
+  ctx.fillStyle = "#26282a";
   ctx.fillRect(0, 0, 1024, 256);
-  ctx.fillStyle = "#647d87";
-  ctx.font = "bold 70px monospace";
-  ctx.fillText("ENGINE FAILURE LAB", 50, 115);
-  ctx.font = "26px monospace";
-  ctx.fillStyle = "#dba44c";
-  ctx.fillText("DYNAMOMETER 04 / EXPERIMENTAL MECHANICS", 52, 171);
+  ctx.fillStyle = "#b7bdb9";
+  ctx.font = "bold 60px Arial";
+  ctx.fillText("I4 / 2.0 TURBO", 50, 115);
+  ctx.font = "28px Arial";
+  ctx.fillStyle = "#8a918e";
+  ctx.fillText("ENGINE TEST CELL 04", 52, 171);
   const sign = new T.Mesh(
-    new T.PlaneGeometry(4.3, 1.075),
+    new T.PlaneGeometry(2.5, 0.625),
     new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas) }),
   );
-  sign.position.set(1.1, 3.35, -4.87);
+  sign.position.set(1.1, 3.42, -4.87);
   scene.add(sign);
 }

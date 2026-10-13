@@ -25,6 +25,9 @@ it("reuses stationary engine shadows and refreshes a newly moved pose even after
     failureAt: -1,
     debris: [],
     smoke: [],
+    hammer: new T.Group(),
+    hammerAge: 1,
+    hammerRest: new T.Quaternion(),
   });
   const state = new Engine().state;
   for (let i = 0; i < 120; i++) scene.update(state, 1 / 60);

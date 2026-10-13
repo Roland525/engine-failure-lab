@@ -1,4 +1,11 @@
-import type { EngineState, Setup, LabEvent, FailureType } from "../core/types";
+import type {
+  EngineState,
+  Setup,
+  LabEvent,
+  FailureType,
+  Strike,
+} from "../core/types";
+import { applyStrike, impactNames } from "./impacts";
 import { clamp, approach } from "../core/math";
 import { defaultSetup, oilGrades, factor, failures } from "../data/catalog";
 import { stepDrivetrain } from "./drivetrain";
@@ -70,6 +77,7 @@ export class Engine {
       shiftRemaining: 0,
       shiftEvent: 0,
       shiftRejected: false,
+      shiftRejectEvent: 0,
       automaticClutch: 0,
       transmission: freshTransmission(this.setup),
       drivelineAngle: 0,
@@ -153,6 +161,10 @@ export class Engine {
     Object.assign(this.setup, patch);
     const box = this.state.transmission;
     if (box) {
+      if (patch.gearboxRating !== undefined) box.rating = patch.gearboxRating;
+      if (patch.clutchRating !== undefined)
+        box.clutchRating = patch.clutchRating;
+      if (patch.finalDrive !== undefined) box.finalDrive = patch.finalDrive;
       if (patch.gearboxOil !== undefined)
         box.oilLevel = clamp(patch.gearboxOil, 0, 3);
       if (patch.gearCondition !== undefined)
@@ -206,6 +218,7 @@ export class Engine {
     if ((s.shiftRemaining ?? 0) > 0 || target === s.gear) return;
     if (target > 0 && (s.transmission?.synchronizer ?? 1) < 0.12) {
       s.shiftRejected = true;
+      s.shiftRejectEvent = (s.shiftRejectEvent ?? 0) + 1;
       this.log(
         "Механизм выбора передач повреждён: передача не включается",
         "warning",
@@ -229,6 +242,10 @@ export class Engine {
       clutchHealth: 1,
     });
     this.state.transmission = freshTransmission(this.setup);
+    if (this.state.impactLeaks) this.state.impactLeaks.gearbox = 0;
+    this.state.impacts = this.state.impacts?.filter(
+      (i) => !["gearbox", "gear", "clutch"].includes(i.target),
+    );
     this.state.gear = 0;
     this.state.pendingGear = undefined;
     this.state.shiftRemaining = 0;
@@ -245,6 +262,25 @@ export class Engine {
   }
   forceFailure(type: FailureType = "rod") {
     this.fail(type, 0);
+  }
+  strike(strike: Strike) {
+    const result = applyStrike(this.state, strike);
+    if (!result) return false;
+    const previousFaultCount = this.state.faults.length;
+    if (result.failure) this.fail(result.failure, Math.max(0, strike.cylinder));
+    if (this.state.faults.length > previousFaultCount && this.state.failure) {
+      this.state.failure.cause = `Удар молотком: ${impactNames[strike.target]}, ${strike.energy.toFixed(0)} J`;
+      this.state.failure.chain = [
+        "Местная деформация и трещина",
+        "Повреждение рабочего узла",
+        "Потеря работоспособности",
+      ];
+    }
+    this.log(
+      `${impactNames[strike.target]}: удар ${strike.energy.toFixed(0)} J, вмятина ${(result.impact.depth * 1000).toFixed(1)} мм${result.impact.crack ? ", трещина" : ""}`,
+      result.impact.crack ? "warning" : "info",
+    );
+    return true;
   }
   private fail(type: FailureType, cylinder: number) {
     const s = this.state;
@@ -316,11 +352,22 @@ export class Engine {
     s.time += dt;
     s.tick++;
     // Accessory inertia is recorded alongside crank phase for exact replay.
-    s.fanRotorSpeed = (s.fanRotorSpeed ?? 0) + (s.fanSpeed - (s.fanRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2.8));
-    s.fanAngle = ((s.fanAngle ?? 0) + s.fanRotorSpeed * 35 * dt) % (Math.PI * 2);
-    const spool = s.seized ? 0 : Math.max(0, s.rpm / 7000) * Math.max(.06, s.boost + .08) * s.health.turbo * 110;
-    s.turboRotorSpeed = (s.turboRotorSpeed ?? 0) + (spool - (s.turboRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2));
-    s.turboAngle = ((s.turboAngle ?? 0) + s.turboRotorSpeed * dt) % (Math.PI * 2);
+    s.fanRotorSpeed =
+      (s.fanRotorSpeed ?? 0) +
+      (s.fanSpeed - (s.fanRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2.8));
+    s.fanAngle =
+      ((s.fanAngle ?? 0) + s.fanRotorSpeed * 35 * dt) % (Math.PI * 2);
+    const spool = s.seized
+      ? 0
+      : Math.max(0, s.rpm / 7000) *
+        Math.max(0.06, s.boost + 0.08) *
+        s.health.turbo *
+        110;
+    s.turboRotorSpeed =
+      (s.turboRotorSpeed ?? 0) +
+      (spool - (s.turboRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2));
+    s.turboAngle =
+      ((s.turboAngle ?? 0) + s.turboRotorSpeed * dt) % (Math.PI * 2);
     s.afr = c.afr;
     s.throttle = clamp(this.throttle);
     const startingDrive = this.starter && s.status !== "RUNNING";
@@ -397,7 +444,8 @@ export class Engine {
     const oilSupply = clamp(s.oilLevel / 3.5),
       pump = c.oilPump ? factor(c, "pump") * s.health.oilPump : 0;
     s.coolantLevel = clamp(
-      (s.coolantLevel ?? c.coolant) - clamp(c.coolantLeak ?? 0) * 0.7 * dt,
+      (s.coolantLevel ?? c.coolant) -
+        clamp((c.coolantLeak ?? 0) + (s.impactLeaks?.coolant ?? 0)) * 0.7 * dt,
       0,
       100,
     );
@@ -490,7 +538,10 @@ export class Engine {
       );
     const lost = Math.min(
       s.oilLevel,
-      (s.oilSpray * 0.32 + clamp(c.oilLeakRate ?? 0) * 0.025) * dt,
+      (s.oilSpray * 0.32 +
+        clamp(c.oilLeakRate ?? 0) * 0.025 +
+        (s.impactLeaks?.oil ?? 0) * 0.09) *
+        dt,
     );
     s.oilLevel -= lost;
     s.oilSpilled += lost;
@@ -515,7 +566,17 @@ export class Engine {
         (sum, x) => sum + (x.combustion ?? 0) * x.compression,
         0,
       ) / 4;
-    const air = stepAirManagement(s, c, this.throttle, combustion, dt);
+    const shiftingUp =
+      (s.shiftRemaining ?? 0) > 0 &&
+      (s.pendingGear ?? 0) > s.gear &&
+      s.gear > 0;
+    const air = stepAirManagement(
+      s,
+      c,
+      shiftingUp ? Math.min(0.08, this.throttle) : this.throttle,
+      combustion,
+      dt,
+    );
     const indicated = air.indicated;
     s.torque = running
       ? indicated - s.friction - air.pumping - air.accessory
@@ -527,7 +588,7 @@ export class Engine {
       c.ambient,
       dt,
       c.clutchHealth ?? 1,
-      c.gearboxLeak ?? 0,
+      clamp((c.gearboxLeak ?? 0) + (s.impactLeaks?.gearbox ?? 0)),
     );
     if (running) {
       const resistance = s.friction + air.pumping + air.accessory + air.dyno;
@@ -723,7 +784,8 @@ export class Engine {
       s.warnings.push("LOW BATTERY");
     if (running && c.alternator === false) s.warnings.push("CHARGING FAULT");
     if (running && (c.spark ?? 100) < 85) s.warnings.push("IGNITION MISFIRE");
-    if ((c.coolantLeak ?? 0) > 0.05) s.warnings.push("COOLANT LEAK");
+    if ((c.coolantLeak ?? 0) + (s.impactLeaks?.coolant ?? 0) > 0.05)
+      s.warnings.push("COOLANT LEAK");
     if (running && (c.clutchHealth ?? 1) < 0.7 && s.gear > 0)
       s.warnings.push("CLUTCH SLIP");
     if (running && lowOilPressure(s)) s.warnings.push("LOW OIL PRESSURE");
@@ -738,7 +800,10 @@ export class Engine {
       s.warnings.push("SUSTAINED LIMITER");
     if (s.crankcasePressure > 0.4 && s.oilLevel > 0)
       s.warnings.push("CRANKCASE PRESSURE");
-    if (s.oilLeak > 0.05 || (c.oilLeakRate ?? 0) > 0.05)
+    if (
+      s.oilLeak > 0.05 ||
+      (c.oilLeakRate ?? 0) + (s.impactLeaks?.oil ?? 0) > 0.05
+    )
       s.warnings.push("OIL LEAK");
     if (s.cylinders.some((x) => (x.bearingTemp ?? s.oilTemp) > 160))
       s.warnings.push("BEARING OVERHEATING");

@@ -4,7 +4,7 @@ import { lowOilPressure } from "../core/engine-readings";
 const scales = [
   {
     id: "oil-pressure",
-    label: "ДАВЛЕНИЕ МАСЛА",
+    label: "Давление масла",
     unit: "bar",
     min: 0,
     max: 7,
@@ -14,7 +14,7 @@ const scales = [
   },
   {
     id: "coolant-temp",
-    label: "ОХЛАЖДЕНИЕ",
+    label: "Охлаждение",
     unit: "°C",
     min: 40,
     max: 130,
@@ -23,7 +23,7 @@ const scales = [
   },
   {
     id: "oil-temp",
-    label: "ТЕМПЕРАТУРА МАСЛА",
+    label: "Темп. масла",
     unit: "°C",
     min: 40,
     max: 150,
@@ -32,7 +32,7 @@ const scales = [
   },
   {
     id: "battery-voltage",
-    label: "НАПРЯЖЕНИЕ",
+    label: "Аккумулятор",
     unit: "V",
     min: 8,
     max: 16,
@@ -42,7 +42,7 @@ const scales = [
   },
   {
     id: "manifold-reading",
-    label: "ВПУСК / НАДДУВ",
+    label: "Наддув",
     unit: "bar",
     min: -1,
     max: 3,

@@ -16,18 +16,30 @@ export function freshTransmission(setup: Setup): TransmissionState {
     shock: 0,
     bearingTemp: setup.ambient,
     faults: [],
+    rating: setup.gearboxRating ?? 320,
+    clutchRating: setup.clutchRating ?? 450,
+    finalDrive: setup.finalDrive ?? 4.1,
+    inputTorque: 0,
+    debris: 0,
+    fatigue: Array(5).fill(0),
+    clutch: 1,
   };
 }
 export function shiftTransmission(s: EngineState, target: number) {
   const box = s.transmission;
   if (!box) return 0.28;
   const wheelRpm = ((s.speedKph / 3.6 / 0.31) * 60) / (2 * Math.PI);
-  const mismatch = Math.abs(s.rpm - wheelRpm * gearRatios[target] * 4.1);
+  const mismatch = Math.abs(
+    s.rpm - wheelRpm * gearRatios[target] * (box.finalDrive ?? 4.1),
+  );
   box.shock = target > 0 ? clamp((mismatch - 1700) / 6000) : 0;
+  box.shiftShock = box.shock;
   // Selection wears a synchronizer; severe speed mismatch also stresses teeth.
   if (target > 0 && s.speedKph > 10) {
-    box.synchronizer = clamp(box.synchronizer - box.shock * 0.035);
-    box.gears[target - 1] = clamp(box.gears[target - 1] - box.shock * 0.055);
+    const abuse = box.shock ** 2;
+    box.synchronizer = clamp(box.synchronizer - abuse * 0.09);
+    box.gears[target - 1] = clamp(box.gears[target - 1] - abuse * 0.14);
+    box.debris = clamp((box.debris ?? 0) + abuse * 0.025);
   }
   return target === 0 ? 0.16 : 0.28 + (1 - box.synchronizer) * 0.55;
 }
@@ -45,7 +57,7 @@ export function updateTransmission(s: EngineState, dt: number, leak = 0) {
     supply > box.film ? 1.5 : rotating ? 0.22 : 0.0005,
     dt,
   );
-  const contact = (1 - box.film) ** 2;
+  const contact = (1 - box.film) ** 2 + (box.debris ?? 0) * 0.2;
   const speed = clamp(s.rpm / 6000);
   const load = clamp(Math.abs(s.driveTorque) / 1500);
   box.bearingTemp +=
@@ -61,11 +73,25 @@ export function updateTransmission(s: EngineState, dt: number, leak = 0) {
     );
     if (s.gear > 0) {
       const gear = s.gear - 1;
+      const overload = Math.max(
+        0,
+        Math.abs(box.inputTorque ?? 0) /
+          ((box.rating ?? 320) * Math.max(0.12, box.gears[gear])) -
+          1,
+      );
+      const fatigue = (box.fatigue ??= Array(5).fill(0));
+      const toothLoss =
+        (overload ** 3 * 0.06 +
+          (Math.abs(box.inputTorque ?? 0) / (box.rating ?? 320)) * 0.000001) *
+        dt;
+      fatigue[gear] += toothLoss;
+      box.debris = clamp((box.debris ?? 0) + toothLoss * 0.25);
       box.gears[gear] = clamp(
         box.gears[gear] -
           (contact * (0.002 + load * 0.012) +
             Math.max(0, box.bearingTemp - 190) * 0.0001) *
-            dt,
+            dt -
+          toothLoss,
       );
     }
   }

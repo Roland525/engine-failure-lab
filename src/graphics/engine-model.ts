@@ -4,6 +4,8 @@ import { clamp } from "../core/math";
 import { OilSystem } from "./oil-system";
 import { AssemblyBuilder, type Zone } from "./geometry";
 import { ComponentDamage } from "./damage";
+import { ImpactDamage } from "./impact-damage";
+import { ImpactLeaks } from "./impact-leaks";
 import { Gearbox } from "./gearbox";
 import { getThermalColor } from "./thermal";
 import { ElectricalHardware } from "./electrical";
@@ -41,6 +43,8 @@ export class EngineModel implements EngineRig {
   readonly sleeves: T.Mesh[] = [];
   readonly fluids: T.Mesh[] = [];
   readonly damage: ComponentDamage;
+  readonly impacts: ImpactDamage;
+  readonly impactLeaks: ImpactLeaks;
   readonly gearbox: Gearbox;
   readonly electrical: ElectricalHardware;
   readonly bearingWear: BearingWear;
@@ -92,7 +96,8 @@ export class EngineModel implements EngineRig {
     for (const z of this.zones) {
       if (!z.mesh.userData.gearbox || z.mesh.userData.clutch) continue;
       const original = z.mesh.material as T.Material;
-      const key = original.uuid + (z.mesh.userData.boxBearing ? ":bearing" : ":case");
+      const key =
+        original.uuid + (z.mesh.userData.boxBearing ? ":bearing" : ":case");
       let material = diagnosticMaterials.get(key);
       if (!material) {
         material = original.clone();
@@ -101,6 +106,9 @@ export class EngineModel implements EngineRig {
       z.mesh.material = material;
     }
     this.damage = new ComponentDamage(this);
+    this.impacts = new ImpactDamage(this.zones);
+    this.impactLeaks = new ImpactLeaks(this.zones);
+    this.group.add(this.impactLeaks.group);
     for (const z of this.zones) z.castsShadow = z.mesh.castShadow;
     this.selectionHalo = new T.Mesh(
       new T.TorusGeometry(0.35, 0.006, 8, 64),
@@ -134,7 +142,9 @@ export class EngineModel implements EngineRig {
     this.selectionHalo.visible = this.selectedCylinder >= 0;
     this.setView(this.view);
     if (this.latestState) {
+      this.impacts.restoreSources();
       this.damage.update(this.latestState, this.view);
+      this.impacts.update(this.latestState.impacts);
       this.bearingWear.update(this.latestState, this.view);
     }
     this.positionSelection();
@@ -239,10 +249,10 @@ export class EngineModel implements EngineRig {
           heat = z.mesh.userData.boxBearing
             ? (s.transmission?.bearingTemp ?? s.gearboxTemp)
             : z.mesh.userData.clutch
-            ? (s.clutchTemp ?? s.gearboxTemp)
-            : z.mesh.userData.gearbox
-              ? s.gearboxTemp
-              : s.blockTemp;
+              ? (s.clutchTemp ?? s.gearboxTemp)
+              : z.mesh.userData.gearbox
+                ? s.gearboxTemp
+                : s.blockTemp;
           break;
       }
       if (z.mesh.userData.temperatureSystem === "intake")
@@ -327,11 +337,13 @@ export class EngineModel implements EngineRig {
     this.turboRotor.rotation.z = s.turboAngle ?? this.presence.turboPhase;
     this.fan.rotation.x = s.fanAngle ?? s.time * s.fanSpeed * 35;
     for (const gear of this.gears) gear.group.rotation.x = a * gear.ratio;
+    this.impacts.restoreSources();
     this.gearbox.update(s, a);
     this.electrical.update(s, this.view === "X-Ray");
     this.systems.update(s);
     this.colorZones(s);
     this.damageChanged = this.damage.update(s, this.view);
+    this.damageChanged = this.impacts.update(s.impacts) || this.damageChanged;
     if (this.damageChanged && (!s.failure || s.time < s.failure.time))
       this.setView(this.view);
     this.bearingWear.update(s, this.view);
@@ -340,5 +352,6 @@ export class EngineModel implements EngineRig {
     this.group.position.y = movement.heave;
     this.positionSelection();
     this.oilSystem.update(s, this.explodedAmount);
+    this.impactLeaks.update(s, this.group);
   }
 }

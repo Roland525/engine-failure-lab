@@ -25,6 +25,9 @@ export const defaultSetup: Setup = {
   gearboxLeak: 0,
   thermostat:0,
   airFilterRestriction:0,
+  gearboxRating: 320,
+  clutchRating: 450,
+  finalDrive: 4.1,
   parts: {
     rods: "stock",
     pistons: "stock",

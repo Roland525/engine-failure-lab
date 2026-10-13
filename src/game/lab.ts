@@ -13,6 +13,7 @@ import { defaultSetup, parts } from "../data/catalog";
 import type { View, PartSlot } from "../core/types";
 import { clamp } from "../core/math";
 import { experiments } from "./experiments";
+import { tunes, gearboxTunes } from "../data/tuning";
 export class Lab {
   save = loadSave();
   engine = new Engine(this.save.setup, this.save.seed);
@@ -44,6 +45,8 @@ export class Lab {
   private autosave = 0;
   private impactSlowUntil = 0;
   constructor() {
+    // Saved stand-load values belong to legacy builds, not the vehicle drivetrain.
+    this.engine.configure({ load: 0 });
     this.ui = new LabUI((a, v) => this.action(a, v));
     this.ui.syncSetup(this.engine.setup);
     this.ui.setThrottle(0);
@@ -59,6 +62,23 @@ export class Lab {
       },
     );
     this.scene.onTemperature = (hit) => this.ui.showTemperature(hit);
+    this.scene.onImpactTarget = (name) =>
+      (this.ui.el("impact-target").textContent = name || "Молоток");
+    this.scene.onStrike = (strike) => {
+      if (this.replay || this.paused) {
+        this.ui.toast(
+          this.replay ? "Повтор: удары отключены" : "Пауза: удары отключены",
+        );
+        return false;
+      }
+      void this.audio.unlock();
+      const success = this.engine.strike(strike);
+      if (success) {
+        this.history.record(this.engine.state, true);
+        this.ui.toast(this.engine.events.at(-1)!.message);
+      } else this.ui.toast("Достигнут предел следов удара: 64");
+      return success;
+    };
     this.engine.log("Стенд готов. Запусти двигатель или выбери условия теста.");
     this.history.record(this.engine.state);
     window.addEventListener("keydown", (e) => {
@@ -185,11 +205,43 @@ export class Lab {
         this.menuOpen = false;
         break;
       case "conditions":
+      case "tuning":
       case "diagnostics":
       case "settings":
       case "help":
         this.ui.showMenu(this.save, action);
         break;
+      case "tool": {
+        const active = value === "hammer";
+        this.scene.setHammer(active);
+        this.ui.el("hammer-settings").hidden = !active;
+        this.ui.root
+          .querySelectorAll<HTMLElement>('[data-action="tool"]')
+          .forEach((b) => {
+            const selected = b.dataset.value === value;
+            b.classList.toggle("active", selected);
+            b.setAttribute("aria-pressed", String(selected));
+          });
+        break;
+      }
+      case "hammer-energy":
+        this.scene.hammerEnergy = clamp(Number(value), 5, 200);
+        this.ui.el("hammer-energy-value").textContent =
+          `${this.scene.hammerEnergy} J`;
+        break;
+      case "tune":
+      case "gearbox-tune": {
+        if (this.replay) break;
+        const tune = (action === "tune" ? tunes : gearboxTunes)[value ?? ""];
+        if (!tune) break;
+        this.engine.configure(structuredClone(tune.patch));
+        this.ui.syncSetup(this.engine.setup);
+        this.ui.toast(
+          tune.name + " установлена; существующие повреждения сохранены",
+        );
+        this.persist();
+        break;
+      }
       case "ignition":
         if (!this.replay) {
           this.engine.ignition = true;
@@ -277,6 +329,7 @@ export class Lab {
         this.engine.configure({
           ...structuredClone(defaultSetup),
           ...experiment.patch,
+          load: 0,
         });
         this.rebuild();
         this.ui.syncSetup(this.engine.setup);
@@ -291,10 +344,6 @@ export class Lab {
           this.ui.setThrottle(this.engine.throttle);
           void this.audio.unlock();
         }
-        break;
-      case "load":
-        this.engine.configure({ load: clamp(Number(value) / 100) });
-        this.ui.syncSetup(this.engine.setup);
         break;
       case "ambient":
         this.engine.configure({
@@ -429,6 +478,7 @@ export class Lab {
       if (!parsed) throw new Error("Некорректная или несовместимая сборка");
       this.save = parsed;
       this.engine = new Engine(parsed.setup, parsed.seed);
+      this.engine.configure({ load: 0 });
       this.audio.volume = parsed.settings.volume;
       this.scene.setQuality(parsed.settings.quality);
       this.rebuild();
@@ -476,7 +526,8 @@ export class Lab {
           this.engine.throttle = clamp(this.engine.throttle + dt * 0.8);
           this.ui.setThrottle(this.engine.throttle);
         }
-        this.accumulator += dt * this.speed * (now < this.impactSlowUntil ? .2 : 1);
+        this.accumulator +=
+          dt * this.speed * (now < this.impactSlowUntil ? 0.2 : 1);
         while (this.accumulator >= 1 / 120) {
           this.engine.step(1 / 120);
           this.accumulator -= 1 / 120;

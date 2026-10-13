@@ -50,6 +50,9 @@ export function validateSave(input: unknown): SaveData | null {
     gearboxLeak: [0, 1],
     thermostat: [0, 2],
     airFilterRestriction: [0, 1],
+    gearboxRating: [250, 900],
+    clutchRating: [350, 950],
+    finalDrive: [3, 5],
   };
   for (const [key, [min, max]] of Object.entries(optionalBounds))
     if (s[key] !== undefined && !number(s[key], min, max)) return null;

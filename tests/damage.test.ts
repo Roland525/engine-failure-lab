@@ -225,6 +225,9 @@ describe("authored component damage", () => {
         failureAt: -1,
         debris: [],
         smoke: [],
+        hammer: new T.Group(),
+        hammerAge: 1,
+        hammerRest: new T.Quaternion(),
       }) as LabScene;
       scene.update(failed(type), 1 / 60);
       expect(scene.model.view).toBe("Normal");

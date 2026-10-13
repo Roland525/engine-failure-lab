@@ -275,6 +275,7 @@ export class DamageCamera {
     if (this.panel.hidden) return;
     const rect = this.viewport.getBoundingClientRect(),
       bounds = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const x = rect.left - bounds.left,
       y = bounds.bottom - rect.bottom;
     this.camera.aspect = rect.width / rect.height;
