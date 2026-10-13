@@ -179,7 +179,8 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
         true,
         i,
       );
-      rib.name = `Cylinder ${i + 1} bearing-saddle cast buttress`;
+      rib.name = `Cylinder ${i + 1} ${side > 0 ? "bearing-saddle cast buttress" : "rear bearing-saddle cast buttress"}`;
+      rib.userData.rodRuptureSupport = side > 0;
       b.box(
         [0.55, 0.105, 0.065],
         [x, 1.21, side * 0.678],

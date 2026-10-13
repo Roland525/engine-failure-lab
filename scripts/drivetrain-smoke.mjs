@@ -90,17 +90,22 @@ try {
       { from, rpmPerKph },
     );
     await page.waitForTimeout(150);
-    await page
-      .locator(".dials")
-      .screenshot({
-        path: `artifacts/drivetrain-response/shift-${from}-${to}-before.png`,
-      });
+    await page.locator(".dials").screenshot({
+      path: `artifacts/drivetrain-response/shift-${from}-${to}-before.png`,
+    });
+    // Queue the real UI selection while the fixture is frozen. Otherwise
+    // WebDriver click latency lets the old gear accelerate before measurement,
+    // incorrectly counting that pre-shift RPM rise as a shift flare.
+    await page.locator(`[data-action="gear"][data-value="${to}"]`).click();
+    assert.equal(
+      await page.evaluate(() => auditLab.engine.state.pendingGear),
+      to,
+    );
     await page.evaluate(() => {
       auditLab.paused = false;
       window.shiftStart = auditLab.engine.state.time;
       window.shiftSamples = [];
     });
-    await page.locator(`[data-action="gear"][data-value="${to}"]`).click();
     await page.waitForFunction(
       (to) =>
         auditLab.engine.state.gear === to &&
@@ -111,11 +116,9 @@ try {
       auditLab.paused = true;
     });
     await page.waitForTimeout(100);
-    await page
-      .locator(".dials")
-      .screenshot({
-        path: `artifacts/drivetrain-response/shift-${from}-${to}-after.png`,
-      });
+    await page.locator(".dials").screenshot({
+      path: `artifacts/drivetrain-response/shift-${from}-${to}-after.png`,
+    });
     const result = await page.evaluate(() => ({
       state: structuredClone(auditLab.engine.state),
       samples: window.shiftSamples,
@@ -131,6 +134,10 @@ try {
       s.transmission.gears[to - 1] > 0.999,
       `shift ${from}/${to}: artificial damage`,
     );
+    const peakSample = result.samples.reduce((peak, sample) =>
+      sample.rpm > peak.rpm ? sample : peak,
+    );
+    if (peakSample.rpm >= 6400) console.error({ from, to, peakSample });
     assert(
       Math.max(...result.samples.map((x) => x.rpm)) < 6400,
       `shift ${from}/${to}: RPM flare`,

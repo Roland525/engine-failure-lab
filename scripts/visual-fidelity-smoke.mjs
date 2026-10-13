@@ -73,6 +73,48 @@ try {
     assert(diagnostic.matrix.every(Number.isFinite));
     await page.locator("#scene").screenshot({ path: `${out}/${view}.png` });
   }
+  // Authored failure snapshots exercise the same model/pipeline as recorded replay.
+  await page.evaluate(() => {
+    const s = auditLab.scene;
+    s.camera.position.set(-1.8, 3.65, 4.8);
+    s.controls.target.set(0, 2.1, 0);
+    s.controls.update();
+  });
+  for (const cylinder of [0, 2]) {
+    await page.evaluate((cylinder) => {
+      const state = auditLab.engine.state;
+      state.time = 11;
+      state.failure = {
+        type: "rod",
+        cylinder,
+        time: 10,
+        rpm: 7000,
+        cause: "Visual regression fixture",
+        chain: [],
+      };
+    }, cylinder);
+    await page.waitForTimeout(350);
+    await page
+      .locator("#scene")
+      .screenshot({ path: `${out}/rod-${cylinder + 1}.png` });
+    await page.evaluate(() => {
+      auditLab.engine.state.failure = undefined;
+      auditLab.engine.state.time = 0;
+    });
+    await page.waitForTimeout(150);
+  }
+  await page.locator('[data-action="settings"]').click();
+  await page.locator("#quality").selectOption(".75");
+  await page.locator('[data-action="close-modal"]').click();
+  await page.waitForTimeout(150);
+  await page.locator("#scene").screenshot({ path: `${out}/economy.png` });
+  await page.locator('[data-action="settings"]').click();
+  await page.locator("#quality").selectOption("1.5");
+  await page.locator('[data-action="close-modal"]').click();
+  await page.evaluate(() => {
+    auditLab.scene.renderer.setPixelRatio(1);
+    auditLab.scene.resize();
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => auditLab.scene.preset("Overview"));
   await page.waitForTimeout(500);

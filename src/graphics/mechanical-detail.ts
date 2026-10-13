@@ -407,6 +407,7 @@ export function buildAttachedCastingHardware(
 
 /** Replace the old hidden filter with a service module seated against the block face. */
 export function buildOilFilterModule(b: AssemblyBuilder) {
+  const firstZone = b.zones.length;
   const center: Point = [-1.05, 1.36, 0.995];
   b.box(
     [0.5, 0.4, 0.32],
@@ -524,6 +525,11 @@ export function buildOilFilterModule(b: AssemblyBuilder) {
     "rubber",
     true,
   ).name = "Oil pressure sensor branch loom";
+  for (const zone of b.zones.slice(firstZone)) {
+    zone.mesh.userData.rodServiceModule = true;
+    if (zone.mesh.name === "Oil pressure sensor branch loom")
+      zone.mesh.userData.rodServiceFlex = "first";
+  }
 }
 
 function buildOilCoolerConnections(b: AssemblyBuilder) {
@@ -571,4 +577,18 @@ function buildOilCoolerConnections(b: AssemblyBuilder) {
     "Oil cooler plate stack",
     "coolant",
   );
+  for (const name of [
+    "Oil cooler coolant supply",
+    "Oil cooler coolant return",
+  ]) {
+    const pipe = b.root.getObjectByName(name)!;
+    pipe.userData.rodServiceModule = true;
+    pipe.userData.rodServiceFlex = "last";
+    for (const zone of b.zones)
+      if (
+        zone.mesh.userData.connectionPipe === name &&
+        zone.mesh.userData.connectionEnd === 1
+      )
+        zone.mesh.userData.rodServiceModule = true;
+  }
 }

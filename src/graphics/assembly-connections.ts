@@ -60,6 +60,8 @@ export function connectedPipe(
     );
     collar.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), direction);
     collar.name = `${name} socket ${t}`;
+    collar.userData.connectionPipe = name;
+    collar.userData.connectionEnd = t;
     for (const offset of [-0.052, 0.052]) {
       const p = new T.Vector3(...end).addScaledVector(direction, offset);
       const band = b.ring(
@@ -74,6 +76,8 @@ export function connectedPipe(
       );
       band.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), direction);
       band.name = `${name} retaining band`;
+      band.userData.connectionPipe = name;
+      band.userData.connectionEnd = t;
     }
   }
   return mesh;
