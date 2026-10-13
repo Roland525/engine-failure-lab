@@ -90,6 +90,15 @@ Chrome: remaster-audit, assembly-smoke (настоящий удар мышью �
 лежат в игнорируемых artifacts/remaster и artifacts/assembly. Это всё ещё
 процедурная сборка, не заявлять фотореалистичность или полноценный расчёт трещин.
 
+Код `afd55436294da56ab21399e013163b188eb0c0ca` запушен в
+`origin/codex/assembly-integrity`, рабочая папка fast-forward обновлена.
+Проверенный dist опубликован на существующем https://engine.webproject.id.lv/
+(assets до index, старые hashed assets сохранены). Публичный HTML совпадает с
+сборкой; `index-BQJ7jewT.js`, `three-B2Z-p3NG.js`, `index-B117FGFL.css` отвечают
+200. Свежие публичные desktop/phone screenshots проверены в Chrome. Уже
+открытые вкладки требуют обновления; для явного открытия сборки есть
+https://engine.webproject.id.lv/?release=afd5543. Production debug global нет.
+
 ### Remaster сцены и местных повреждений — 13 октября 2026
 
 Новый запрос: заметно довести существующую 3D-песочницу, молоток, приборы и H-рычаг.
