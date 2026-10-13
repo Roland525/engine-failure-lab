@@ -86,6 +86,17 @@ remaster/assembly/dashboard/drivetrain/damage-audio smoke. Снимки до/п�
 UI-запрос теперь ставится на замороженном fixture, наличие pendingGear проверяется,
 затем запускается измерение. Порог RPM/сцепления/повреждения не ослаблен.
 
+Код `cb6b83d40c4040335a80675e94a483d4301d7f8c` отправлен в
+`origin/codex/visual-fidelity` и интегрирован fast-forward в локальную
+`codex/engine-remaster`. Существующий публичный адрес обновлён:
+https://engine.webproject.id.lv/?release=cb6b83d . HTML совпадает с проверенным
+build, `index-CUUaf1Hr.js`, `three-DwPJy6J1.js` и `index-B117FGFL.css` отвечают 200.
+Публичная production-игра проверена Chrome: desktop/phone showcase и реальный
+запуск со звуком/событиями поломок/паузой без console errors. Снимки:
+`artifacts/visual-fidelity/public-desktop.png` и `public-phone.png`.
+Видимость репозитория не менялась. Временный geometry-preview на 5182 остановлен,
+нужные кадры перенесены из отдельного checkout в локальные артефакты основного.
+
 Контракты EngineState/Setup/SaveData/повтора, UI-обработчики и зависимости не
 менялись. Добавлены только приватные metadata графических мешей. При разборке
 соединения расходятся вместе с агрегатами; универсальное растягивание всех
