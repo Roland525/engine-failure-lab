@@ -65,6 +65,17 @@ audio-browser (minified/offline/realtime Worklet и ScriptProcessor fallback).
 неаудиотестов; полный `npx vitest run --maxWorkers=1` прошёл с прежними timeout
 и assertions. Проверены также живые drivetrain/damage-audio сценарии.
 
+Код `08abd6434d1166466118372e553177f2bf482da5` отправлен в
+`origin/codex/audio-response`, интегрирован fast-forward в локальную
+`codex/engine-remaster` и установлен на существующий сайт:
+https://engine.webproject.id.lv/?release=08abd64 . HTML совпадает с проверенным
+build; `index-oZxQO4OL.js`, `three-DwPJy6J1.js`, `index-B117FGFL.css` отвечают 200.
+На публичной production-сборке прошли audio-response/damage-audio smoke:
+реальный разгон с двумя переключениями, сброс, пауза, события повреждений,
+без page/processor errors. Запись после публикации — 8.48 s / 48 kHz, peak 0.301,
+RMS 0.089, хвост паузы 0. Старые хэшированные assets сохранены для открытых вкладок.
+Публикация использует прежний HTTP/tunnel; visibility репозитория не менялась.
+
 ### Современный I4: формы, навесное оборудование и рендер — 14 октября 2026
 
 Запрос: значительно улучшить графику и добавить реальные узнаваемые детали.
