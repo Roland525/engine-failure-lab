@@ -8,13 +8,14 @@ export function castingProfile(
   points: number[][],
   length: number,
   bevel = 0.025,
+  steps = 1,
 ) {
   const shape = new T.Shape();
   points.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
   shape.closePath();
   const geometry = new T.ExtrudeGeometry(shape, {
     depth: length - bevel * 2,
-    steps: 1,
+    steps,
     bevelEnabled: true,
     bevelThickness: bevel,
     bevelSize: bevel,
@@ -30,6 +31,24 @@ export function castingProfile(
 export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
   const replace = (name: string, geometry: T.BufferGeometry) => {
     const mesh = b.root.getObjectByName(name) as T.Mesh;
+    if (name === "Water-jacket block casting") {
+      const positions = geometry.getAttribute("position");
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i),
+          y = positions.getY(i),
+          z = positions.getZ(i);
+        // Four shallow bore lobes, with relieved webs between them, stay inside the deck.
+        const end = Math.max(0, 1 - Math.abs(x) / 1.75);
+        const relief =
+          0.06 *
+          Math.cos(((x + 1.26) / 0.84) * Math.PI * 2) *
+          Math.min(1, end * 6) *
+          Math.max(0, 1 - (Math.abs(y) / 0.54) ** 4);
+        // Keep the front rupture panel planar for the existing rod-through-wall fracture.
+        positions.setZ(i, z < 0 ? z - relief : z);
+      }
+      geometry.computeVertexNormals();
+    }
     mesh.geometry = geometry;
   };
   replace(
@@ -51,6 +70,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
       ],
       3.5,
       0.01,
+      32,
     ),
   );
   replace(
@@ -114,12 +134,27 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
       0.035,
     ),
   );
+  // Powder-coated aluminium cover, with a recessed coil valley and contrasting castings.
+  const cover = b.zones.find((z) => z.mesh.name === "Ribbed valve cover")!;
+  cover.base.setHex(0x843a2f);
+  cover.mesh.material = b.material(
+    0x843a2f,
+    "head",
+    "painted",
+    -1,
+    true,
+    false,
+  );
+  cover.metalness = 0.18;
+  cover.roughness = 0.48;
+  cover.mesh.userData.impactMaterial = "cast";
+  cover.mesh.userData.impactThickness = 3;
   // Two machined rails on the cam humps and recessed coil valley.
   for (const z of [-0.4, 0.4]) {
     b.box(
       [2.9, 0.026, 0.21],
-      [0, 3.032, z],
-      0x973e31,
+      [0, 3.022, z],
+      0xb7bcb4,
       "head",
       rig.cover,
       "steel",
@@ -130,7 +165,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     for (let i = 0; i < 3; i++)
       b.box(
         [0.055, 0.03, 0.22],
-        [-1.27 + i * 0.11, 3.04, z],
+        [-1.27 + i * 0.11, 3.039, z],
         0xc5bfb0,
         "head",
         rig.cover,

@@ -340,6 +340,15 @@ export class LabUI {
     this.el("status").dataset.state = s.status;
     this.el("report").hidden = !s.failure && !replay;
     this.text("rpm", Math.round(s.rpm).toLocaleString("ru"));
+    this.el("rpm")
+      .closest("svg")
+      ?.setAttribute("aria-label", `Обороты: ${Math.round(s.rpm)} об/мин`);
+    this.el("vehicle-speed")
+      .closest("svg")
+      ?.setAttribute(
+        "aria-label",
+        `Скорость: ${Math.round(s.speedKph ?? 0)} км/ч`,
+      );
     this.text("oil-pressure", s.oilPressure.toFixed(1));
     this.text("oil-temp", Math.round(s.oilTemp).toString());
     this.text("head-temp", Math.round(s.headTemp).toString());

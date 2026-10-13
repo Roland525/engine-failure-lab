@@ -188,6 +188,7 @@ export interface TransmissionState {
   clutch?: number;
 }
 export type ImpactTarget =
+  | "fan"
   | "oil"
   | "coolant"
   | "block"
@@ -202,6 +203,10 @@ export type ImpactTarget =
   | "valve"
   | "other";
 export interface Strike {
+  /** Optional surface contract; absent in legacy snapshots. Thickness is millimetres. */
+  material?: "thin" | "cast" | "steel" | "plastic";
+  thickness?: number;
+  direction?: [number, number, number];
   mesh: number;
   target: ImpactTarget;
   cylinder: number;

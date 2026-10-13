@@ -12,6 +12,7 @@ import { ElectricalHardware } from "./electrical";
 import { BearingWear } from "./bearing-wear";
 import { EnginePresence, refineCastings } from "./presence";
 import { AutomotiveSystems } from "./automotive-systems";
+import { remasterHardware } from "./remaster-hardware";
 import {
   buildCastings,
   buildInternals,
@@ -75,6 +76,7 @@ export class EngineModel implements EngineRig {
     this.gearbox = new Gearbox(b, this.crank);
     this.electrical = new ElectricalHardware(b);
     this.systems = new AutomotiveSystems(b);
+    remasterHardware(b, this, this.gearbox.output);
     // Surfaces with different thermal reservoirs need independent materials.
     const thermalMaterials = new Map<string, T.Material>();
     for (const z of this.zones) {
@@ -266,6 +268,13 @@ export class EngineModel implements EngineRig {
       } else if (this.view === "Stress")
         m.color.setHSL(0.33 * clamp(health - s.stress / 6), 0.82, 0.43);
       else m.color.copy(z.base);
+      // Heat tint is driven by recorded temperatures, and disappears when cooled/rewound.
+      if (
+        this.view === "Normal" &&
+        (z.zone === "exhaust" || z.zone === "turbo")
+      ) {
+        m.color.lerp(new T.Color(0x76604c), clamp((heat - 280) / 550) * 0.3);
+      }
       m.emissive.setHex(z.zone === "exhaust" && heat > 700 ? 0x55200c : 0);
       if (this.selectedCylinder >= 0 && z.cylinder === this.selectedCylinder)
         m.emissive.add(selectionEmission);
@@ -335,6 +344,11 @@ export class EngineModel implements EngineRig {
     for (const cam of this.cams.children) cam.rotation.x = a / 2;
     const movement = this.presence.update(s);
     this.turboRotor.rotation.z = s.turboAngle ?? this.presence.turboPhase;
+    this.turboRotor.position.x =
+      (1 - s.health.turbo) *
+      Math.sin((s.turboAngle ?? 0) * 2) *
+      0.007 *
+      clamp((s.turboRotorSpeed ?? 0) / 30);
     this.fan.rotation.x = s.fanAngle ?? s.time * s.fanSpeed * 35;
     for (const gear of this.gears) gear.group.rotation.x = a * gear.ratio;
     this.impacts.restoreSources();

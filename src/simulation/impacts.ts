@@ -2,6 +2,7 @@ import type { EngineState, Impact, Strike, FailureType } from "../core/types";
 import { clamp } from "../core/math";
 
 export const impactNames: Record<Strike["target"], string> = {
+  fan: "Вентилятор радиатора",
   oil: "Картер",
   coolant: "Радиатор / охлаждение",
   block: "Блок цилиндров",
@@ -41,28 +42,77 @@ export function applyStrike(
     strike.normal.length !== 3 ||
     ![...strike.point, ...strike.normal].every(Number.isFinite) ||
     Math.hypot(...strike.normal) < 0.1 ||
+    (strike.material !== undefined &&
+      !["thin", "cast", "steel", "plastic"].includes(strike.material)) ||
+    (strike.thickness !== undefined &&
+      (!Number.isFinite(strike.thickness) ||
+        strike.thickness < 0.3 ||
+        strike.thickness > 20)) ||
+    (strike.direction !== undefined &&
+      (strike.direction.length !== 3 ||
+        !strike.direction.every(Number.isFinite) ||
+        Math.hypot(...strike.direction) < 0.1)) ||
     (s.impacts?.length ?? 0) >= 64
   )
     return;
-  const thin = strike.target === "oil" || strike.target === "coolant";
-  const cast = ["block", "head", "turbo", "gearbox"].includes(strike.target);
-  const yieldEnergy = thin ? 6 : cast ? 35 : 22;
+  const material =
+    strike.material ??
+    (["oil", "coolant"].includes(strike.target)
+      ? "thin"
+      : ["block", "head", "turbo", "gearbox"].includes(strike.target)
+        ? "cast"
+        : "steel");
+  const thin = material === "thin",
+    cast = material === "cast",
+    plastic = material === "plastic";
+  const thicknessFactor = Math.sqrt(
+    (strike.thickness ?? (thin ? 1.2 : plastic ? 3 : 5)) /
+      (thin ? 1.2 : plastic ? 3 : 5),
+  );
+  const effectiveEnergy = (hit: Strike) =>
+    hit.energy *
+    (hit.direction
+      ? 0.35 +
+        (0.65 *
+          Math.abs(
+            hit.direction.reduce((sum, n, j) => sum + n * hit.normal[j], 0),
+          )) /
+          Math.hypot(...hit.direction) /
+          Math.hypot(...hit.normal)
+      : 1);
+  const yieldEnergy =
+    (thin ? 6 : cast ? 35 : plastic ? 8 : 22) * thicknessFactor;
   const damage =
-    Math.max(0, strike.energy - yieldEnergy) / (thin ? 140 : cast ? 440 : 220);
+    Math.max(0, effectiveEnergy(strike) - yieldEnergy) /
+    ((thin ? 140 : cast ? 440 : plastic ? 170 : 220) * thicknessFactor);
   const previous = (s.impacts ?? []).filter(
     (i) =>
       i.mesh === strike.mesh &&
       Math.hypot(...i.point.map((n, j) => n - strike.point[j])) < 0.25,
   );
-  const cumulative = previous.reduce((sum, i) => sum + i.energy, strike.energy);
-  const crack = cumulative > (thin ? 95 : cast ? 260 : 190);
+  const cumulative = previous.reduce(
+    (sum, i) =>
+      sum +
+      (effectiveEnergy(i) > yieldEnergy ? effectiveEnergy(i) : 0) *
+        Math.max(
+          0,
+          1 - Math.hypot(...i.point.map((n, j) => n - strike.point[j])) / 0.25,
+        ),
+    effectiveEnergy(strike) > yieldEnergy ? effectiveEnergy(strike) : 0,
+  );
+  const crack =
+    cumulative >
+    (thin ? 95 : cast ? 260 : plastic ? 75 : 190) * thicknessFactor;
   const normalLength = Math.hypot(...strike.normal);
   const impact: Impact = {
     ...structuredClone(strike),
     normal: strike.normal.map((n) => n / normalLength) as Strike["normal"],
     id: (s.impactSequence ?? s.impacts?.at(-1)?.id ?? 0) + 1,
     time: s.time,
-    depth: Math.min(thin ? 0.12 : 0.045, damage * (thin ? 0.13 : 0.08)),
+    depth: Math.min(
+      thin ? 0.12 : plastic ? 0.075 : cast ? 0.012 : 0.018,
+      damage * (thin ? 0.13 : plastic ? 0.09 : cast ? 0.025 : 0.028),
+    ),
     radius: 0.09 + Math.sqrt(strike.energy / 200) * 0.13,
     crack,
   };
@@ -110,9 +160,13 @@ export function applyStrike(
     case "block":
       if (crack) {
         leaks.oil = clamp(leaks.oil + damage * 0.6);
+        if (plastic) break; // A cracked cover leaks; it does not rupture the head gasket.
         if (strike.target === "block")
           leaks.coolant = clamp(leaks.coolant + damage * 0.5);
         s.health.headGasket = clamp(s.health.headGasket - damage);
+        if (strike.target === "block")
+          c.piston = clamp(c.piston - damage * 0.45);
+        else c.valve = clamp(c.valve - damage * 0.35);
         if (s.health.headGasket < 0.15) failure = "gasket";
       }
       break;

@@ -649,7 +649,9 @@ export class Engine {
     );
     s.turboTemp = approach(
       s.turboTemp,
-      c.ambient + (s.exhaustTemp - c.ambient) * 0.72,
+      c.ambient +
+        (s.exhaustTemp - c.ambient) * 0.72 +
+        Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 90,
       0.1,
       dt,
     );
@@ -700,6 +702,7 @@ export class Engine {
       s.health.turbo = clamp(
         s.health.turbo -
           (Math.max(0, s.turboTemp - 650 * factor(c, "turbo")) * 0.00003 +
+            Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 0.004 +
             (s.boost > 0.1 ? Math.max(0, 1 - s.oilPressure) * 0.008 : 0)) *
             dt,
       );

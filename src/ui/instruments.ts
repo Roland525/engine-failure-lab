@@ -56,7 +56,9 @@ export function dial(
         : "")
     );
   }).join("");
-  return `<div class="dial" aria-label="${label}"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="86" class="dial-rim"/><circle cx="90" cy="90" r="80" class="dial-face"/>${marks}<text x="90" y="58" class="dial-unit">${unit}</text><g id="${id}-needle" transform="rotate(-130 90 90)"><path d="M87 108 L88.5 26 L91.5 26 L93 108 Z" fill="#f58c62"/><circle cx="90" cy="90" r="7" fill="#d4dee3"/><circle cx="90" cy="90" r="4" fill="#38444c"/></g></svg><div class="dial-value"><strong id="${id === "tach" ? "rpm" : "vehicle-speed"}">0</strong><small>${id === "tach" ? "об/мин" : "км/ч"}</small></div><span>${label}</span></div>`;
+  // All readouts live in SVG coordinates: resizing cannot move them onto the ticks.
+  // ±130° leaves an empty lower wedge (y=147..166); the nearest label ends at y=133.
+  return `<div class="dial" aria-label="${label}"><svg viewBox="0 0 180 180" role="img" aria-label="${label}"><circle cx="90" cy="90" r="86" class="dial-rim"/><circle cx="90" cy="90" r="80" class="dial-face"/>${marks}<text x="90" y="69" class="dial-unit">${unit}</text><text x="90" y="113" class="dial-label">${label}</text><g id="${id}-needle" transform="rotate(-130 90 90)"><path d="M88 108 L89 27 L91 27 L92 108 Z" fill="#ff9366"/><circle cx="90" cy="90" r="7" fill="#b8c3c4"/><circle cx="90" cy="90" r="4" fill="#222b2e"/></g><rect x="57" y="144" width="66" height="22" rx="3" class="dial-readout"/><text id="${id === "tach" ? "rpm" : "vehicle-speed"}" x="90" y="160" class="dial-number">0</text></svg></div>`;
 }
 
 const lampPaths: Record<string, string> = {

@@ -34,6 +34,7 @@ const finishes: Record<Finish, [number, number]> = {
   rubber: [0, 0.94],
   plastic: [0, 0.56],
   bronze: [0.9, 0.38],
+  painted: [0.18, 0.48],
 };
 
 /** One geometry per shape and one material per diagnostic zone/finish. */
@@ -120,6 +121,20 @@ export class AssemblyBuilder {
     mesh.receiveShadow = true;
     mesh.userData.cylinder = cylinder;
     mesh.userData.zone = zone;
+    mesh.userData.impactMaterial =
+      finish === "plastic" || finish === "rubber"
+        ? "plastic"
+        : zone === "oil" || zone === "coolant"
+          ? "thin"
+          : finish === "cast"
+            ? "cast"
+            : "steel";
+    mesh.userData.impactThickness =
+      mesh.userData.impactMaterial === "thin"
+        ? 1.2
+        : mesh.userData.impactMaterial === "plastic"
+          ? 3
+          : 5;
     parent.add(mesh);
     const [metalness, roughness] = finishes[finish];
     this.zones.push({

@@ -187,13 +187,21 @@ export class AudioTimeline {
         hit.time >= (this.highWater < 0 ? s.time - 0.05 : this.highWater)
       ) {
         const strength = 0.2 + hit.energy / 250;
+        const material =
+          hit.material ??
+          (["oil", "coolant"].includes(hit.target)
+            ? "thin"
+            : ["head", "block", "turbo", "gearbox"].includes(hit.target)
+              ? "cast"
+              : "steel");
         impact = Math.max(impact, strength);
         damageEvents.push({
-          kind: ["oil", "coolant"].includes(hit.target)
-            ? "hammer-sheet"
-            : ["head", "block", "turbo", "gearbox"].includes(hit.target)
-              ? "hammer-cast"
-              : "hammer-steel",
+          kind:
+            material === "thin" || material === "plastic"
+              ? "hammer-sheet"
+              : material === "cast"
+                ? "hammer-cast"
+                : "hammer-steel",
           strength,
         });
       }

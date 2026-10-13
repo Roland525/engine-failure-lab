@@ -2,6 +2,11 @@ import * as T from "three";
 import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
 import type { Impact } from "../core/types";
 import type { Zone } from "./geometry";
+import {
+  impactComposition,
+  impactBasis,
+  impactMaterial,
+} from "./impact-profile";
 
 /** Own geometry only on struck meshes; never mutate shared assembly primitives. */
 export class ImpactDamage {
@@ -45,6 +50,9 @@ export class ImpactDamage {
             i.depth,
             i.radius,
             i.crack,
+            i.material,
+            i.thickness,
+            i.direction,
           ]),
         ) +
         ":" +
@@ -61,20 +69,14 @@ export class ImpactDamage {
       // Authored fracture meshes already have dense cut surfaces and material groups.
       const geometry = Array.isArray(mesh.material)
         ? base.clone()
-        : new TessellateModifier(0.1, 5).modify(base);
+        : new TessellateModifier(0.055, 6).modify(base);
       const positions = geometry.getAttribute("position") as T.BufferAttribute;
       const vertex = new T.Vector3();
-      for (const hit of hits) {
-        const point = new T.Vector3(...hit.point),
-          normal = new T.Vector3(...hit.normal);
-        for (let i = 0; i < positions.count; i++) {
-          vertex.fromBufferAttribute(positions, i);
-          const distance = vertex.distanceTo(point);
-          if (distance > hit.radius * 2) continue;
-          const weight = Math.exp(-3 * (distance / hit.radius) ** 2);
-          vertex.addScaledVector(normal, -hit.depth * weight);
-          positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
-        }
+      const compose = impactComposition(hits);
+      for (let i = 0; i < positions.count; i++) {
+        vertex.fromBufferAttribute(positions, i);
+        vertex.copy(compose(vertex));
+        positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
       }
       geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
@@ -82,17 +84,32 @@ export class ImpactDamage {
       mesh.geometry = geometry;
       const scars = new T.Group();
       for (const hit of hits) {
-        const normal = new T.Vector3(...hit.normal),
-          point = new T.Vector3(...hit.point).addScaledVector(
-            normal,
-            -hit.depth + 0.003,
-          );
+        const { normal, tangent, across } = impactBasis(hit);
+        const material = impactMaterial(hit);
+        const conform = (source: T.Vector3) => {
+          return compose(source).addScaledVector(normal, 0.004);
+        };
+        const point = conform(new T.Vector3(...hit.point));
+        const markShape = new T.Shape();
+        for (let j = 0; j < 9; j++) {
+          const angle = (j / 8) * Math.PI * 2;
+          const radius = hit.radius * (0.14 + 0.03 * Math.sin(j * 7 + hit.id));
+          const x = Math.cos(angle) * radius,
+            y = Math.sin(angle) * radius * 0.55;
+          if (j === 0) markShape.moveTo(x, y);
+          else markShape.lineTo(x, y);
+        }
         const mark = new T.Mesh(
-          new T.CircleGeometry(hit.radius * 0.13, 12),
+          new T.ShapeGeometry(markShape),
           new T.MeshStandardMaterial({
-            color: 0xa5a7a1,
-            metalness: 0.95,
-            roughness: 0.32,
+            color:
+              material === "plastic"
+                ? 0x666b66
+                : material === "cast"
+                  ? 0x939a96
+                  : 0xc1c1b2,
+            metalness: material === "plastic" ? 0 : 0.8,
+            roughness: material === "cast" ? 0.8 : 0.4,
             side: T.DoubleSide,
             polygonOffset: true,
             polygonOffsetFactor: -2,
@@ -103,22 +120,35 @@ export class ImpactDamage {
         mark.raycast = () => {};
         scars.add(mark);
         if (!hit.crack) continue;
-        const tangent = new T.Vector3(0, 1, 0).cross(normal).normalize();
-        if (tangent.lengthSq() < 0.1) tangent.set(1, 0, 0);
-        const across = normal.clone().cross(tangent);
-        const points = [-1, -0.55, 0, 0.45, 1].map((k, i) =>
-          point
+        const branches = material === "cast" || material === "plastic" ? 3 : 1;
+        for (let branch = 0; branch < branches; branch++) {
+          const direction = tangent
             .clone()
-            .addScaledVector(tangent, k * hit.radius)
-            .addScaledVector(across, i % 2 ? 0.024 : -0.016)
-            .addScaledVector(normal, 0.004),
-        );
-        const crack = new T.Line(
-          new T.BufferGeometry().setFromPoints(points),
-          new T.LineBasicMaterial({ color: 0x171918 }),
-        );
-        crack.raycast = () => {};
-        scars.add(crack);
+            .applyAxisAngle(normal, branch * 2.1);
+          const points = Array.from({ length: 9 }, (_, j) => {
+            const k = branches === 1 ? j / 4 - 1 : j / 8;
+            return conform(
+              new T.Vector3(...hit.point)
+                .addScaledVector(direction, k * hit.radius * 1.16)
+                .addScaledVector(
+                  across,
+                  Math.sin(j * 3.7 + hit.id) * hit.radius * 0.08,
+                ),
+            );
+          });
+          const crack = new T.Mesh(
+            new T.TubeGeometry(
+              new T.CatmullRomCurve3(points),
+              16,
+              material === "cast" ? 0.004 : 0.003,
+              3,
+              false,
+            ),
+            new T.MeshStandardMaterial({ color: 0x131614, roughness: 1 }),
+          );
+          crack.raycast = () => {};
+          scars.add(crack);
+        }
       }
       mesh.add(scars);
       this.owned.set(id, { base, geometry, scars, signature });

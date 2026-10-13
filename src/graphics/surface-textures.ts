@@ -1,7 +1,7 @@
 import * as T from "three";
 
 export type Finish =
-  "cast" | "machined" | "steel" | "rubber" | "plastic" | "bronze";
+  "cast" | "machined" | "steel" | "rubber" | "plastic" | "bronze" | "painted";
 interface SurfaceTextures {
   normalMap: T.DataTexture;
   roughnessMap: T.DataTexture;
@@ -13,12 +13,13 @@ const profile: Record<
   Finish,
   { seed: number; repeat: number; strength: number }
 > = {
-  cast: { seed: 11, repeat: 6, strength: 0.085 },
-  machined: { seed: 23, repeat: 2, strength: 0.14 },
-  steel: { seed: 37, repeat: 2, strength: 0.12 },
-  bronze: { seed: 41, repeat: 2, strength: 0.13 },
+  cast: { seed: 11, repeat: 9, strength: 0.05 },
+  machined: { seed: 23, repeat: 8, strength: 0.018 },
+  steel: { seed: 37, repeat: 8, strength: 0.025 },
+  bronze: { seed: 41, repeat: 6, strength: 0.025 },
   rubber: { seed: 53, repeat: 4, strength: 0.045 },
   plastic: { seed: 67, repeat: 4, strength: 0.03 },
+  painted: { seed: 79, repeat: 6, strength: 0.04 },
 };
 
 function noise(x: number, y: number, seed: number) {
@@ -101,6 +102,9 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
           break;
         case "plastic":
           height = grain(x, y, 64, seed) * 0.7 + fine * 0.3;
+          break;
+        case "painted":
+          height = medium * 0.75 + fine * 0.25;
           break;
       }
       heights[y * size + x] = height;

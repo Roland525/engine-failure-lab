@@ -1,3 +1,4 @@
+import { turboHousing } from "./turbo-housing";
 import * as T from "three";
 import { AssemblyBuilder, type Point } from "./geometry";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1078,36 +1079,6 @@ export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
   ).name = "Engine sensor loom";
 }
 
-function voluteGeometry(radius: number, tube: number) {
-  const positions: number[] = [],
-    indices: number[] = [],
-    n = 72,
-    m = 12;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      a = t * Math.PI * 1.82 + 0.4,
-      radiusAt = radius * (0.81 + 0.24 * t),
-      width = tube * (0.62 + 0.57 * t);
-    for (let j = 0; j <= m; j++) {
-      const p = (j / m) * Math.PI * 2;
-      positions.push(
-        Math.cos(a) * (radiusAt + Math.cos(p) * width),
-        Math.sin(a) * (radiusAt + Math.cos(p) * width),
-        Math.sin(p) * width * 1.18,
-      );
-      if (i < n && j < m) {
-        const q = i * (m + 1) + j;
-        indices.push(q, q + m + 1, q + 1, q + 1, q + m + 1, q + m + 2);
-      }
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  return g;
-}
-
 export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
   for (let i = 0; i < 4; i++) {
     const x = cylinderX(i);
@@ -1119,7 +1090,7 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
         [1.85, 1.91, 1.17],
       ],
       0.072,
-      0x8e7660,
+      0x746c61,
       "exhaust",
       b.root,
       "steel",
@@ -1189,7 +1160,7 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
   turbo.position.set(2.15, 1.95, 0.7);
   b.root.add(turbo);
   b.mesh(
-    b.geometry("compressor-volute", () => voluteGeometry(0.3, 0.13)),
+    b.geometry("compressor-volute", () => turboHousing(0.3, 0.13)),
     [0, 0, 0],
     0xa0b4ba,
     "turbo",
@@ -1200,7 +1171,7 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     false,
   ).name = "Compressor scroll housing";
   b.mesh(
-    b.geometry("turbine-volute", () => voluteGeometry(0.33, 0.13)),
+    b.geometry("turbine-volute", () => turboHousing(0.33, 0.13)),
     [0, 0, 0.49],
     0x74645a,
     "turbo",
@@ -1309,8 +1280,9 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
   b.bolts(clampBolts, turbo, "turbo", true, [Math.PI / 2, 0, 0], 0.026);
   b.pipe(
     [
-      [2.29, 1.72, 1.24],
-      [2.73, 1.68, 1.49],
+      [2.15, 1.95, 1.34],
+      [2.15, 1.95, 1.65],
+      [2.73, 1.5, 1.68],
       [3.02, 1.17, 1.44],
     ],
     0.112,
@@ -1378,36 +1350,13 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     "rubber",
     true,
   );
-  const actuator = b.cylinder(
-    0.115,
-    0.15,
-    [2.58, 2.19, 1.03],
-    0xc3bda6,
-    "turbo",
-    b.root,
-    "machined",
-    true,
-  );
-  actuator.rotation.x = Math.PI / 2;
-  b.pipe(
-    [
-      [2.58, 2.12, 1.03],
-      [2.48, 1.84, 1.12],
-    ],
-    0.015,
-    STEEL,
-    "turbo",
-    b.root,
-    "steel",
-    true,
-  );
 }
 
 export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
   b.box(
     [0.22, 1.55, 1.9],
     [-2.65, 1.7, 0],
-    0x3c555e,
+    0x273431,
     "coolant",
     b.root,
     "cast",
@@ -1436,31 +1385,34 @@ export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
       "cast",
       true,
     );
-  const fins = new T.InstancedMesh(
-    b.geometry("radiator-fin", () => new T.BoxGeometry(0.027, 0.018, 1.8)),
-    b.material(0x748c95, "coolant", "machined", -1, true, true),
-    54,
+  // One merged fin pack remains one draw, but a strike bends only local vertices.
+  // Instancing the strip geometry would deform all 54 rows together.
+  const fins = b.mesh(
+    b.geometry("deformable-radiator-fin-pack", () => {
+      const rows: T.BufferGeometry[] = [];
+      for (let i = 0; i < 54; i++) {
+        const row = new T.BoxGeometry(0.027, 0.018, 1.8, 1, 1, 24);
+        row.translate(-2.785, 1.06 + i * 0.024, 0);
+        rows.push(row);
+      }
+      const geometry = mergeGeometries(rows)!;
+      rows.forEach((row) => row.dispose());
+      return geometry;
+    }),
+    [0, 0, 0],
+    0x748c95,
+    "coolant",
+    b.root,
+    "machined",
+    true,
   );
-  const dummy = new T.Object3D();
-  for (let i = 0; i < 54; i++) {
-    dummy.position.set(-2.785, 1.06 + i * 0.024, 0);
-    dummy.updateMatrix();
-    fins.setMatrixAt(i, dummy.matrix);
-  }
-  b.root.add(fins);
-  b.zones.push({
-    ...b.zones.find((z) => z.zone === "coolant")!,
-    mesh: fins,
-    base: new T.Color(0x748c95),
-    detail: true,
-    metalness: 0.92,
-    roughness: 0.23,
-    castsShadow: false,
-  });
+  fins.name = "Deformable radiator fin pack";
+  fins.userData.impactMaterial = "thin";
+  fins.userData.impactThickness = 0.8;
   // Fan axis follows crankshaft axis; open shroud reveals seven swept blades.
   const shroud = b.ring(
-    0.6,
-    0.068,
+    0.63,
+    0.034,
     [-2.46, 1.69, 0],
     0x1f2a30,
     "coolant",
@@ -1469,7 +1421,8 @@ export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
     true,
   );
   shroud.rotation.y = Math.PI / 2;
-  r.fan.position.set(-2.39, 1.69, 0);
+  r.fan.position.set(-2.38, 1.69, 0);
+  r.fan.name = "Seven swept radiator fan blades";
   b.root.add(r.fan);
   const fanHub = b.cylinder(
     0.125,
@@ -1504,13 +1457,14 @@ export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
     const blade = b.mesh(
       bladeGeo,
       [0, 0, 0],
-      0x33444e,
+      i === 0 ? 0x70786f : 0x3c443e,
       "coolant",
       r.fan,
       "plastic",
       true,
     );
     blade.rotation.set((i * Math.PI * 2) / 7, Math.PI / 2, 0);
+    blade.name = `Cooling fan blade ${i + 1}`;
   }
   b.pipe(
     [
