@@ -1,9 +1,8 @@
 import type { EngineState } from "../core/types";
 import { clamp } from "../core/math";
-import { updateTransmission } from "./transmission";
+import { gearRatios, updateTransmission } from "./transmission";
 
 /** Five forward ratios, a 4.1 final drive, 0.31m wheels and a 1400kg vehicle. */
-const ratios = [0, 3.6, 2.15, 1.45, 1.05, 0.82];
 export function stepDrivetrain(
   s: EngineState,
   load: number,
@@ -14,7 +13,7 @@ export function stepDrivetrain(
   freeEngineTorque = 0,
 ) {
   const velocity = s.speedKph / 3.6;
-  const ratio = ratios[s.gear] * (s.transmission?.finalDrive ?? 4.1);
+  const ratio = gearRatios[s.gear] * (s.transmission?.finalDrive ?? 4.1);
   const wheelRpm = ((velocity / 0.31) * 60) / (Math.PI * 2);
   const slipRpm = s.rpm - wheelRpm * ratio;
   const shifting = (s.shiftRemaining ?? 0) > 0;
@@ -56,12 +55,14 @@ export function stepDrivetrain(
       freeEngineTorque * 42 +
       (roadForce / 1400) * rpmPerVelocity) /
     (42 + reactionToAcceleration * rpmPerVelocity);
+  // Static and sliding friction share the same continuous force limit. Partial
+  // pedal travel can already hold the shaft if the requested torque fits it;
+  // no last-millimetre switch from a viscous coupling to a rigid one is needed.
+  const availableTorque = capacity * engagement * engagement;
   const reaction =
-    engagement > 0.995
-      ? clamp(holdingTorque, -capacity, capacity)
-      : engagement > 0
-        ? clamp(slipRpm * 0.18, -capacity, capacity) * engagement * engagement
-        : 0;
+    engagement > 0
+      ? clamp(holdingTorque, -availableTorque, availableTorque)
+      : 0;
   s.driveTorque = reaction * ratio * 0.92;
   if (box) box.inputTorque = reaction;
   const acceleration = (s.driveTorque / 0.31 - roadForce) / 1400;

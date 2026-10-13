@@ -1,4 +1,5 @@
 import type { EngineState, Status, FailureType, Failure } from "../core/types";
+import { revMatchTarget } from "../simulation/transmission";
 export type DamageSound =
   | FailureType
   | "gear"
@@ -263,7 +264,7 @@ export class AudioTimeline {
               Math.max(1, s.cylinders.length),
           ),
         ),
-      limiter: s.fuelCut && !s.overrunCut,
+      limiter: s.fuelCut && !s.overrunCut && revMatchTarget(s) === undefined,
       overrun: !!s.overrunCut,
       cylinderCompression: s.cylinders.map((c) =>
         Math.max(0, Math.min(1, c.compression)),

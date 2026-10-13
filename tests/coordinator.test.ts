@@ -53,6 +53,7 @@ function fixture() {
       sceneVisible: true,
       view: "Normal",
       update: vi.fn(),
+      animateInstruments: vi.fn(),
       debug: vi.fn(),
       toast: vi.fn(),
       showFailure: vi.fn(),

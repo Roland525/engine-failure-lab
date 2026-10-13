@@ -591,6 +591,12 @@ export class Lab {
       state.throttle,
       this.menuOpen || (this.replay ? !this.replayPlaying : this.paused),
     );
+    this.ui.animateInstruments(
+      state,
+      dt,
+      this.replay ? !this.replayPlaying : this.paused,
+      this.replay,
+    );
     if (++this.frame % 4 === 0) {
       this.ui.update(
         state,

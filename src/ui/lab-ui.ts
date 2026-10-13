@@ -12,7 +12,13 @@ import { boundedInput } from "./numeric-controls";
 import { diagnoseCylinder } from "./diagnosis";
 import { warningLabels } from "./labels";
 import { bindHoldControl } from "./hold-controls";
-import { dashboardState, gaugeAngle } from "./instruments";
+import {
+  dashboardState,
+  dialScale,
+  gaugeAngle,
+  NeedleDynamics,
+  tachometerScale,
+} from "./instruments";
 import { GearLever } from "./shifter";
 import { updateAuxiliaryInstruments } from "./aux-instruments";
 import { tunes, gearboxTunes } from "../data/tuning";
@@ -58,6 +64,8 @@ export class LabUI {
   private lastTime = -Infinity;
   private toastTimer = 0;
   private lever: GearLever;
+  private needles = new NeedleDynamics();
+  private tachMaximum = 8000;
   constructor(private action: (a: string, v?: string) => void) {
     document.getElementById("app")!.innerHTML = layout;
     this.root = this.el("lab");
@@ -143,6 +151,16 @@ export class LabUI {
   }
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
+    const scale = tachometerScale(setup);
+    this.tachMaximum = scale.maximum;
+    this.el("tach-needle")
+      .closest("svg")!
+      .querySelector(".dial-scale")!.innerHTML = dialScale(
+      "tach",
+      scale.maximum,
+      scale.maximum / 1000,
+      scale.redline,
+    );
     for (const id of [
       "ambient",
       "oil",
@@ -312,6 +330,23 @@ export class LabUI {
     this.el("failure-panel").hidden = true;
     this.el("replay-transport").hidden = true;
   }
+  animateInstruments(
+    s: EngineState,
+    dt: number,
+    paused: boolean,
+    replay: boolean,
+  ) {
+    const values = this.needles.update(s, dt, paused);
+    this.el("tach-needle").setAttribute(
+      "transform",
+      `rotate(${gaugeAngle(values.rpm, this.tachMaximum)} 90 90)`,
+    );
+    this.el("speedo-needle").setAttribute(
+      "transform",
+      `rotate(${gaugeAngle(values.speed, 240)} 90 90)`,
+    );
+    this.lever.update(s.pendingGear ?? s.gear ?? 0, replay);
+  }
   update(
     s: EngineState,
     events: LabEvent[],
@@ -362,14 +397,6 @@ export class LabUI {
     );
     this.text("vehicle-speed", Math.round(s.speedKph ?? 0).toString());
     const dashboard = dashboardState(s, ignition);
-    this.el("tach-needle").setAttribute(
-      "transform",
-      `rotate(${gaugeAngle(s.rpm, 12000)} 90 90)`,
-    );
-    this.el("speedo-needle").setAttribute(
-      "transform",
-      `rotate(${gaugeAngle(s.speedKph ?? 0, 240)} 90 90)`,
-    );
     for (const lamp of [
       "oil",
       "battery",
@@ -401,7 +428,6 @@ export class LabUI {
         ? `Сцепление ${Math.round((s.transmission?.clutch ?? 1) * 100)}%`
         : `КПП ${Math.round(s.gearboxTemp)}°`,
     );
-    this.lever.update(s.pendingGear ?? s.gear ?? 0, replay);
     this.root
       .querySelectorAll<HTMLButtonElement>('[data-action="gear"]')
       .forEach((button) => {

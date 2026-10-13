@@ -10,7 +10,11 @@ import { clamp, approach } from "../core/math";
 import { defaultSetup, oilGrades, factor, failures } from "../data/catalog";
 import { stepDrivetrain } from "./drivetrain";
 import { stepElectrical } from "./electrical";
-import { freshTransmission, shiftTransmission } from "./transmission";
+import {
+  freshTransmission,
+  revMatchTarget,
+  shiftTransmission,
+} from "./transmission";
 import { stepAirManagement } from "./air-management";
 import { stepThermalManagement } from "./thermal-management";
 import { lowOilPressure } from "../core/engine-readings";
@@ -394,7 +398,11 @@ export class Engine {
       (s.shiftRemaining ?? 0) > 0 || startingDrive
         ? 1
         : (s.automaticClutch ?? 0) +
-          (clutchTarget - (s.automaticClutch ?? 0)) * (1 - Math.exp(-dt * 5));
+          (clutchTarget - (s.automaticClutch ?? 0)) *
+            (1 -
+              Math.exp(
+                -dt * (clutchTarget > (s.automaticClutch ?? 0) ? 30 : 6),
+              ));
     s.clutch = Math.max(
       clamp(this.clutch),
       s.automaticClutch,
@@ -512,7 +520,13 @@ export class Engine {
       running &&
       this.throttle < 0.015 &&
       s.rpm > (s.idleTargetRpm ?? 1200) + 450;
+    const shiftTargetRpm = revMatchTarget(s);
+    const shiftTorqueCut =
+      running &&
+      shiftTargetRpm !== undefined &&
+      s.rpm > Math.max(s.idleTargetRpm ?? 850, shiftTargetRpm) + 80;
     s.fuelCut =
+      shiftTorqueCut ||
       s.overrunCut ||
       (running &&
         c.limiter > 0 &&

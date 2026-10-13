@@ -1,4 +1,5 @@
-import type { EngineState } from "../core/types";
+import type { EngineState, Setup } from "../core/types";
+import { factor } from "../data/catalog";
 import { lowOilPressure } from "../core/engine-readings";
 
 export function gaugeAngle(value: number, maximum: number) {
@@ -6,6 +7,45 @@ export function gaugeAngle(value: number, maximum: number) {
     -130 +
     260 * Math.min(1, Math.max(0, Number.isFinite(value) ? value / maximum : 0))
   );
+}
+
+export function tachometerScale(setup: Setup) {
+  const maximum =
+    setup.limiter > 0
+      ? Math.max(8000, Math.ceil(setup.limiter / 1000) * 1000 + 1000)
+      : 12000;
+  const mechanicalLimit = 8500 * factor(setup, "springs");
+  return {
+    maximum,
+    redline: Math.min(setup.limiter || mechanicalLimit, mechanicalLimit) - 500,
+  };
+}
+
+/** Short instrument response only; digital readouts and the simulation stay exact. */
+export class NeedleDynamics {
+  private rpm = 0;
+  private speed = 0;
+  private time?: number;
+  update(
+    s: Pick<EngineState, "rpm" | "speedKph" | "time">,
+    dt: number,
+    instant = false,
+  ) {
+    const seek =
+      this.time === undefined || s.time < this.time || s.time - this.time > 0.5;
+    const elapsed = Math.max(0, Math.min(0.1, dt));
+    this.rpm =
+      instant || seek
+        ? s.rpm
+        : this.rpm + (s.rpm - this.rpm) * (1 - Math.exp(-elapsed / 0.065));
+    this.speed =
+      instant || seek
+        ? s.speedKph
+        : this.speed +
+          (s.speedKph - this.speed) * (1 - Math.exp(-elapsed / 0.12));
+    this.time = s.time;
+    return { rpm: this.rpm, speed: this.speed };
+  }
 }
 
 export function dashboardState(s: EngineState, ignition: boolean) {
@@ -32,12 +72,11 @@ export function dashboardState(s: EngineState, ignition: boolean) {
   };
 }
 
-export function dial(
+export function dialScale(
   id: string,
-  label: string,
-  unit: string,
   maximum: number,
   divisions: number,
+  redline = maximum * 0.75,
 ) {
   const marks = Array.from({ length: divisions * 5 + 1 }, (_, i) => {
     const a = gaugeAngle(i, divisions * 5),
@@ -46,7 +85,9 @@ export function dial(
       outer = 77,
       inner = major ? 64 : 71;
     const color =
-      id === "tach" && i > divisions * 5 * 0.75 ? "#f47566" : "#afbdc7";
+      id === "tach" && (i / (divisions * 5)) * maximum >= redline
+        ? "#f47566"
+        : "#afbdc7";
     const line = `<line x1="${90 + inner * Math.sin(r)}" y1="${90 - inner * Math.cos(r)}" x2="${90 + outer * Math.sin(r)}" y2="${90 - outer * Math.cos(r)}" stroke="${color}" stroke-width="${major ? 2 : 1}"/>`;
     const value = id === "tach" ? i / 5 : ((i / 5) * maximum) / divisions;
     return (
@@ -56,6 +97,17 @@ export function dial(
         : "")
     );
   }).join("");
+  return marks;
+}
+
+export function dial(
+  id: string,
+  label: string,
+  unit: string,
+  maximum: number,
+  divisions: number,
+) {
+  const marks = `<g class="dial-scale">${dialScale(id, maximum, divisions)}</g>`;
   // All readouts live in SVG coordinates: resizing cannot move them onto the ticks.
   // ±130° leaves an empty lower wedge (y=147..166); the nearest label ends at y=133.
   return `<div class="dial" aria-label="${label}"><svg viewBox="0 0 180 180" role="img" aria-label="${label}"><circle cx="90" cy="90" r="86" class="dial-rim"/><circle cx="90" cy="90" r="80" class="dial-face"/>${marks}<text x="90" y="69" class="dial-unit">${unit}</text><text x="90" y="113" class="dial-label">${label}</text><g id="${id}-needle" transform="rotate(-130 90 90)"><path d="M88 108 L89 27 L91 27 L92 108 Z" fill="#ff9366"/><circle cx="90" cy="90" r="7" fill="#b8c3c4"/><circle cx="90" cy="90" r="4" fill="#222b2e"/></g><rect x="57" y="144" width="66" height="22" rx="3" class="dial-readout"/><text id="${id === "tach" ? "rpm" : "vehicle-speed"}" x="90" y="160" class="dial-number">0</text></svg></div>`;
