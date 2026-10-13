@@ -1,5 +1,7 @@
 # Development notes
 
+> **Актуальный handoff:** перед продолжением разработки прочитай [AGENTS.md](AGENTS.md) и [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md). Этот документ содержит исторические записи; сведения о progression/RP, старом UI и прошлых проверках могут не соответствовать текущей версии.
+
 ## Module boundaries
 
 - `core/types.ts`: strict shared state/setup/save contracts. `math.ts`: bounded helpers. `history.ts`: detached, ten-second, 20 Hz ring history, including forced terminal snapshots.
