@@ -1,5 +1,6 @@
 import * as T from "three";
 import { surfaceTextures } from "./surface-textures";
+import { testCellDetails } from "./test-cell-details";
 export function workshop(scene: T.Scene | T.Group) {
   const materials = new Map<string, T.MeshStandardMaterial>();
   const geometry = new Map<string, T.BoxGeometry>();
@@ -134,13 +135,18 @@ export function workshop(scene: T.Scene | T.Group) {
   );
   statusLamp.position.set(4.48, 0.37, 0.19);
   scene.add(statusLamp);
-  const cableCurve = new T.CatmullRomCurve3([
-    new T.Vector3(3.25, 0.66, -0.25),
-    new T.Vector3(3.8, 0.15, -0.4),
-    new T.Vector3(3.55, 0.08, -1.6),
-    new T.Vector3(4.1, 0.08, -2.5),
-    new T.Vector3(4.9, 0.6, -3.5),
-  ]);
+  const cableCurve = new T.CatmullRomCurve3(
+    [
+      new T.Vector3(3.25, 0.66, -0.25),
+      new T.Vector3(3.8, 0.002, -0.4),
+      new T.Vector3(3.55, 0.002, -1.6),
+      new T.Vector3(4.1, 0.002, -2.5),
+      new T.Vector3(4.9, 0.6, -3.5),
+    ],
+    false,
+    "catmullrom",
+    0,
+  );
   scene.add(
     new T.Mesh(
       new T.TubeGeometry(cableCurve, 56, 0.027, 8, false),
@@ -238,4 +244,5 @@ export function workshop(scene: T.Scene | T.Group) {
   );
   sign.position.set(1.1, 3.42, -4.87);
   scene.add(sign);
+  testCellDetails(scene, cableCurve);
 }

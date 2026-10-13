@@ -3,6 +3,7 @@ import * as T from "three";
 export type Finish =
   "cast" | "machined" | "steel" | "rubber" | "plastic" | "bronze" | "painted";
 interface SurfaceTextures {
+  colorMap: T.DataTexture;
   normalMap: T.DataTexture;
   roughnessMap: T.DataTexture;
   normalStrength: number;
@@ -13,13 +14,13 @@ const profile: Record<
   Finish,
   { seed: number; repeat: number; strength: number }
 > = {
-  cast: { seed: 11, repeat: 9, strength: 0.05 },
-  machined: { seed: 23, repeat: 8, strength: 0.018 },
-  steel: { seed: 37, repeat: 8, strength: 0.025 },
-  bronze: { seed: 41, repeat: 6, strength: 0.025 },
-  rubber: { seed: 53, repeat: 4, strength: 0.045 },
-  plastic: { seed: 67, repeat: 4, strength: 0.03 },
-  painted: { seed: 79, repeat: 6, strength: 0.04 },
+  cast: { seed: 11, repeat: 9, strength: 0.36 },
+  machined: { seed: 23, repeat: 8, strength: 0.11 },
+  steel: { seed: 37, repeat: 8, strength: 0.14 },
+  bronze: { seed: 41, repeat: 6, strength: 0.12 },
+  rubber: { seed: 53, repeat: 4, strength: 0.16 },
+  plastic: { seed: 67, repeat: 4, strength: 0.14 },
+  painted: { seed: 79, repeat: 6, strength: 0.15 },
 };
 
 function noise(x: number, y: number, seed: number) {
@@ -74,6 +75,7 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
   const { seed, repeat, strength } = profile[finish];
   const heights = new Float32Array(size * size);
   const normal = new Uint8Array(size * size * 4),
+    color = new Uint8Array(normal.length),
     roughness = new Uint8Array(normal.length);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
@@ -121,6 +123,14 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       normal[p + 1] = Math.round(((ny / length) * 0.5 + 0.5) * 255);
       normal[p + 2] = Math.round(((1 / length) * 0.5 + 0.5) * 255);
       normal[p + 3] = 255;
+      // Subtle pores and surface variation, without painting dirt into healthy
+      // geometry. The base tint still comes from the diagnostic material.
+      const albedo = Math.round(
+        (finish === "cast" ? 220 : 241) +
+          at(x, y) * (finish === "cast" ? 35 : 14),
+      );
+      color[p] = color[p + 1] = color[p + 2] = albedo;
+      color[p + 3] = 255;
       // StandardMaterial multiplies roughness by the map's green channel.
       // Keep this modulation close to unity so broad highlights retain the chosen physical finish.
       const value = Math.round(202 + at(x, y) * 53);
@@ -128,10 +138,12 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       roughness[p + 3] = 255;
     }
   const surface = {
+    colorMap: texture(color, repeat, `${finish}:surface-albedo`),
     normalMap: texture(normal, repeat, `${finish}:micro-normal`),
     roughnessMap: texture(roughness, repeat, `${finish}:roughness`),
     normalStrength: strength,
   };
+  surface.colorMap.colorSpace = T.SRGBColorSpace;
   surfaces.set(finish, surface);
   return surface;
 }

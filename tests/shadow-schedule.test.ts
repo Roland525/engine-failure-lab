@@ -17,6 +17,7 @@ it("reuses stationary engine shadows and refreshes a newly moved pose even after
   const scene = Object.assign(Object.create(LabScene.prototype), {
     model: new EngineModel(),
     renderer: gpu,
+    imageRenderer: { render: gpu.render },
     scene: new T.Scene(),
     camera: new T.PerspectiveCamera(),
     controls: { update() {}, target: new T.Vector3() },

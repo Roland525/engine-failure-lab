@@ -340,6 +340,9 @@ export class EngineModel implements EngineRig {
           : this.view === "Stress"
             ? 0.6
             : z.roughness;
+      if (m instanceof T.MeshPhysicalMaterial)
+        m.clearcoat =
+          this.view === "Normal" ? (m.userData.baseClearcoat ?? 0) : 0;
     }
   }
 

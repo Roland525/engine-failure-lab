@@ -29,13 +29,13 @@ export interface Zone {
 }
 export type Point = [number, number, number];
 const finishes: Record<Finish, [number, number]> = {
-  cast: [0.62, 0.73],
-  machined: [0.92, 0.27],
-  steel: [0.9, 0.43],
+  cast: [0.72, 0.62],
+  machined: [0.96, 0.24],
+  steel: [0.9, 0.38],
   rubber: [0, 0.94],
   plastic: [0, 0.56],
   bronze: [0.9, 0.38],
-  painted: [0.18, 0.48],
+  painted: [0.06, 0.42],
 };
 
 /** One geometry per shape and one material per diagnostic zone/finish. */
@@ -90,15 +90,26 @@ export class AssemblyBuilder {
       const surface = surfaceTextures(finish);
       const normalStrength =
         surface.normalStrength * (finish === "machined" ? 0.35 : 1);
-      m = new T.MeshStandardMaterial({
+      const parameters: T.MeshStandardMaterialParameters = {
         color,
         metalness,
         roughness,
-        envMapIntensity: finish === "machined" ? 1 : 0.75,
+        envMapIntensity: finish === "machined" ? 1.15 : 0.9,
+        map: surface.colorMap,
         normalMap: surface.normalMap,
         normalScale: new T.Vector2(normalStrength, normalStrength),
         roughnessMap: surface.roughnessMap,
-      });
+      };
+      m =
+        finish === "painted"
+          ? new T.MeshPhysicalMaterial({
+              ...parameters,
+              clearcoat: 0.32,
+              clearcoatRoughness: 0.32,
+            })
+          : new T.MeshStandardMaterial(parameters);
+      if (m instanceof T.MeshPhysicalMaterial)
+        m.userData.baseClearcoat = m.clearcoat;
       this.materials.set(key, m);
     }
     return m;

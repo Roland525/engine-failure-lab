@@ -6,7 +6,7 @@ export function physicalSurfaceUV(g: T.BufferGeometry) {
   const parameters = (
     g as T.BufferGeometry & { parameters?: Record<string, unknown> }
   ).parameters;
-  if (g.type === "BoxGeometry") {
+  if (g.type === "BoxGeometry" || g.type === "RoundedBoxGeometry") {
     const p = g.getAttribute("position"),
       n = g.getAttribute("normal");
     for (let i = 0; i < p.count; i++) {
