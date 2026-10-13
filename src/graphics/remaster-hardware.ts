@@ -312,7 +312,7 @@ export function remasterHardware(
   // Cast cover raised lettering rails are attached to the cam humps.
   const plate = b.box(
     [0.68, 0.016, 0.19],
-    [0.75, 3.043, 0.4],
+    [0.75, 3.079, 0.4],
     0x303933,
     "head",
     rig.cover,

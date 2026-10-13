@@ -24,7 +24,13 @@ function casingProfile() {
   return shape;
 }
 
-function castingSection(length: number, hollow: boolean, thickness = 0.09) {
+function castingSection(
+  length: number,
+  hollow: boolean,
+  thickness = 0.09,
+  steps = 5,
+  curveSegments = 24,
+) {
   const shape = casingProfile();
   if (hollow) {
     const hole = new T.Path();
@@ -47,11 +53,34 @@ function castingSection(length: number, hollow: boolean, thickness = 0.09) {
   const geometry = new T.ExtrudeGeometry(shape, {
     depth: length,
     bevelEnabled: false,
-    steps: 5,
-    curveSegments: 24,
+    steps,
+    curveSegments,
   });
   geometry.rotateY(Math.PI / 2);
   return geometry;
+}
+
+/** Average only side-wall normals at coincident extrusion vertices. End lands
+ * keep their sharp machined face, and UV seams remain untouched. */
+function smoothCastingWall(g: T.BufferGeometry) {
+  const p = g.getAttribute("position"),
+    n = g.getAttribute("normal");
+  const sums = new Map<string, T.Vector3>();
+  const key = (i: number) =>
+    `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
+  for (let i = 0; i < p.count; i++) {
+    if (Math.abs(n.getX(i)) > 0.8) continue;
+    const k = key(i),
+      sum = sums.get(k) ?? new T.Vector3();
+    sum.add(new T.Vector3().fromBufferAttribute(n, i));
+    sums.set(k, sum);
+  }
+  for (let i = 0; i < p.count; i++) {
+    if (Math.abs(n.getX(i)) > 0.8) continue;
+    const normal = sums.get(key(i))!.clone().normalize();
+    n.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+  return g;
 }
 
 /** Physical constant-mesh manual transmission. All transforms are reconstructed
@@ -440,7 +469,7 @@ export class Gearbox {
           positions.setZ(i, positions.getZ(i) * taper);
         }
         geometry.computeVertexNormals();
-        return geometry;
+        return smoothCastingWall(geometry);
       }),
       [2.6, 1.04, -0.25],
       0x7d8279,
@@ -512,28 +541,100 @@ export class Gearbox {
         bearing.name = "Gearbox shaft bearing";
       }
     }
-    // Sweep the webs along the actual tapered foundry profile. Their roots
-    // overlap the shell, including at the rounded shoulders.
+    // Cast rectangular ribs grow from the tapered shell; merged into one draw.
+    // A tube on the shell reads as another hose rather than a load-bearing web.
     const profile = casingProfile().getPoints(96);
+    const webParts: T.BufferGeometry[] = [];
     for (const fraction of [0.08, 0.23, 0.37, 0.56, 0.7, 0.84]) {
       const index = Math.floor((profile.length - 1) * fraction),
         p = profile[index];
-      const web = b.mesh(
-        b.geometry(`longitudinal-case-web:${index}`, () => {
-          const curve = new T.LineCurve3(
-            new T.Vector3(0, p.y * 0.98, -p.x * 0.98),
-            new T.Vector3(1.84, p.y * 0.857, -p.x * 0.857),
-          );
-          return new T.TubeGeometry(curve, 1, 0.024, 8, false);
-        }),
-        [2.65, 1.04, -0.25],
-        0x858a7f,
+      const radial = new T.Vector2(p.y, -p.x).normalize();
+      const g = new T.BoxGeometry(1.84, 0.075, 0.055, 5, 1, 1);
+      const pos = g.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i) + 0.92,
+          taper = 1 - (x / 1.94) * 0.13,
+          outward = pos.getY(i) + 0.012,
+          across = pos.getZ(i);
+        pos.setXYZ(
+          i,
+          x,
+          p.y * taper + radial.x * outward - radial.y * across,
+          -p.x * taper + radial.y * outward + radial.x * across,
+        );
+      }
+      g.computeVertexNormals();
+      webParts.push(g);
+    }
+    b.mesh(
+      mergeGeometries(webParts)!,
+      [2.65, 1.04, -0.25],
+      0x858a7f,
+      "other",
+      this.group,
+      "cast",
+      true,
+    ).name = "Longitudinal gearbox casting web";
+    webParts.forEach((g) => g.dispose());
+    for (const x of [3.14, 3.68, 4.18]) {
+      const taper = 1 - ((x - 2.6) / 1.94) * 0.13;
+      const rib = castingSection(0.048, true, 0.1, 1, 12);
+      rib.scale(1, taper * 1.047, taper * 1.047);
+      b.mesh(
+        smoothCastingWall(rib),
+        [x, 1.04, -0.25],
+        0x858e89,
         "other",
         this.group,
         "cast",
         true,
-      );
-      web.name = "Longitudinal gearbox casting web";
+      ).name = "Gearbox transverse reinforcing rib";
+    }
+    // The split flanges follow the same two-shaft casting outline, with wide
+    // lands around the fasteners. These are structural section seams, not rings in air.
+    for (const x of [2.64, 4.48]) {
+      const taper = 1 - ((x - 2.6) / 1.94) * 0.13;
+      const flangeGeometry = castingSection(0.065, true, 0.135, 1, 12);
+      flangeGeometry.scale(1, taper * 1.062, taper * 1.062);
+      b.mesh(
+        flangeGeometry,
+        [x, 1.04, -0.25],
+        0x929b98,
+        "other",
+        this.group,
+        "machined",
+        true,
+      ).name = "Gearbox machined split flange";
+      const fasteners: Point[] = [];
+      for (const fraction of [0.02, 0.18, 0.38, 0.57, 0.72, 0.91]) {
+        const p = profile[Math.floor((profile.length - 1) * fraction)];
+        const position: Point = [
+          x + 0.018,
+          1.04 + p.y * taper,
+          -0.25 - p.x * taper,
+        ];
+        const boss = b.cylinder(
+          0.075,
+          0.092,
+          position,
+          0x858f8c,
+          "other",
+          this.group,
+          "cast",
+          true,
+        );
+        boss.rotation.z = Math.PI / 2;
+        boss.name = "Gearbox split-flange fastener boss";
+        fasteners.push([x + 0.074, position[1], position[2]]);
+      }
+      b.bolts(
+        fasteners,
+        this.group,
+        "other",
+        true,
+        [0, 0, Math.PI / 2],
+        0.039,
+      ).name = "Gearbox split flange bolts";
     }
     disc(0.19, 0.085, [0.92, 0, 0], 0x8799a2, this.output).name =
       "Gearbox output coupling";

@@ -1,6 +1,10 @@
 import { turboHousing } from "./turbo-housing";
 import { intakePlenumGeometry } from "./assembly-connections";
 import { BeltDrive } from "./belt-drive";
+import {
+  buildOilFilterModule,
+  exhaustCollectorGeometry,
+} from "./mechanical-detail";
 import * as T from "three";
 import { AssemblyBuilder, type Point } from "./geometry";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -169,17 +173,6 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
     false,
   ).name = "Ribbed valve cover";
   b.box(
-    [3.62, 0.045, 1.46],
-    [0, 2.69, 0],
-    0x181f24,
-    "head",
-    r.cover,
-    "rubber",
-    true,
-    -1,
-    0.012,
-  );
-  b.box(
     [3.36, 0.46, 1.31],
     [0, 0.84, 0],
     0x334248,
@@ -209,7 +202,7 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
     const x = -1.5 + i * 0.43;
     for (const z of [-0.72, 0.72]) {
       boltPoints.push([x, 1.14, z * 0.96]);
-      coverBolts.push([x, 2.956, z * 0.86]);
+      if (i % 2 === 0) coverBolts.push([cylinderX(i / 2), 2.985, z * 0.864]);
       headBolts.push([x, 2.645, z * 0.97]);
     }
     b.box(
@@ -225,17 +218,6 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
   b.bolts(boltPoints, b.root, "oil");
   b.bolts(coverBolts, r.cover, "head");
   b.bolts(headBolts, r.head, "head");
-  for (const z of [-0.46, -0.32, 0.32, 0.46]) {
-    b.box(
-      [3.08, 0.028, 0.033],
-      [0, 2.932, z],
-      0x60757b,
-      "head",
-      r.cover,
-      "machined",
-      true,
-    );
-  }
   for (const z of [-0.723, 0.723]) {
     for (let i = 0; i < 4; i++) {
       const plug = b.cylinder(
@@ -368,7 +350,7 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
   b.cylinder(
     0.145,
     0.085,
-    [1.55, 2.985, 0.32],
+    [1.55, 3.04, 0.32],
     0xc6a255,
     "head",
     r.cover,
@@ -380,7 +362,7 @@ export function buildCastings(b: AssemblyBuilder, r: EngineRig) {
   ).name = "Oil filler cap";
   b.box(
     [0.18, 0.035, 0.055],
-    [1.55, 3.04, 0.32],
+    [1.55, 3.097, 0.32],
     BLACK,
     "head",
     r.cover,
@@ -985,51 +967,7 @@ export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
     "cast",
     true,
   );
-  const filter = b.cylinder(
-    0.17,
-    0.39,
-    [0.83, 1.29, -0.89],
-    0x29495b,
-    "oil",
-    b.root,
-    "plastic",
-    true,
-  );
-  filter.rotation.x = -0.22;
-  filter.name = "Spin-on oil filter";
-  b.box(
-    [0.29, 0.14, 0.35],
-    [0.83, 1.47, -0.68],
-    0x889087,
-    "oil",
-    b.root,
-    "cast",
-    true,
-  ).name = "Oil filter cast mounting adapter";
-  for (const y of [1.11, 1.45]) {
-    const rim = b.ring(
-      0.168,
-      0.012,
-      [0.83, y, -0.89],
-      STEEL,
-      "oil",
-      b.root,
-      "steel",
-      true,
-    );
-    rim.rotation.x = Math.PI / 2;
-  }
-  b.box(
-    [0.19, 0.13, 0.015],
-    [0.83, 1.29, -1.059],
-    0xd3cbb8,
-    "oil",
-    b.root,
-    "plastic",
-    true,
-    -1,
-    0.004,
-  );
+  buildOilFilterModule(b);
   b.pipe(
     [
       [1.45, 1.13, -0.64],
@@ -1073,20 +1011,34 @@ export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
 export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
   for (let i = 0; i < 4; i++) {
     const x = cylinderX(i);
-    b.pipe(
-      [
-        [x, 2.39, 0.74],
-        [x, 2.31, 0.92],
-        [x + 0.06, 2.14, 1.1],
-      ],
+    const pairX = i < 2 ? -0.7 : 0.8;
+    const runnerPoints: Point[] = [
+      [x, 2.39, 0.74],
+      [x, 2.31, 0.94],
+      [x * 0.55 + pairX * 0.45, 2.17, 1.13],
+      [pairX, i < 2 ? 2.1 : 2.11, 1.16],
+    ];
+    const runner = b.pipe(
+      runnerPoints,
       0.082,
       0x747165,
       "exhaust",
       b.root,
-      "steel",
+      "cast",
       true,
       i,
-    ).name = `Cylinder ${i + 1} exhaust runner`;
+    );
+    runner.name = `Cylinder ${i + 1} exhaust runner`;
+    runner.userData.connection = {
+      from: {
+        component: `Cylinder ${i + 1} exhaust port flange`,
+        point: runnerPoints[0],
+      },
+      to: {
+        component: "Cast exhaust log collector",
+        point: runnerPoints.at(-1),
+      },
+    };
     b.box(
       [0.35, 0.21, 0.07],
       [x, 2.39, 0.775],
@@ -1097,7 +1049,7 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
       true,
       i,
       0.035,
-    );
+    ).name = `Cylinder ${i + 1} exhaust port flange`;
     b.pipe(
       [
         [x, 2.39, -0.74],
@@ -1169,29 +1121,15 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
       "cast",
       true,
     );
-  b.pipe(
-    [
-      [-1.4, 2.14, 1.1],
-      [1.8, 2.14, 1.1],
-    ],
-    0.12,
+  b.mesh(
+    b.geometry("four-runner-cast-exhaust-gallery", exhaustCollectorGeometry),
+    [0, 0, 0],
     0x747165,
     "exhaust",
     b.root,
     "cast",
     true,
   ).name = "Cast exhaust log collector";
-  const cap = b.cylinder(
-    0.12,
-    0.04,
-    [-1.41, 2.14, 1.1],
-    0x747165,
-    "exhaust",
-    b.root,
-    "cast",
-    true,
-  );
-  cap.rotation.z = Math.PI / 2;
   const turbo = new T.Group();
   turbo.name = "Turbocharger cartridge and housings";
   turbo.position.set(2.15, 1.95, 0.7);

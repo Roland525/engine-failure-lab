@@ -286,7 +286,7 @@ it("terminates the large air and exhaust pipes at their named physical sockets",
       count++;
     }
   });
-  expect(count).toBe(10);
+  expect(count).toBe(24);
 });
 
 it("has a flat moving timing belt that stays outside the casting", () => {

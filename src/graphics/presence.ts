@@ -2,6 +2,11 @@ import * as T from "three";
 import type { EngineState } from "../core/types";
 import { AssemblyBuilder, type Point } from "./geometry";
 import type { EngineRig } from "./detailing";
+import {
+  buildAttachedCastingHardware,
+  profiledValveCover,
+  blockButtressGeometry,
+} from "./mechanical-detail";
 
 /** An extruded foundry profile: shoulders and returns, rather than a rounded cube. */
 export function castingProfile(
@@ -55,16 +60,19 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     "Water-jacket block casting",
     castingProfile(
       [
-        [-0.65, -0.54],
-        [-0.69, -0.38],
+        [-0.61, -0.54],
+        [-0.71, -0.45],
+        [-0.69, -0.35],
         [-0.69, -0.29],
         [-0.69, 0.23],
         [-0.69, 0.35],
-        [-0.65, 0.54],
+        [-0.61, 0.46],
+        [-0.72, 0.52],
+        [-0.72, 0.54],
         [0.69, 0.54],
         [0.69, 0.35],
-        [0.6, 0.23],
-        [0.58, -0.29],
+        [0.54, 0.23],
+        [0.52, -0.29],
         [0.69, -0.38],
         [0.69, -0.54],
       ],
@@ -77,44 +85,28 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     "Cylinder head casting",
     castingProfile(
       [
-        [-0.74, -0.16],
-        [-0.74, -0.06],
-        [-0.65, 0.02],
-        [-0.65, 0.16],
+        [-0.735, -0.16],
+        [-0.735, -0.11],
+        [-0.64, -0.085],
+        [-0.64, 0.04],
+        [-0.71, 0.09],
+        [-0.71, 0.16],
         [-0.43, 0.16],
         [-0.39, 0.12],
         [0.39, 0.12],
         [0.43, 0.16],
-        [0.65, 0.16],
-        [0.65, 0.02],
-        [0.74, -0.06],
-        [0.74, -0.16],
+        [0.71, 0.16],
+        [0.71, 0.09],
+        [0.64, 0.04],
+        [0.64, -0.085],
+        [0.735, -0.11],
+        [0.735, -0.16],
       ],
       3.65,
       0.016,
     ),
   );
-  replace(
-    "Ribbed valve cover",
-    castingProfile(
-      [
-        [-0.72, -0.115],
-        [-0.72, -0.02],
-        [-0.6, 0.13],
-        [-0.45, 0.19],
-        [-0.24, 0.19],
-        [-0.14, 0.085],
-        [0.14, 0.085],
-        [0.24, 0.19],
-        [0.45, 0.19],
-        [0.6, 0.13],
-        [0.72, -0.02],
-        [0.72, -0.115],
-      ],
-      3.68,
-      0.026,
-    ),
-  );
+  replace("Ribbed valve cover", profiledValveCover());
   replace(
     "Wet sump oil pan",
     castingProfile(
@@ -152,8 +144,8 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
   // Two machined rails on the cam humps and recessed coil valley.
   for (const z of [-0.4, 0.4]) {
     b.box(
-      [2.9, 0.026, 0.21],
-      [0, 3.022, z],
+      [2.6, 0.018, 0.08],
+      [0, 3.061, z],
       0xb7bcb4,
       "head",
       rig.cover,
@@ -164,8 +156,8 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     ).name = "Painted cam-cover identification rail";
     for (let i = 0; i < 3; i++)
       b.box(
-        [0.055, 0.03, 0.22],
-        [-1.27 + i * 0.11, 3.039, z],
+        [0.04, 0.02, 0.085],
+        [-1.13 + i * 0.09, 3.075, z],
         0xc5bfb0,
         "head",
         rig.cover,
@@ -177,18 +169,17 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
   for (let i = 0; i < 4; i++)
     for (const side of [-1, 1]) {
       const x = -1.26 + i * 0.84;
-      const rib = b.box(
-        [0.085, 0.5, 0.045],
-        [x + 0.19, 1.57, side > 0 ? 0.704 : -0.6],
+      const rib = b.mesh(
+        b.geometry("cast-bearing-saddle-gusset", blockButtressGeometry),
+        [x + 0.28, 1.6, side > 0 ? 0.714 : -0.56],
         0x727e82,
         "block",
         b.root,
         "cast",
         true,
-        -1,
-        0.018,
+        i,
       );
-      rib.rotation.z = -0.23;
+      rib.name = `Cylinder ${i + 1} bearing-saddle cast buttress`;
       b.box(
         [0.55, 0.105, 0.065],
         [x, 1.21, side * 0.678],
@@ -294,9 +285,26 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     "machined",
     true,
   ).name = "Turbine V-band clamp";
-  const actuator = b.cylinder(
-    0.105,
-    0.15,
+  const actuator = b.mesh(
+    b.geometry(
+      "pressed-wastegate-actuator-can",
+      () =>
+        new T.LatheGeometry(
+          [
+            [0, -0.09],
+            [0.067, -0.09],
+            [0.113, -0.063],
+            [0.12, -0.01],
+            [0.128, -0.006],
+            [0.128, 0.01],
+            [0.116, 0.014],
+            [0.105, 0.071],
+            [0.055, 0.084],
+            [0, 0.084],
+          ].map(([x, y]) => new T.Vector2(x, y)),
+          32,
+        ),
+    ),
     [2.24, 2.42, 0.73],
     0xa4a8a4,
     "turbo",
@@ -305,6 +313,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     true,
   );
   actuator.rotation.x = Math.PI / 2;
+  actuator.name = "Wastegate pressure actuator";
   b.pipe(
     [
       [2.24, 2.42, 0.83],
@@ -318,6 +327,68 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     "machined",
     true,
   ).name = "Wastegate actuator linkage";
+  const pivot = b.cylinder(
+    0.046,
+    0.1,
+    [2.42, 2.1, 1.09],
+    0x7a807b,
+    "turbo",
+    b.root,
+    "cast",
+    true,
+  );
+  pivot.rotation.x = Math.PI / 2;
+  pivot.name = "Wastegate lever shaft boss";
+  const lever = b.box(
+    [0.13, 0.045, 0.026],
+    [2.37, 2.14, 1.155],
+    0xabb0a9,
+    "turbo",
+    b.root,
+    "steel",
+    true,
+    -1,
+    0.013,
+  );
+  lever.rotation.z = -0.5;
+  lever.name = "Wastegate spindle lever";
+  const clevis = b.ring(
+    0.025,
+    0.009,
+    [2.42, 2.1, 1.155],
+    0xabb0a9,
+    "turbo",
+    b.root,
+    "machined",
+    true,
+  );
+  clevis.name = "Wastegate linkage clevis and pin";
+  b.pipe(
+    [
+      [2.24, 2.42, 0.64],
+      [2.28, 2.51, 0.6],
+      [2.47, 2.38, 0.61],
+      [2.48, 2.15, 0.67],
+    ],
+    0.012,
+    0x282e2d,
+    "turbo",
+    b.root,
+    "rubber",
+    true,
+  ).name = "Wastegate pressure reference hose";
+  const pressurePort = b.cylinder(
+    0.027,
+    0.1,
+    [2.48, 2.15, 0.67],
+    0x899692,
+    "turbo",
+    b.root,
+    "machined",
+    true,
+  );
+  pressurePort.rotation.z = Math.PI / 2;
+  pressurePort.name = "Compressor pressure reference port";
   // High-contrast dipstick handle and its connected guide tube.
   b.pipe(
     [
@@ -343,6 +414,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     true,
   );
   handle.name = "Oil dipstick loop";
+  buildAttachedCastingHardware(b, rig);
 }
 
 /** Render-only sprung engine mounts. Simulation time freezes on pause; rewinds reset inertia. */
