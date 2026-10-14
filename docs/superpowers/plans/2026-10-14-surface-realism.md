@@ -38,12 +38,12 @@ helpers; tests/surface-damage.test.ts. Own these files exclusively.
 Interface: ImpactDamage's constructor/update/restoreSources remain unchanged;
 consume existing Impact fields and emit owned mesh geometry/scars.
 
-- [ ] Reproduce smooth-normal loss, shallow false fracture and connected locality
+- [x] Reproduce smooth-normal loss, shallow false fracture and connected locality
   with regression tests; observe failures before changing implementation.
-- [ ] Implement bounded local subdivision, coherent normals and volumetric wounds.
-- [ ] Verify repeated hits, distant faces, shared primitives, existing authored
+- [x] Implement bounded local subdivision, coherent normals and volumetric wounds.
+- [x] Verify repeated hits, distant faces, shared primitives, existing authored
   rupture, deterministic rewind/repair and disposal. Never weaken old assertions.
-- [ ] Typecheck, targeted tests, actual game screenshots; commit the task branch.
+- [x] Typecheck, targeted tests, actual game screenshots; commit the task branch.
 
 ## Task 2: major engine forms and materials
 
@@ -52,35 +52,35 @@ geometry.ts material parameters if necessary; src/graphics/scene.ts lighting onl
 Do not edit damage helpers, UI, scene-renderer or shared core/game files.
 Interface: unchanged AssemblyBuilder/Zone API and existing moving groups.
 
-- [ ] Capture the intake and main accessories before changes in a separate preview.
-- [ ] Replace the simple plenum silhouette and refine readable housing forms;
+- [x] Capture the intake and main accessories before changes in a separate preview.
+- [x] Replace the simple plenum silhouette and refine readable housing forms;
   keep endpoints and zone order, shaping existing meshes where possible.
-- [ ] Correct oversized grain and material response; inspect real screenshots.
-- [ ] Run connection/visual/assembly regressions, typecheck and build; commit.
+- [x] Correct oversized grain and material response; inspect real screenshots.
+- [x] Run connection/visual/assembly regressions, typecheck and build; commit.
 
 ## Task 3: integration and graphic inspection
 
-- [ ] Review both commits; cherry-pick into codex/surface-realism.
-- [ ] Inspect fixed-camera healthy and damaged geometry in actual Chrome; repair
+- [x] Review both commits; cherry-pick into codex/surface-realism.
+- [x] Inspect fixed-camera healthy and damaged geometry in actual Chrome; repair
   any clipping, false normals, disconnected details or wound/flow mismatch.
-- [ ] Record geometry/render work and deterministic repair/rewind behavior.
+- [x] Record geometry/render work and deterministic repair/rewind behavior.
 
 ## Task 4: compact cockpit
 
 Files: src/ui/cockpit-layout.ts, src/ui/layout.ts, laboratory.css and necessary
 private cockpit styling; existing actions/IDs stay intact.
 
-- [ ] Measure current scene/deck bounds at 1440x900, 1366x768 and phone widths.
-- [ ] Compact auxiliary gauges and deck to reach scene height >=630 at 1440x900.
-- [ ] Verify two dials, ignition hold, H-drag, gas/brake, warnings, precise gas,
+- [x] Measure current scene/deck bounds at 1440x900, 1366x768 and phone widths.
+- [x] Compact auxiliary gauges and deck to reach scene height >=630 at 1440x900.
+- [x] Verify two dials, ignition hold, H-drag, gas/brake, warnings, precise gas,
   diagnostics, conditions, tuning, pause and repair. Check short/mobile layouts.
 
 ## Task 5: finish
 
-- [ ] Whole-branch independent review; fix supported defects.
-- [ ] npm test; npm run typecheck; npm run harness; npm run build. Diagnose failures.
-- [ ] Browser graphics/dashboard/drivetrain/damage-audio regressions and screenshots.
-- [ ] Update docs/AI_CONTEXT.md with limitations, contract changes and evidence.
+- [x] Whole-branch independent review; fix supported defects.
+- [x] npm test; npm run typecheck; npm run harness; npm run build. Diagnose failures.
+- [x] Browser graphics/dashboard/drivetrain/damage-audio regressions and screenshots.
+- [x] Update docs/AI_CONTEXT.md with limitations, contract changes and evidence.
 - [ ] Push task branch, integrate clean root, install tested dist assets then HTML.
 - [ ] Verify public build and actual public controls/damage/audio; report release.
 
@@ -101,3 +101,17 @@ private cockpit styling; existing actions/IDs stay intact.
 - Existing public HTTP/tunnel processes had stopped between sessions. The
   tracked scripts/start-public.ps1 restored existing verified build availability
   without editing credentials or changing the repository's visibility.
+- Geometry task integrated:1ec91a1 ->56fddf6. Independent22 housing/assembly/fluid
+  checks passed. Matched clear captures inspected, including cover smoothing.
+- Damage task integrated:a938a76 ->74bbad8.15 new surface regressions plus existing
+  checks passed in its101-test focused suite. Ruling: propagate tessellation
+  across shared edges and treat disconnected radiator fin strips as one local
+  struck pack, while retaining other disconnected-skin isolation.
+- Integration fix f504379: shared impactMouthPoint keeps sheet slit and fluid
+  origin aligned. New actual outlet-location assertion observed red -> green;
+  all18 surface/fluid checks and typecheck passed. Combined actual-game captures
+  confirmed bowl/tear/cast chip/radiator crush without page errors.
+- Compact cockpit controls/drawers pass on7 viewport sizes.1440x900 scene634px
+  (70.4%), deck180px.320x667 scene305px (45.7%), previously243px. Import sits after
+  old laboratory/assembly styling so the compact layout is the final size owner.
+- Independent review identified hard-edge separation, opposite-side fluid mismatch, curved lip projection and wrong-island lip selection. Fixes0541e42/8f39124/a106c50/1ba391c restore these with unchanged assertions; reviewer confirms no blockers. Full399 tests/40files, typecheck, harness7/7 and build pass. Final paired damage captures show201-496ms one-time geometry builds with bounded vertices; no runtime errors.

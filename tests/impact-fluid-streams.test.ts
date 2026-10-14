@@ -82,6 +82,9 @@ it("renders both recorded fluid channels at the same block wound and stops an em
 
 it("keeps a sheet outlet on its struck skin after an opposite-side dent", () => {
   const { root, e, leaks, drops } = fracturedBlock("oil");
+  const panel = root.children[0] as T.Mesh;
+  panel.geometry.dispose();
+  panel.geometry = new T.BoxGeometry(1, 1, 0.03);
   e.state.time = 0;
   const wound = e.state.impacts!.at(-1)!;
   Object.assign(wound, {
