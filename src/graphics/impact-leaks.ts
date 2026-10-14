@@ -1,7 +1,7 @@
 import * as T from "three";
 import type { EngineState } from "../core/types";
 import type { Zone } from "./geometry";
-import { impactComposition } from "./impact-profile";
+import { impactComposition, impactMouthPoint } from "./impact-profile";
 import { vaporTexture } from "./vapor";
 
 /** Snapshot-driven drips start at the actual fracture, including during replay. */
@@ -84,7 +84,7 @@ export class ImpactLeaks {
           .copy(
             impactComposition(
               s.impacts.filter((hit) => hit.mesh === impact.mesh),
-            )(new T.Vector3(...impact.point)),
+            )(impactMouthPoint(impact)),
           )
           .applyMatrix4(mesh.matrixWorld);
         root.worldToLocal(this.origin);

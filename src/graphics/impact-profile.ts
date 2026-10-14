@@ -31,6 +31,15 @@ export function impactBasis(hit: Impact) {
   return { normal, tangent, across: normal.clone().cross(tangent) };
 }
 
+/** Sheet opens along the drawn-in crease beside the contact bowl. Keep the
+ * fracture topology and fluid outlet in the same undeformed surface frame. */
+export function impactMouthPoint(hit: Impact) {
+  const point = new T.Vector3(...hit.point);
+  if (impactMaterial(hit) === "thin")
+    point.addScaledVector(impactBasis(hit).across, hit.radius * 0.3);
+  return point;
+}
+
 /** Sheet draws in and folds; brittle casting chips; steel retains a shallow peened mark.
  * Evaluate in the undeformed surface frame so adjacent hits compose without drifting. */
 export function impactDeformer(hit: Impact) {

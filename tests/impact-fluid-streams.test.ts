@@ -3,15 +3,16 @@ import * as T from "three";
 import { Engine } from "../src/simulation/engine";
 import { AssemblyBuilder } from "../src/graphics/geometry";
 import { ImpactLeaks } from "../src/graphics/impact-leaks";
+import { impactBasis, impactComposition } from "../src/graphics/impact-profile";
 
-function fracturedBlock() {
+function fracturedBlock(target: "block" | "oil" = "block") {
   const root = new T.Group();
   const b = new AssemblyBuilder(root);
   b.mesh(new T.BoxGeometry(1, 1, 1), [0, 1.5, 0], 0x888888, "block");
   const e = new Engine();
   const strike = {
     mesh: 0,
-    target: "block" as const,
+    target,
     cylinder: 0,
     energy: 200,
     point: [0, 0, 0.5] as [number, number, number],
@@ -35,6 +36,23 @@ it("shows oil from a fractured block even after its coolant reservoir is empty",
   const color = new T.Color();
   drops.getColorAt(0, color);
   expect(color.getHex()).toBe(0x69431d);
+});
+it("starts sheet leakage at its actual tear beside the contact bowl", () => {
+  const { root, e, leaks, drops } = fracturedBlock("oil");
+  e.state.time = 0;
+  const hit = e.state.impacts!.at(-1)!;
+  const source = new T.Vector3(...hit.point).addScaledVector(
+    impactBasis(hit).across,
+    hit.radius * 0.3,
+  );
+  const expected = impactComposition(e.state.impacts!)(source);
+  expected.y += 1.5;
+  expected.x += Math.sin(hit.id) * 0.015;
+  leaks.update(e.state, root);
+  const matrix = new T.Matrix4();
+  drops.getMatrixAt(0, matrix);
+  const actual = new T.Vector3().setFromMatrixPosition(matrix);
+  expect(actual.distanceTo(expected)).toBeLessThan(1e-6);
 });
 it("renders both recorded fluid channels at the same block wound and stops an emptied one", () => {
   const { root, e, leaks, drops } = fracturedBlock();

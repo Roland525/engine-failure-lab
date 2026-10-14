@@ -4,6 +4,7 @@ import {
   impactBasis,
   impactComposition,
   impactMaterial,
+  impactMouthPoint,
 } from "./impact-profile";
 
 type Vertex = { p: T.Vector3; n: T.Vector3; uv: T.Vector2 };
@@ -109,10 +110,9 @@ export function damageSurface(
         ),
       );
     }
-    const point = new T.Vector3(...hit.point);
+    const point = impactMouthPoint(hit);
     // Sheet tearing starts beside the hammer footprint along the drawn-in fold;
     // the contact centre still reads as a bowl rather than a punched casting.
-    if (material === "thin") point.addScaledVector(across, hit.radius * 0.3);
     const signedEdges = shape.map((a, k) => {
       const b = shape[(k + 1) % shape.length];
       return (v: Vertex) => {

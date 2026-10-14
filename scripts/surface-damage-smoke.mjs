@@ -21,7 +21,7 @@ await page.route("**/src/main.ts*", async (route) => {
     ),
   });
 });
-await page.goto(process.env.DASHBOARD_URL ?? "http://127.0.0.1:5183/", {
+await page.goto(process.env.DASHBOARD_URL ?? "http://127.0.0.1:5180/", {
   waitUntil: "networkidle",
 });
 const results = [];
