@@ -3,7 +3,11 @@ import * as T from "three";
 import { Engine } from "../src/simulation/engine";
 import { AssemblyBuilder } from "../src/graphics/geometry";
 import { ImpactLeaks } from "../src/graphics/impact-leaks";
-import { impactBasis, impactComposition } from "../src/graphics/impact-profile";
+import {
+  impactBasis,
+  impactComposition,
+  impactMouthPoint,
+} from "../src/graphics/impact-profile";
 
 function fracturedBlock(target: "block" | "oil" = "block") {
   const root = new T.Group();
@@ -74,4 +78,41 @@ it("renders both recorded fluid channels at the same block wound and stops an em
   leaks.update(e.state, root);
   expect(drops.count).toBe(0);
   expect(drops.visible).toBe(false);
+});
+
+it("keeps a sheet outlet on its struck skin after an opposite-side dent", () => {
+  const { root, e, leaks, drops } = fracturedBlock("oil");
+  e.state.time = 0;
+  const wound = e.state.impacts!.at(-1)!;
+  Object.assign(wound, {
+    point: [0, 0, 0.015],
+    normal: [0, 0, 1],
+    radius: 0.22,
+    depth: 0.09,
+    material: "thin",
+    crack: true,
+  });
+  e.state.impacts = [
+    {
+      ...wound,
+      id: wound.id - 1,
+      point: [0, 0, -0.015],
+      normal: [0, 0, -1],
+      crack: false,
+    },
+    wound,
+  ];
+  const expected = impactComposition(e.state.impacts)(
+    impactMouthPoint(wound),
+    new T.Vector3(...wound.normal),
+  );
+  expected.y += 1.5;
+  expected.x += Math.sin(wound.id) * 0.015;
+  leaks.update(e.state, root);
+  expect(drops.count).toBeGreaterThan(0);
+  const matrix = new T.Matrix4();
+  drops.getMatrixAt(0, matrix);
+  expect(
+    new T.Vector3().setFromMatrixPosition(matrix).distanceTo(expected),
+  ).toBeLessThan(1e-6);
 });

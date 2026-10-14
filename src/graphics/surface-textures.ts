@@ -74,6 +74,7 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
   if (cached) return cached;
   const { seed, repeat, strength } = profile[finish];
   const heights = new Float32Array(size * size);
+  const finishVariation = new Float32Array(size * size);
   const normal = new Uint8Array(size * size * 4),
     color = new Uint8Array(normal.length),
     roughness = new Uint8Array(normal.length);
@@ -112,6 +113,7 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       // Microscopic relief should modulate a highlight, not read as a second
       // crumpled sheet. Cast pores retain a distinct but shallow amplitude;
       // pressed, coated and moulded surfaces have much smaller height variation.
+      finishVariation[y * size + x] = height;
       heights[y * size + x] =
         0.5 +
         (height - 0.5) *
@@ -139,7 +141,9 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       color[p + 3] = 255;
       // StandardMaterial multiplies roughness by the map's green channel.
       // Keep this modulation close to unity so broad highlights retain the chosen physical finish.
-      const value = Math.round(235 + at(x, y) * 20);
+      // Polishing variation changes the highlight independently of pore depth.
+      // Attenuating physical relief must not flatten every roughness finish.
+      const value = Math.round(235 + finishVariation[y * size + x] * 20);
       roughness[p] = roughness[p + 1] = roughness[p + 2] = value;
       roughness[p + 3] = 255;
     }

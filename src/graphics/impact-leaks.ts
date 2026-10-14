@@ -84,7 +84,7 @@ export class ImpactLeaks {
           .copy(
             impactComposition(
               s.impacts.filter((hit) => hit.mesh === impact.mesh),
-            )(impactMouthPoint(impact)),
+            )(impactMouthPoint(impact), new T.Vector3(...impact.normal)),
           )
           .applyMatrix4(mesh.matrixWorld);
         root.worldToLocal(this.origin);
