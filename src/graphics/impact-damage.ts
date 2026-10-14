@@ -1,7 +1,13 @@
 import * as T from "three";
-import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
+import { impactTessellation } from "./impact-tessellation";
+import { damageSurface } from "./impact-surface";
 import type { Impact } from "../core/types";
 import type { Zone } from "./geometry";
+import {
+  impactComposition,
+  impactBasis,
+  impactMaterial,
+} from "./impact-profile";
 
 /** Own geometry only on struck meshes; never mutate shared assembly primitives. */
 export class ImpactDamage {
@@ -29,6 +35,10 @@ export class ImpactDamage {
     for (const id of ids) {
       const mesh = this.zones[id]?.mesh;
       if (!mesh) continue;
+      if (mesh.userData.impactElastic) {
+        this.clear(id);
+        continue;
+      }
       const hits = impacts.filter((i) => i.mesh === id);
       let old = this.owned.get(id);
       if (old && mesh.geometry !== old.geometry && mesh.geometry !== old.base) {
@@ -45,6 +55,9 @@ export class ImpactDamage {
             i.depth,
             i.radius,
             i.crack,
+            i.material,
+            i.thickness,
+            i.direction,
           ]),
         ) +
         ":" +
@@ -58,68 +71,117 @@ export class ImpactDamage {
         changed = true;
         continue;
       }
-      // Authored fracture meshes already have dense cut surfaces and material groups.
-      const geometry = Array.isArray(mesh.material)
+      // Authored rod ruptures carry important cut surfaces/material groups.
+      const prepared = Array.isArray(mesh.material)
         ? base.clone()
-        : new TessellateModifier(0.1, 5).modify(base);
-      const positions = geometry.getAttribute("position") as T.BufferAttribute;
-      const vertex = new T.Vector3();
-      for (const hit of hits) {
-        const point = new T.Vector3(...hit.point),
-          normal = new T.Vector3(...hit.normal);
-        for (let i = 0; i < positions.count; i++) {
-          vertex.fromBufferAttribute(positions, i);
-          const distance = vertex.distanceTo(point);
-          if (distance > hit.radius * 2) continue;
-          const weight = Math.exp(-3 * (distance / hit.radius) ** 2);
-          vertex.addScaledVector(normal, -hit.depth * weight);
-          positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
-        }
-      }
-      geometry.computeVertexNormals();
+        : impactTessellation(base, hits);
+      const { geometry, wall, lip } = damageSurface(
+        prepared,
+        hits,
+        mesh.name === "Deformable radiator fin pack",
+      );
+      prepared.dispose();
       geometry.computeBoundingSphere();
       geometry.computeBoundingBox();
       mesh.geometry = geometry;
       const scars = new T.Group();
-      for (const hit of hits) {
-        const normal = new T.Vector3(...hit.normal),
-          point = new T.Vector3(...hit.point).addScaledVector(
-            normal,
-            -hit.depth + 0.003,
-          );
-        const mark = new T.Mesh(
-          new T.CircleGeometry(hit.radius * 0.13, 12),
+      if (wall.getAttribute("position").count) {
+        const plastic = impactMaterial(hits[0]) === "plastic";
+        const fracture = new T.Mesh(
+          wall,
           new T.MeshStandardMaterial({
-            color: 0xa5a7a1,
-            metalness: 0.95,
-            roughness: 0.32,
+            color: plastic ? 0x767c72 : 0x878d85,
+            metalness: plastic ? 0 : 0.56,
+            roughness: plastic ? 0.84 : 0.76,
+            side: T.DoubleSide,
+          }),
+        );
+        fracture.name = "Hammer fracture exposed thickness";
+        fracture.raycast = () => {};
+        scars.add(fracture);
+      } else wall.dispose();
+      if (lip.getAttribute("position").count) {
+        const plastic = impactMaterial(hits[0]) === "plastic";
+        const edge = new T.Mesh(
+          lip,
+          new T.MeshStandardMaterial({
+            color: plastic ? 0x84877b : 0x91978e,
+            metalness: plastic ? 0 : 0.58,
+            roughness: 0.78,
+            side: T.DoubleSide,
+          }),
+        );
+        edge.name = "Hammer fracture edge exposed lip";
+        edge.raycast = () => {};
+        scars.add(edge);
+      } else lip.dispose();
+      const compose = impactComposition(hits);
+      const surfaceMaterial = new T.MeshBasicMaterial({ side: T.DoubleSide });
+      const surface = new T.Mesh(base, surfaceMaterial),
+        ray = new T.Raycaster();
+      for (const hit of hits) {
+        // An open chip is its own contact mark. Never paint across the aperture.
+        if (
+          hit.crack ||
+          hits.some(
+            (other) =>
+              other.crack &&
+              new T.Vector3(...other.point).distanceTo(
+                new T.Vector3(...hit.point),
+              ) <
+                other.radius * 0.8,
+          )
+        )
+          continue;
+        const { normal, tangent, across } = impactBasis(hit),
+          material = impactMaterial(hit);
+        const conform = (source: T.Vector3) => {
+          ray.set(
+            source.clone().addScaledVector(normal, 0.6),
+            normal.clone().negate(),
+          );
+          const contact = ray.intersectObject(surface)[0];
+          return contact
+            ? compose(contact.point, normal).addScaledVector(normal, 0.001)
+            : undefined;
+        };
+        const point = conform(new T.Vector3(...hit.point));
+        if (!point) continue;
+        const shape = new T.Shape();
+        for (let j = 0; j < 9; j++) {
+          const angle = (j / 8) * Math.PI * 2,
+            r = hit.radius * (0.1 + 0.025 * Math.sin(j * 7 + hit.id));
+          if (j === 0)
+            shape.moveTo(Math.cos(angle) * r, Math.sin(angle) * r * 0.55);
+          else shape.lineTo(Math.cos(angle) * r, Math.sin(angle) * r * 0.55);
+        }
+        const mark = new T.Mesh(
+          new T.ShapeGeometry(shape),
+          new T.MeshStandardMaterial({
+            color: material === "plastic" ? 0x666b66 : 0xaab0a5,
+            metalness: material === "plastic" ? 0 : 0.72,
+            roughness: material === "cast" ? 0.8 : 0.46,
             side: T.DoubleSide,
             polygonOffset: true,
             polygonOffsetFactor: -2,
           }),
         );
-        mark.position.copy(point);
-        mark.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), normal);
+        const positions = mark.geometry.getAttribute(
+          "position",
+        ) as T.BufferAttribute;
+        for (let i = 0; i < positions.count; i++) {
+          const source = new T.Vector3(...hit.point)
+            .addScaledVector(tangent, positions.getX(i))
+            .addScaledVector(across, positions.getY(i));
+          const p = conform(source) ?? point;
+          positions.setXYZ(i, p.x, p.y, p.z);
+        }
+        mark.geometry.computeVertexNormals();
+        mark.name = "Hammer contact peened surface";
         mark.raycast = () => {};
         scars.add(mark);
-        if (!hit.crack) continue;
-        const tangent = new T.Vector3(0, 1, 0).cross(normal).normalize();
-        if (tangent.lengthSq() < 0.1) tangent.set(1, 0, 0);
-        const across = normal.clone().cross(tangent);
-        const points = [-1, -0.55, 0, 0.45, 1].map((k, i) =>
-          point
-            .clone()
-            .addScaledVector(tangent, k * hit.radius)
-            .addScaledVector(across, i % 2 ? 0.024 : -0.016)
-            .addScaledVector(normal, 0.004),
-        );
-        const crack = new T.Line(
-          new T.BufferGeometry().setFromPoints(points),
-          new T.LineBasicMaterial({ color: 0x171918 }),
-        );
-        crack.raycast = () => {};
-        scars.add(crack);
       }
+      surfaceMaterial.dispose();
       mesh.add(scars);
       this.owned.set(id, { base, geometry, scars, signature });
       changed = true;

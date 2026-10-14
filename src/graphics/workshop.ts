@@ -1,5 +1,6 @@
 import * as T from "three";
 import { surfaceTextures } from "./surface-textures";
+import { testCellDetails } from "./test-cell-details";
 export function workshop(scene: T.Scene | T.Group) {
   const materials = new Map<string, T.MeshStandardMaterial>();
   const geometry = new Map<string, T.BoxGeometry>();
@@ -52,9 +53,6 @@ export function workshop(scene: T.Scene | T.Group) {
     floorCtx.fillStyle = `rgba(${value},${value + 4},${value + 7},0.04)`;
     floorCtx.fillRect((i * 73) % 256, (i * 137) % 256, 1 + (i % 5), 1);
   }
-  floorCtx.strokeStyle = "#727570";
-  floorCtx.lineWidth = 1;
-  floorCtx.strokeRect(1, 1, 254, 254);
   const floorMap = new T.CanvasTexture(floorCanvas);
   floorMap.wrapS = floorMap.wrapT = T.RepeatWrapping;
   floorMap.repeat.set(8, 8);
@@ -68,40 +66,59 @@ export function workshop(scene: T.Scene | T.Group) {
     concrete.roughnessMap;
   (floor.material as T.MeshStandardMaterial).roughness = 0.96;
   (floor.material as T.MeshStandardMaterial).metalness = 0;
-  const grid = new T.GridHelper(30, 30, 0x455052, 0x303a3c);
-  grid.position.y = -0.015;
-  (grid.material as T.Material).transparent = true;
-  (grid.material as T.Material).opacity = 0.32;
-  scene.add(grid);
   // Dyno foundation and rails.
-  box([7.8, 0.16, 2.65], [1.5, 0.18, 0], 0x172329);
-  box([8, 0.07, 0.08], [1.5, 0.3, 1.3], 0xe2a247);
-  box([8, 0.07, 0.08], [1.5, 0.3, -1.3], 0xe2a247);
+  box([9, 0.285, 3.25], [1.1, 0.1175, 0], 0x273032).name = "Grounded test bed";
+  box([9, 0.035, 0.035], [1.1, 0.255, 1.62], 0x95988d);
+  box([9, 0.035, 0.035], [1.1, 0.255, -1.62], 0x95988d);
   for (const x of [-1.2, 1.2])
-    for (const z of [-0.48, 0.48]) {
-      box([0.18, 0.64, 0.18], [x, 0.56, z], 0x51626a);
-      box([0.4, 0.08, 0.4], [x, 0.25, z], 0x222b30);
-      box([0.26, 0.08, 0.26], [x, 0.88, z], 0x182329);
+    for (const z of [-0.63, 0.63]) {
+      box([0.18, 0.51, 0.18], [x, 0.555, z], 0x51626a);
+      box([0.4, 0.08, 0.4], [x, 0.3, z], 0x222b30);
+      box([0.26, 0.04, 0.26], [x, 0.83, z], 0x182329);
       for (const dx of [-0.13, 0.13])
         for (const dz of [-0.13, 0.13]) {
           const fastener = new T.Mesh(
             new T.CylinderGeometry(0.023, 0.023, 0.024, 6),
             mat(0x9badaf, 0.8),
           );
-          fastener.position.set(x + dx, 0.303, z + dz);
+          fastener.position.set(x + dx, 0.352, z + dz);
           scene.add(fastener);
         }
     }
-  for (const z of [-1.73, 1.73]) {
-    box([6.4, 0.009, 0.045], [0, 0, z], 0xa07b42);
-    for (let i = 0; i < 22; i++) {
-      const stripe = box(
-        [0.17, 0.009, 0.2],
-        [-3.02 + i * 0.285, 0, z],
-        i % 2 ? 0x26333b : 0x94713e,
-      );
-      stripe.rotation.y = -Math.PI / 4;
-    }
+  // One painted strip per side, with no overlapping little cubes or intersecting decals.
+  const paintCanvas = document.createElement("canvas");
+  paintCanvas.width = 256;
+  paintCanvas.height = 32;
+  const paintContext = paintCanvas.getContext("2d")!;
+  paintContext.fillStyle = "#bbaa73";
+  paintContext.fillRect(0, 0, 256, 32);
+  paintContext.fillStyle = "#343837";
+  for (let x = -32; x < 288; x += 64) {
+    paintContext.beginPath();
+    paintContext.moveTo(x, 0);
+    paintContext.lineTo(x + 32, 0);
+    paintContext.lineTo(x + 64, 32);
+    paintContext.lineTo(x + 32, 32);
+    paintContext.fill();
+  }
+  const paintMap = new T.CanvasTexture(paintCanvas);
+  paintMap.colorSpace = T.SRGBColorSpace;
+  paintMap.wrapS = T.RepeatWrapping;
+  paintMap.repeat.x = 5;
+  const paintMaterial = new T.MeshStandardMaterial({
+    map: paintMap,
+    roughness: 0.96,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  for (const z of [-1.92, 1.92]) {
+    const strip = new T.Mesh(new T.PlaneGeometry(9.4, 0.12), paintMaterial);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(1.1, -0.023, z);
+    strip.receiveShadow = true;
+    strip.name = "Painted test-cell boundary";
+    scene.add(strip);
   }
   // Support the attached transmission from below. The former test-brake
   // coupling occupied the very space now used by the clutch and gear trains.
@@ -118,13 +135,18 @@ export function workshop(scene: T.Scene | T.Group) {
   );
   statusLamp.position.set(4.48, 0.37, 0.19);
   scene.add(statusLamp);
-  const cableCurve = new T.CatmullRomCurve3([
-    new T.Vector3(3.25, 0.66, -0.25),
-    new T.Vector3(3.8, 0.15, -0.4),
-    new T.Vector3(3.55, 0.08, -1.6),
-    new T.Vector3(4.1, 0.08, -2.5),
-    new T.Vector3(4.9, 0.6, -3.5),
-  ]);
+  const cableCurve = new T.CatmullRomCurve3(
+    [
+      new T.Vector3(3.25, 0.66, -0.25),
+      new T.Vector3(3.8, 0.002, -0.4),
+      new T.Vector3(3.55, 0.002, -1.6),
+      new T.Vector3(4.1, 0.002, -2.5),
+      new T.Vector3(4.9, 0.6, -3.5),
+    ],
+    false,
+    "catmullrom",
+    0,
+  );
   scene.add(
     new T.Mesh(
       new T.TubeGeometry(cableCurve, 56, 0.027, 8, false),
@@ -222,4 +244,5 @@ export function workshop(scene: T.Scene | T.Group) {
   );
   sign.position.set(1.1, 3.42, -4.87);
   scene.add(sign);
+  testCellDetails(scene, cableCurve);
 }

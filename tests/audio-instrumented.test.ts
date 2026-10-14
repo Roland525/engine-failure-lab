@@ -234,6 +234,8 @@ describe("electrical starter and loaded gearbox audio", () => {
     expect(timeline.update(s, 0.2, false, 1).shift).toBe(0);
     expect(timeline.update(s, 0.2, false, 1).shift).toBe(0);
     Object.assign(s, { time: 2.4, shiftRemaining: 0, gear: 3 });
+    expect(timeline.update(s, 0.2, false, 1).shift).toBe(0);
+    Object.assign(s, { time: 2.5, clutch: 0.2 });
     expect(timeline.update(s, 0.2, false, 1).shift).toBeGreaterThan(0);
     expect(timeline.update(s, 0.2, false, 1).shift).toBe(0);
     timeline.update({ ...s, time: 1, shiftEvent: 0 }, 0.2, false, 1);

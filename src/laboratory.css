@@ -256,34 +256,145 @@ input[type="range"] {
   top: calc(var(--header-height) + var(--readings-height) + 66px);
   width: 164px;
 }
-.tool-modes { display: flex; justify-content: flex-end; gap: 4px; }
-.tool-modes button { width: 40px; height: 40px; padding: 0; background: #24282a; }
-.tool-modes .active { border-color: #a0d6c5; color: #a0d6c5; }
-#hammer-settings { margin-top: 7px; padding: 7px; background: #24282a; border: 1px solid #68696a; border-radius: 4px; display: grid; grid-template-columns: 1fr auto; font-size: 11px; gap: 4px; }
-#hammer-settings[hidden] { display: none; }
-#impact-target { min-width: 0; overflow-wrap: anywhere; }
-#hammer-settings input { grid-column: 1 / -1; width: 100%; height: 32px; min-height: 32px; }
-.driveline-readout { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; font-size: 11px; color: #aeb2b3; }
-.driveline-readout strong { font-size: 12px; color: #e9eded; }
-.driveline-readout strong.danger { color: #f18e78; }
-.tune-list { display: grid; gap: 7px; }
-.tune-list button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; min-height: 62px; gap: 5px; padding: 10px; }
-.tune-list small { white-space: normal; color: #b0b9b7; font-size: 12px; }
-.gearbox-packages { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-.gearbox-packages button { height: auto; min-height: 38px; padding: 8px; }
-.tune-list .active, .gearbox-packages .active { border-color: #a0d6c5; box-shadow: inset 3px 0 #a0d6c5; }
-.gear-health-strip { display: flex; flex-wrap: wrap; gap: 10px; font: 12px "IBM Plex Mono", monospace; padding: 12px 0; }
-.gear-health-strip .danger { color: #f18e78; }
+.tool-modes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.tool-modes button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: #24282a;
+}
+.tool-modes .active {
+  border-color: #a0d6c5;
+  color: #a0d6c5;
+}
+#hammer-settings {
+  margin-top: 7px;
+  padding: 7px;
+  background: #24282a;
+  border: 1px solid #68696a;
+  border-radius: 4px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 11px;
+  gap: 4px;
+}
+#hammer-settings[hidden] {
+  display: none;
+}
+#impact-target {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#hammer-settings input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+}
+.driveline-readout {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #aeb2b3;
+}
+.driveline-readout strong {
+  font-size: 12px;
+  color: #e9eded;
+}
+.driveline-readout strong.danger {
+  color: #f18e78;
+}
+.tune-list {
+  display: grid;
+  gap: 7px;
+}
+.tune-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  height: auto;
+  min-height: 62px;
+  gap: 5px;
+  padding: 10px;
+}
+.tune-list small {
+  white-space: normal;
+  color: #b0b9b7;
+  font-size: 12px;
+}
+.gearbox-packages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.gearbox-packages button {
+  height: auto;
+  min-height: 38px;
+  padding: 8px;
+}
+.tune-list .active,
+.gearbox-packages .active {
+  border-color: #a0d6c5;
+  box-shadow: inset 3px 0 #a0d6c5;
+}
+.gear-health-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font:
+    12px "IBM Plex Mono",
+    monospace;
+  padding: 12px 0;
+}
+.gear-health-strip .danger {
+  color: #f18e78;
+}
 @media (max-width: 700px) {
-  .impact-tools { right: 10px; top: 156px; width: 145px; }
-  .tool-modes button { width: 34px; height: 34px; min-height: 34px; }
-  .driveline-readout { font-size: 9px; }
-  .driveline-readout strong { font-size: 11px; }
+  .impact-tools {
+    right: 10px;
+    top: 156px;
+    width: 145px;
+  }
+  .tool-modes button {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+  .driveline-readout {
+    font-size: 9px;
+  }
+  .driveline-readout strong {
+    font-size: 11px;
+  }
 }
 @media (min-width: 701px) and (max-height: 540px) {
-  .impact-tools { top: 137px; right: 14px; width: 304px; display: flex; align-items: flex-start; gap: 7px; flex-direction: row-reverse; }
-  .impact-tools .tool-modes button { width: 34px; height: 34px; min-height: 34px; }
-  .impact-tools #hammer-settings { margin-top: 0; width: 183px; }
+  .impact-tools {
+    top: 137px;
+    right: 14px;
+    width: 304px;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    flex-direction: row-reverse;
+  }
+  .impact-tools .tool-modes button {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+  .impact-tools #hammer-settings {
+    margin-top: 0;
+    width: 183px;
+  }
 }
 .mechanical-state {
   bottom: calc(var(--cockpit-height) + 12px);
@@ -415,6 +526,34 @@ input[type="range"] {
   fill: #bbbcbd;
   font-size: 9px;
   letter-spacing: 0;
+}
+.dial .dial-label {
+  text-anchor: middle;
+  fill: #92a3aa;
+  font:
+    7px Arial,
+    sans-serif;
+  letter-spacing: 1px;
+}
+.dial .dial-number,
+.dial[aria-label="СПИДОМЕТР"] .dial-number {
+  text-anchor: middle;
+  fill: #ecf4ec;
+  font:
+    500 16px "IBM Plex Mono",
+    monospace;
+  letter-spacing: -0.8px;
+}
+.dial-readout {
+  fill: #080e12;
+  stroke: #31424a;
+  stroke-width: 0.7;
+}
+.dial[aria-label="СПИДОМЕТР"] .dial-label {
+  font-size: 7px;
+}
+.transmission-status:not(.damaged) {
+  display: none;
 }
 .dial-value {
   position: absolute;

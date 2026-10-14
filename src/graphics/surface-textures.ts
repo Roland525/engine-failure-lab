@@ -1,8 +1,9 @@
 import * as T from "three";
 
 export type Finish =
-  "cast" | "machined" | "steel" | "rubber" | "plastic" | "bronze";
+  "cast" | "machined" | "steel" | "rubber" | "plastic" | "bronze" | "painted";
 interface SurfaceTextures {
+  colorMap: T.DataTexture;
   normalMap: T.DataTexture;
   roughnessMap: T.DataTexture;
   normalStrength: number;
@@ -13,12 +14,13 @@ const profile: Record<
   Finish,
   { seed: number; repeat: number; strength: number }
 > = {
-  cast: { seed: 11, repeat: 6, strength: 0.085 },
-  machined: { seed: 23, repeat: 2, strength: 0.14 },
-  steel: { seed: 37, repeat: 2, strength: 0.12 },
-  bronze: { seed: 41, repeat: 2, strength: 0.13 },
-  rubber: { seed: 53, repeat: 4, strength: 0.045 },
-  plastic: { seed: 67, repeat: 4, strength: 0.03 },
+  cast: { seed: 11, repeat: 9, strength: 0.24 },
+  machined: { seed: 23, repeat: 8, strength: 0.07 },
+  steel: { seed: 37, repeat: 8, strength: 0.065 },
+  bronze: { seed: 41, repeat: 6, strength: 0.055 },
+  rubber: { seed: 53, repeat: 4, strength: 0.065 },
+  plastic: { seed: 67, repeat: 4, strength: 0.045 },
+  painted: { seed: 79, repeat: 6, strength: 0.05 },
 };
 
 function noise(x: number, y: number, seed: number) {
@@ -72,7 +74,9 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
   if (cached) return cached;
   const { seed, repeat, strength } = profile[finish];
   const heights = new Float32Array(size * size);
+  const finishVariation = new Float32Array(size * size);
   const normal = new Uint8Array(size * size * 4),
+    color = new Uint8Array(normal.length),
     roughness = new Uint8Array(normal.length);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
@@ -102,8 +106,18 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
         case "plastic":
           height = grain(x, y, 64, seed) * 0.7 + fine * 0.3;
           break;
+        case "painted":
+          height = medium * 0.75 + fine * 0.25;
+          break;
       }
-      heights[y * size + x] = height;
+      // Microscopic relief should modulate a highlight, not read as a second
+      // crumpled sheet. Cast pores retain a distinct but shallow amplitude;
+      // pressed, coated and moulded surfaces have much smaller height variation.
+      finishVariation[y * size + x] = height;
+      heights[y * size + x] =
+        0.5 +
+        (height - 0.5) *
+          (finish === "cast" ? 0.38 : finish === "rubber" ? 0.3 : 0.22);
     }
   const at = (x: number, y: number) =>
     heights[((y + size) % size) * size + ((x + size) % size)];
@@ -117,17 +131,29 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       normal[p + 1] = Math.round(((ny / length) * 0.5 + 0.5) * 255);
       normal[p + 2] = Math.round(((1 / length) * 0.5 + 0.5) * 255);
       normal[p + 3] = 255;
+      // Subtle pores and surface variation, without painting dirt into healthy
+      // geometry. The base tint still comes from the diagnostic material.
+      const albedo = Math.round(
+        (finish === "cast" ? 244 : 249) +
+          at(x, y) * (finish === "cast" ? 11 : 6),
+      );
+      color[p] = color[p + 1] = color[p + 2] = albedo;
+      color[p + 3] = 255;
       // StandardMaterial multiplies roughness by the map's green channel.
       // Keep this modulation close to unity so broad highlights retain the chosen physical finish.
-      const value = Math.round(202 + at(x, y) * 53);
+      // Polishing variation changes the highlight independently of pore depth.
+      // Attenuating physical relief must not flatten every roughness finish.
+      const value = Math.round(235 + finishVariation[y * size + x] * 20);
       roughness[p] = roughness[p + 1] = roughness[p + 2] = value;
       roughness[p + 3] = 255;
     }
   const surface = {
+    colorMap: texture(color, repeat, `${finish}:surface-albedo`),
     normalMap: texture(normal, repeat, `${finish}:micro-normal`),
     roughnessMap: texture(roughness, repeat, `${finish}:roughness`),
     normalStrength: strength,
   };
+  surface.colorMap.colorSpace = T.SRGBColorSpace;
   surfaces.set(finish, surface);
   return surface;
 }

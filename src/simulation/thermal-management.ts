@@ -21,7 +21,15 @@ export function stepThermalManagement(
     c.fan &&
     (s.batteryVoltage ?? 12.6) > 8 &&
     (s.coolantTemp > 98 || (s.fanSpeed > 0.2 && s.coolantTemp > 93));
-  s.fanSpeed = approach(s.fanSpeed, fanOn ? 1 : 0, 3, dt);
+  // Damage is reconstructed from recorded impacts; no second fan health/phase model.
+  let fanEfficiency = 1;
+  if (s.impacts?.length) {
+    for (const hit of s.impacts)
+      if (hit.target === "fan")
+        fanEfficiency -= Math.max(0, hit.energy - 8) / 400;
+    fanEfficiency = clamp(fanEfficiency);
+  }
+  s.fanSpeed = approach(s.fanSpeed, fanOn ? fanEfficiency : 0, 3, dt);
   const headExchange = (s.headTemp - s.coolantTemp) * 0.13 * volume;
   s.headTemp += (heat - headExchange - (s.headTemp - c.ambient) * 0.0025) * dt;
   s.blockTemp = approach(

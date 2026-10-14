@@ -31,3 +31,5 @@ try {
   app.append(notice);
 }
 import "./laboratory.css";
+import "./assembly-refinement.css";
+import "./compact-cockpit.css";

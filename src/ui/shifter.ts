@@ -2,7 +2,7 @@ export interface LeverPoint {
   x: number;
   y: number;
 }
-export const shifterMarkup = `<div id="shifter-plate" class="h-pattern physical-shifter"><svg viewBox="0 0 120 110" aria-hidden="true"><defs><linearGradient id="gate-metal" x2="1" y2="1"><stop stop-color="#bbc8cd"/><stop offset=".3" stop-color="#4e626b"/><stop offset=".6" stop-color="#99aab0"/><stop offset="1" stop-color="#3c505a"/></linearGradient><linearGradient id="shaft-metal"><stop stop-color="#7a919c"/><stop offset=".45" stop-color="#edf5f6"/><stop offset="1" stop-color="#6b828c"/></linearGradient></defs><rect x="4" y="4" width="112" height="102" rx="12" fill="url(#gate-metal)" stroke="#b3c0c5"/><rect x="9" y="9" width="102" height="92" rx="8" fill="#13212a"/><path d="M20 20V90M60 20V90M100 20V55M20 55h80" fill="none" stroke="#6d8390" stroke-width="11" stroke-linecap="round"/><path d="M20 20V90M60 20V90M100 20V55M20 55h80" fill="none" stroke="#071118" stroke-width="7" stroke-linecap="round"/><ellipse cx="60" cy="101" rx="21" ry="5" fill="#081117"/><path d="M40 100q20-22 40 0M43 100q17-16 34 0M46 100q14-10 28 0" fill="none" stroke="#485962" stroke-width="2"/><line id="lever-shaft" x1="60" y1="100" x2="60" y2="55" stroke="url(#shaft-metal)" stroke-width="7" stroke-linecap="round"/></svg><button id="gear-lever" class="gear-lever" aria-label="Рычаг коробки: N. Перетаскивай по пазам или нажми 1–5/N"><span class="knob-cap"><small>1 3 5<br>2 4 ·</small><b>N</b></span></button>${[1, 3, 5, 2, 4].map((n) => `<button data-action="gear" data-value="${n}" class="gear-gate gate-${n}" aria-label="Передача ${n}" aria-pressed="false">${n}</button>`).join("")}<button class="gear-neutral" data-action="gear" data-value="0" aria-label="Нейтральная передача" aria-pressed="true">N</button></div>`;
+export const shifterMarkup = `<div id="shifter-plate" class="h-pattern physical-shifter"><svg viewBox="0 0 120 110" aria-hidden="true"><defs><linearGradient id="gate-metal" x2="1" y2="1"><stop stop-color="#bbc8cd"/><stop offset=".3" stop-color="#4e626b"/><stop offset=".6" stop-color="#99aab0"/><stop offset="1" stop-color="#3c505a"/></linearGradient><linearGradient id="shaft-metal"><stop stop-color="#7a919c"/><stop offset=".45" stop-color="#edf5f6"/><stop offset="1" stop-color="#6b828c"/></linearGradient></defs><rect x="4" y="4" width="112" height="102" rx="12" fill="url(#gate-metal)" stroke="#b3c0c5"/><rect x="9" y="9" width="102" height="92" rx="8" fill="#13212a"/><path d="M20 20V90M60 20V90M100 20V55M20 55h80" fill="none" stroke="#6d8390" stroke-width="11" stroke-linecap="round"/><path d="M20 20V90M60 20V90M100 20V55M20 55h80" fill="none" stroke="#071118" stroke-width="7" stroke-linecap="round"/><circle cx="60" cy="55" r="16" fill="#081117" stroke="#475b64" stroke-width="2"/><circle cx="60" cy="55" r="11" fill="#253039" stroke="#61727c"/><line id="lever-shaft" x1="60" y1="55" x2="60" y2="55" stroke="url(#shaft-metal)" stroke-width="7" stroke-linecap="round"/></svg><button id="gear-lever" class="gear-lever" aria-label="Рычаг коробки: N. Перетаскивай по пазам или нажми 1–5/N"><span class="knob-cap"><small>1 3 5<br>2 4 ·</small><b>N</b></span></button>${[1, 3, 5, 2, 4].map((n) => `<button data-action="gear" data-value="${n}" class="gear-gate gate-${n}" aria-label="Передача ${n}" aria-pressed="false">${n}</button>`).join("")}<button class="gear-neutral" data-action="gear" data-value="0" aria-label="Нейтральная передача" aria-pressed="true">N</button></div>`;
 export function gatePoint(gear: number): LeverPoint {
   return {
     x: gear === 1 || gear === 2 ? 20 : gear === 5 ? 100 : 60,
@@ -38,6 +38,7 @@ export class GearLever {
   private point = gatePoint(0);
   private pointer?: number;
   private gear = 0;
+  private paintedAt = performance.now();
   constructor(
     private plate: HTMLElement,
     private knob: HTMLButtonElement,
@@ -65,10 +66,10 @@ export class GearLever {
       this.pointer = undefined;
       plate.classList.remove("dragging");
       this.choose(detentGear(this.point));
-      this.point = gatePoint(this.gear);
       this.paint();
     });
     const cancel = () => {
+      if (this.pointer === undefined) return;
       this.pointer = undefined;
       plate.classList.remove("dragging");
       this.point = gatePoint(this.gear);
@@ -106,11 +107,33 @@ export class GearLever {
       this.plate.classList.remove("dragging");
     }
     if (this.pointer === undefined) {
-      this.point = gatePoint(gear);
+      const now = performance.now();
+      const factor =
+        1 - Math.exp(-Math.min(0.1, (now - this.paintedAt) / 1000) * 22);
+      const end = gatePoint(gear);
+      // Cross between lanes through the neutral rail, then enter the detent.
+      const wanted =
+        Math.abs(end.x - this.point.x) > 0.5 &&
+        Math.abs(this.point.y - 55) > 0.5
+          ? { x: this.point.x, y: 55 }
+          : Math.abs(end.x - this.point.x) > 0.5
+            ? { x: end.x, y: 55 }
+            : end;
+      this.point = {
+        x: this.point.x + (wanted.x - this.point.x) * factor,
+        y: this.point.y + (wanted.y - this.point.y) * factor,
+      };
+      if (Math.hypot(wanted.x - this.point.x, wanted.y - this.point.y) < 0.5)
+        this.point = wanted;
+      this.paintedAt = now;
       this.paint();
+    } else {
+      this.paintedAt = performance.now();
     }
   }
   private paint() {
+    // Top-down projection of a fixed-length shaft pivoting in the central ball socket.
+    // Neutral is upright; its projected shaft is hidden by the knob.
     this.knob.style.left = `${(this.point.x / 120) * 100}%`;
     this.knob.style.top = `${(this.point.y / 110) * 100}%`;
     this.plate

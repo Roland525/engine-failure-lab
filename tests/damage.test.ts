@@ -217,6 +217,7 @@ describe("authored component damage", () => {
       const scene = Object.assign(Object.create(LabScene.prototype), {
         model: new EngineModel(),
         renderer: { shadowMap: {}, render() {} },
+        imageRenderer: { render() {} },
         scene: new T.Scene(),
         camera: new T.PerspectiveCamera(),
         controls: { update() {}, target: new T.Vector3() },

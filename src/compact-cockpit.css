@@ -1,0 +1,564 @@
+/* Layout owner for the compact cockpit. Keep the existing control bindings,
+   state styling and SVG instruments; reserve the larger central area for 3D. */
+:root {
+  --cockpit-height: 180px;
+  --header-height: 44px;
+  --readings-height: 42px;
+}
+.topbar {
+  background: #172024;
+  border-color: #35434a;
+}
+.readings {
+  background: #1c272c;
+  padding: 0 20px;
+}
+.aux-gauge {
+  height: 40px;
+  border-color: #39464c;
+}
+.aux-gauge svg {
+  width: 32px;
+  height: 32px;
+  left: 6px;
+  top: 4px;
+}
+.aux-gauge > span {
+  left: 48px;
+  top: 4px;
+  font-size: 10px;
+}
+.aux-gauge strong {
+  left: 48px;
+  top: 18px;
+  font-size: 16px;
+}
+.aux-gauge::after {
+  left: 104px;
+  bottom: 6px;
+  font-size: 10px;
+}
+.inventory-readings .reading {
+  height: 18px;
+}
+.inventory-readings .reading > span {
+  font-size: 10px;
+}
+.inventory-readings .reading strong {
+  font-size: 11px;
+}
+.cockpit.control-deck {
+  padding: 8px 20px;
+  background: linear-gradient(#202c31, #172126);
+  border-top: 1px solid #526168;
+}
+.cockpit-row {
+  height: 128px;
+  max-width: 1220px;
+  grid-template-columns: minmax(260px, 1.7fr) 94px 140px 144px minmax(
+      150px,
+      0.8fr
+    );
+  grid-template-rows: 128px;
+  gap: 16px;
+}
+.instrument-cluster {
+  height: 128px;
+}
+.dials {
+  height: 112px;
+  gap: 10px;
+}
+.dial {
+  flex: 0 1 114px;
+  width: 114px;
+  height: 112px;
+}
+.dial svg {
+  width: 112px;
+  height: 112px;
+}
+.dial .dial-number {
+  font-size: 18px;
+}
+.dial[aria-label="СПИДОМЕТР"] .dial-number {
+  font-size: 20px;
+}
+.warning-lamp svg {
+  width: 18px;
+  height: 18px;
+}
+.control-label {
+  font-size: 10px;
+  line-height: 12px;
+  margin-bottom: 2px;
+}
+.ignition-key {
+  width: 60px;
+  height: 60px;
+  background: #293a40;
+  border-color: #83999c;
+}
+.ignition-key svg.lucide {
+  width: 20px;
+  height: 20px;
+  flex-basis: 20px;
+}
+.ignition-key span {
+  font-size: 10px;
+}
+#starter-label {
+  height: 16px;
+  font-size: 9px;
+}
+.key-buttons button {
+  height: 32px;
+  min-height: 32px;
+  font-size: 10px;
+  padding: 3px 5px;
+}
+.key-buttons button:last-child {
+  flex-basis: 32px;
+}
+.shifter-module {
+  height: 128px;
+  padding: 0;
+}
+.physical-shifter {
+  width: 124px;
+  height: 104px;
+  margin: 0 auto;
+}
+.physical-shifter .gear-gate,
+.physical-shifter .gear-neutral {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+}
+#shift-feedback {
+  min-height: 12px;
+  font-size: 10px;
+  line-height: 12px;
+}
+.pedal-box {
+  height: 120px;
+  gap: 12px;
+  padding: 0;
+}
+.physical-pedal {
+  width: 62px;
+  height: 114px;
+}
+.physical-pedal .pedal-arm {
+  height: 32px;
+}
+.physical-pedal .pedal-pad {
+  height: 58px;
+  width: 44px;
+  background: linear-gradient(120deg, #6c838d, #31464f);
+  border-color: #a1b6ba;
+  box-shadow:
+    inset 0 1px 1px #dce8e333,
+    2px 3px 0 #0c161c;
+}
+.physical-pedal.accelerator .pedal-pad {
+  height: 68px;
+  width: 34px;
+}
+.pedal-caption {
+  font-size: 11px;
+}
+.cockpit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.cockpit-actions > button {
+  height: 36px;
+  min-height: 36px;
+  font-size: 11px;
+  padding: 4px 6px;
+  justify-content: center !important;
+}
+.cockpit-actions > button svg {
+  display: none;
+}
+.cockpit-actions > div {
+  grid-column: auto;
+}
+.cockpit-actions #pause,
+.cockpit-actions select {
+  min-height: 36px;
+  height: 36px;
+}
+.cockpit-actions:has(#report:not([hidden])) > div {
+  grid-column: 1 / 3;
+}
+.environment-row {
+  height: 30px;
+  margin-top: 5px;
+  padding-top: 4px;
+  gap: 20px;
+  border-color: #3e5058;
+  max-width: 1220px;
+}
+.environment-row .precise-throttle {
+  height: 28px;
+}
+.driveline-readout {
+  font-size: 10px;
+}
+.driveline-readout strong {
+  font-size: 12px;
+}
+.viewbar {
+  background: #1c292e;
+  border-color: #52666b;
+}
+.viewbar button.active {
+  background: #7ac6b7;
+  color: #122924;
+}
+.camera-tools button,
+.tool-modes button {
+  background: #1c292e;
+  border-color: #52666b;
+}
+.mechanical-state {
+  background: #1d2a2ee6;
+  border-color: #52666b;
+}
+
+@media (min-width: 701px) and (max-width: 1120px) {
+  .cockpit-row {
+    grid-template-columns: minmax(228px, 1.4fr) 90px 132px 124px minmax(
+        132px,
+        0.8fr
+      );
+    gap: 10px;
+  }
+  .aux-gauge svg {
+    display: none;
+  }
+  .aux-gauge > span,
+  .aux-gauge strong {
+    left: 10px;
+  }
+  .aux-gauge::after {
+    left: 65px;
+  }
+  .physical-pedal {
+    width: 56px;
+  }
+  .pedal-box {
+    gap: 8px;
+  }
+}
+@media (min-width: 701px) and (max-width: 900px) and (min-height: 541px) {
+  :root {
+    --cockpit-height: 224px;
+  }
+  .cockpit-row {
+    height: 170px;
+    grid-template-columns: minmax(220px, 1fr) 90px 132px 124px;
+    grid-template-rows: 128px 36px;
+    gap: 6px 10px;
+  }
+  .cockpit-actions {
+    grid-area: 2 / 1 / 3 / 5;
+    display: flex;
+    gap: 6px;
+  }
+  .cockpit-actions > button {
+    flex: 1;
+  }
+  .cockpit-actions > div {
+    flex: 0 0 120px;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --cockpit-height: 282px;
+    --header-height: 40px;
+    --readings-height: 40px;
+  }
+  .topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .readings {
+    padding: 0 4px;
+  }
+  .aux-gauge {
+    height: 38px;
+  }
+  .aux-gauge svg {
+    display: none;
+  }
+  .aux-gauge > span {
+    left: 5px;
+    top: 3px;
+    font-size: 8px;
+    max-width: 66px;
+  }
+  .aux-gauge strong {
+    left: 5px;
+    top: 17px;
+    font-size: 14px;
+  }
+  .aux-gauge::after {
+    left: auto;
+    right: 4px;
+    bottom: 5px;
+    font-size: 8px;
+  }
+  .viewbar,
+  .camera-tools {
+    top: 90px;
+  }
+  .impact-tools {
+    top: 132px;
+  }
+  .cockpit.control-deck {
+    padding: 8px 12px;
+  }
+  .cockpit-row {
+    height: 232px;
+    grid-template-columns: minmax(150px, 1fr) 110px;
+    grid-template-rows: 110px 78px 36px;
+    gap: 4px 8px;
+  }
+  .instrument-cluster {
+    grid-area: 1 / 1;
+    height: 110px;
+  }
+  .dials {
+    height: 90px;
+    gap: 3px;
+  }
+  .dial {
+    flex: 1 1 88px;
+    width: 88px;
+    height: 88px;
+  }
+  .dial svg {
+    width: 88px;
+    height: 88px;
+  }
+  .warning-lamp svg {
+    width: 16px;
+    height: 16px;
+  }
+  .ignition-module {
+    grid-area: 1 / 2;
+    height: 110px;
+    position: static;
+  }
+  .control-label {
+    display: none;
+  }
+  .ignition-key {
+    width: 60px;
+    height: 60px;
+  }
+  .shifter-module {
+    grid-area: 2 / 1;
+    width: 124px;
+    height: 78px;
+  }
+  .physical-shifter {
+    width: 100px;
+    height: 78px;
+    margin: 0 10px;
+  }
+  .physical-shifter .gear-gate,
+  .physical-shifter .gear-neutral {
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+  }
+  .pedal-box {
+    grid-area: 2 / 2;
+    height: 78px;
+    gap: 6px;
+  }
+  .physical-pedal {
+    width: 50px;
+    height: 78px;
+  }
+  .physical-pedal .pedal-arm {
+    height: 19px;
+    width: 7px;
+  }
+  .physical-pedal .pedal-pad {
+    width: 34px;
+    height: 42px;
+  }
+  .physical-pedal.accelerator .pedal-pad {
+    width: 28px;
+    height: 48px;
+  }
+  .pedal-caption {
+    font-size: 10px;
+    padding-top: 4px;
+  }
+  .cockpit-actions {
+    grid-area: 3 / 1 / 4 / 3;
+    display: flex;
+    gap: 4px;
+  }
+  .cockpit-actions > button {
+    height: 36px;
+    min-height: 36px;
+    font-size: 10px;
+  }
+  .cockpit-actions > div {
+    flex: 0 0 78px;
+  }
+  .environment-row {
+    height: 32px;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 28px;
+    gap: 8px;
+    margin-top: 3px;
+    padding-top: 4px;
+  }
+  .environment-row .pedal.precise-throttle {
+    height: 28px;
+  }
+  .environment-row .pedal span {
+    font-size: 9px;
+  }
+  .environment-row .pedal input {
+    height: 20px;
+  }
+  .driveline-readout {
+    font-size: 8px;
+  }
+  .driveline-readout strong {
+    font-size: 10px;
+  }
+  .thermal-legend {
+    top: 132px;
+  }
+  .drawer {
+    top: 44px;
+  }
+}
+@media (max-height: 540px) and (min-width: 701px) {
+  :root {
+    --cockpit-height: 150px;
+    --header-height: 36px;
+    --readings-height: 34px;
+  }
+  .aux-gauge {
+    height: 32px;
+  }
+  .aux-gauge svg {
+    display: none;
+  }
+  .aux-gauge > span {
+    left: 8px;
+    top: 2px;
+    font-size: 8px;
+  }
+  .aux-gauge strong {
+    left: 8px;
+    top: 13px;
+    font-size: 13px;
+  }
+  .aux-gauge::after {
+    left: 56px;
+    bottom: 4px;
+    font-size: 8px;
+  }
+  .cockpit.control-deck {
+    padding: 5px 14px;
+  }
+  .cockpit-row {
+    height: 104px;
+    grid-template-columns: 212px 90px 122px 110px 1fr;
+    grid-template-rows: 104px;
+    gap: 8px;
+  }
+  .instrument-cluster {
+    height: 104px;
+  }
+  .dials {
+    height: 88px;
+  }
+  .dial {
+    width: 88px;
+    height: 88px;
+    flex-basis: 88px;
+  }
+  .dial svg {
+    width: 86px;
+    height: 86px;
+  }
+  .control-label {
+    display: none;
+  }
+  .ignition-key {
+    width: 54px;
+    height: 54px;
+  }
+  #starter-label {
+    height: 15px;
+    font-size: 8px;
+  }
+  .shifter-module {
+    height: 104px;
+  }
+  .physical-shifter {
+    width: 100px;
+    height: 90px;
+  }
+  .pedal-box,
+  .physical-pedal {
+    height: 96px;
+  }
+  .physical-pedal {
+    width: 50px;
+  }
+  .physical-pedal .pedal-arm {
+    height: 23px;
+  }
+  .physical-pedal .pedal-pad {
+    height: 46px;
+    width: 34px;
+  }
+  .physical-pedal.accelerator .pedal-pad {
+    height: 54px;
+    width: 28px;
+  }
+  .cockpit-actions {
+    display: grid;
+    grid-area: auto;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .cockpit-actions > button,
+  .cockpit-actions #pause,
+  .cockpit-actions select {
+    height: 32px;
+    min-height: 32px;
+    font-size: 10px;
+  }
+  .cockpit-actions > div {
+    grid-column: 2;
+  }
+  .environment-row {
+    height: 28px;
+    margin-top: 4px;
+    padding-top: 3px;
+  }
+  .viewbar,
+  .camera-tools {
+    top: 78px;
+  }
+  .impact-tools,
+  .thermal-legend {
+    top: 120px;
+  }
+}

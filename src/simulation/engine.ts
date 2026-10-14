@@ -10,7 +10,11 @@ import { clamp, approach } from "../core/math";
 import { defaultSetup, oilGrades, factor, failures } from "../data/catalog";
 import { stepDrivetrain } from "./drivetrain";
 import { stepElectrical } from "./electrical";
-import { freshTransmission, shiftTransmission } from "./transmission";
+import {
+  freshTransmission,
+  revMatchTarget,
+  shiftTransmission,
+} from "./transmission";
 import { stepAirManagement } from "./air-management";
 import { stepThermalManagement } from "./thermal-management";
 import { lowOilPressure } from "../core/engine-readings";
@@ -370,12 +374,35 @@ export class Engine {
       ((s.turboAngle ?? 0) + s.turboRotorSpeed * dt) % (Math.PI * 2);
     s.afr = c.afr;
     s.throttle = clamp(this.throttle);
-    const startingDrive = this.starter && s.status !== "RUNNING";
-    const waitingForGas = s.gear > 0 && s.speedKph < 3 && this.throttle < 0.025;
+    const startingDrive = this.starter;
+    const idleDrive = s.gear > 0 && this.throttle < 0.025 && s.speedKph < 9;
+    // The controller holds the car against the brake. With the brake released,
+    // first and second progressively take up the bite point at idle. RPM feedback
+    // backs off before a stall; higher gears still require a deliberate launch.
+    let clutchTarget = 0;
+    if (idleDrive) {
+      clutchTarget =
+        this.brake > 0.05 || s.gear > 2 || s.status !== "RUNNING"
+          ? 1
+          : 1 - clamp((s.rpm - 620) / 850, 0.04, 0.4);
+    } else if (s.gear > 0 && s.speedKph < 9) {
+      // Build torque before taking up the clutch. Holding both pedals permits
+      // the existing gearbox overload experiment and heats the slipping clutch.
+      const launchRpm =
+        this.brake > 0.5 && this.throttle > 0.8
+          ? 4800
+          : 1050 + this.throttle * 1500;
+      clutchTarget = clamp((launchRpm - s.rpm) / 1800, 0, 0.9);
+    }
     s.automaticClutch =
-      (s.shiftRemaining ?? 0) > 0 || startingDrive || waitingForGas
+      (s.shiftRemaining ?? 0) > 0 || startingDrive
         ? 1
-        : Math.max(0, (s.automaticClutch ?? 0) - dt * 3);
+        : (s.automaticClutch ?? 0) +
+          (clutchTarget - (s.automaticClutch ?? 0)) *
+            (1 -
+              Math.exp(
+                -dt * (clutchTarget > (s.automaticClutch ?? 0) ? 30 : 6),
+              ));
     s.clutch = Math.max(
       clamp(this.clutch),
       s.automaticClutch,
@@ -493,7 +520,13 @@ export class Engine {
       running &&
       this.throttle < 0.015 &&
       s.rpm > (s.idleTargetRpm ?? 1200) + 450;
+    const shiftTargetRpm = revMatchTarget(s);
+    const shiftTorqueCut =
+      running &&
+      shiftTargetRpm !== undefined &&
+      s.rpm > Math.max(s.idleTargetRpm ?? 850, shiftTargetRpm) + 80;
     s.fuelCut =
+      shiftTorqueCut ||
       s.overrunCut ||
       (running &&
         c.limiter > 0 &&
@@ -589,6 +622,9 @@ export class Engine {
       dt,
       c.clutchHealth ?? 1,
       clamp((c.gearboxLeak ?? 0) + (s.impactLeaks?.gearbox ?? 0)),
+      running
+        ? indicated - s.friction - air.pumping - air.accessory - air.dyno
+        : -(350 + s.rpm * 1.8) / rpmPerTorqueSecond,
     );
     if (running) {
       const resistance = s.friction + air.pumping + air.accessory + air.dyno;
@@ -649,7 +685,9 @@ export class Engine {
     );
     s.turboTemp = approach(
       s.turboTemp,
-      c.ambient + (s.exhaustTemp - c.ambient) * 0.72,
+      c.ambient +
+        (s.exhaustTemp - c.ambient) * 0.72 +
+        Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 90,
       0.1,
       dt,
     );
@@ -700,6 +738,7 @@ export class Engine {
       s.health.turbo = clamp(
         s.health.turbo -
           (Math.max(0, s.turboTemp - 650 * factor(c, "turbo")) * 0.00003 +
+            Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 0.004 +
             (s.boost > 0.1 ? Math.max(0, 1 - s.oilPressure) * 0.008 : 0)) *
             dt,
       );

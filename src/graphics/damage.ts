@@ -8,6 +8,7 @@ import { rupturedCastWall } from "./casting-fracture";
 
 interface DamageRig extends EngineRig {
   group: T.Group;
+  powertrain?: T.Group;
   zones: Zone[];
 }
 interface ChangedPart {
@@ -152,7 +153,7 @@ class DamageEvent {
   private vector = new T.Vector3();
   constructor(private rig: DamageRig) {
     this.group.name = "Retained authored component damage";
-    rig.group.add(this.group);
+    (rig.powertrain ?? rig.group).add(this.group);
   }
 
   /** The failed mechanism coasts briefly to an authored stop; derived solely
@@ -170,7 +171,7 @@ class DamageEvent {
 
   private deform(
     mesh: T.Mesh,
-    move: (p: T.Vector3) => void,
+    move: (p: T.Vector3, vertex: number) => void,
     tint?: number,
     source = mesh.geometry,
     activation = 0,
@@ -182,7 +183,7 @@ class DamageEvent {
     const end = start.slice();
     for (let i = 0; i < end.length; i += 3) {
       this.vector.set(start[i], start[i + 1], start[i + 2]);
-      move(this.vector);
+      move(this.vector, i / 3);
       end[i] = this.vector.x;
       end[i + 1] = this.vector.y;
       end[i + 2] = this.vector.z;
@@ -301,16 +302,28 @@ class DamageEvent {
     for (const zone of r.zones) {
       const rib = zone.mesh,
         dx = rib.position.x - x;
+      const support = !!rib.userData.rodRuptureSupport;
       if (
         zone.zone !== "block" ||
         !zone.detail ||
         rib.position.z < 0.69 ||
-        Math.abs(dx) >= 0.245 ||
-        rib.geometry.type !== "RoundedBoxGeometry" ||
+        (!support && Math.abs(dx) >= 0.245) ||
+        (!support && rib.geometry.type !== "RoundedBoxGeometry") ||
         rib.position.y < 1.6
       )
         continue;
-      const halfHeight = 0.215 * Math.sqrt(1 - (dx / 0.245) ** 2);
+      rib.geometry.computeBoundingBox();
+      const bounds = rib.geometry.boundingBox!;
+      const nearDx = Math.max(
+        bounds.min.x + dx,
+        Math.min(bounds.max.x + dx, 0),
+      );
+      if (support && Math.abs(nearDx) >= 0.28) continue;
+      // A broad diagonal web can cross the opening while its centre sits
+      // outside it. Use the closest edge and a conservative jagged-wall margin.
+      const halfHeight = support
+        ? 0.25 * Math.sqrt(1 - (nearDx / 0.28) ** 2)
+        : 0.215 * Math.sqrt(1 - (dx / 0.245) ** 2);
       const top = splitBeam(
         rib.geometry,
         true,
@@ -326,6 +339,44 @@ class DamageEvent {
       top.dispose();
       bottom.dispose();
       stubs.dispose();
+    }
+
+    if (index === 0) {
+      // The rod exits behind the relocated filter adapter. Its mounting casting
+      // breaks with that wall; the connected service module drops onto the bed.
+      // Flexible branches keep their engine-side socket and stretch towards it.
+      const displacement = new T.Vector3(-0.55, -0.89, 0.45);
+      for (const zone of r.zones) {
+        const part = zone.mesh;
+        if (!part.userData.rodServiceModule) continue;
+        const local = displacement
+          .clone()
+          .applyQuaternion(part.quaternion.clone().invert());
+        const uv = part.geometry.getAttribute("uv"),
+          flex = part.userData.rodServiceFlex;
+        let length = 0;
+        if (flex)
+          for (let i = 0; i < uv.count; i++)
+            length = Math.max(length, uv.getX(i));
+        this.deform(
+          part,
+          (point, vertex) => {
+            const along = flex
+              ? T.MathUtils.clamp(
+                  uv.getX(vertex) / Math.max(length, 1e-6),
+                  0,
+                  1,
+                )
+              : 1;
+            const weight = flex === "first" ? 1 - smooth(along) : smooth(along);
+            point.addScaledVector(local, weight);
+          },
+          0x59605d,
+          part.geometry,
+          0.48,
+          0.45,
+        );
+      }
     }
 
     const liner = r.sleeves[index];
@@ -655,6 +706,10 @@ class DamageEvent {
           m.dispose();
       }
       part.mesh.geometry = part.original;
+      if (part.mesh instanceof T.InstancedMesh) {
+        part.mesh.computeBoundingBox();
+        part.mesh.computeBoundingSphere();
+      }
       part.mesh.material = part.material;
       part.mesh.visible = part.visible;
     }
@@ -732,7 +787,12 @@ class DamageEvent {
         p.needsUpdate = true;
         if (part.deformed) part.geometry.computeVertexNormals();
         part.geometry.computeBoundingSphere();
+        part.geometry.computeBoundingBox();
         part.amount = progress;
+      }
+      if (!covered.has(part.mesh) && part.mesh instanceof T.InstancedMesh) {
+        part.mesh.computeBoundingBox();
+        part.mesh.computeBoundingSphere();
       }
     }
     this.amount = amount;
@@ -841,7 +901,7 @@ class DamageEvent {
           .set(0.14, 0.04, 0)
           .applyAxisAngle(rotorAxis, (j * Math.PI * 2) / 11);
         this.rig.turboRotor.localToWorld(this.vector);
-        this.rig.group.worldToLocal(this.vector);
+        this.group.worldToLocal(this.vector);
         tip.position.copy(this.vector);
         tip.position.x += Math.sin(j) * t * 0.4;
         tip.position.z -= t * 0.45;
@@ -876,7 +936,7 @@ export class ComponentDamage {
   private activeFaults: Failure[] = [];
   constructor(private rig: DamageRig) {
     this.group.name = "Persistent physical damage history";
-    rig.group.add(this.group);
+    (rig.powertrain ?? rig.group).add(this.group);
   }
   private history(s: EngineState) {
     const faultState = s as EngineState & { faults?: Failure[] };

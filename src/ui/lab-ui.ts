@@ -5,14 +5,20 @@ import type {
   LabEvent,
   View,
 } from "../core/types";
-import { lowOilPressure } from "../core/engine-readings";
+import { lowOilPressure, weakestEnginePart } from "../core/engine-readings";
 import { layout } from "./layout";
 import { failures } from "../data/catalog";
 import { boundedInput } from "./numeric-controls";
 import { diagnoseCylinder } from "./diagnosis";
 import { warningLabels } from "./labels";
 import { bindHoldControl } from "./hold-controls";
-import { dashboardState, gaugeAngle } from "./instruments";
+import {
+  dashboardState,
+  dialScale,
+  gaugeAngle,
+  NeedleDynamics,
+  tachometerScale,
+} from "./instruments";
 import { GearLever } from "./shifter";
 import { updateAuxiliaryInstruments } from "./aux-instruments";
 import { tunes, gearboxTunes } from "../data/tuning";
@@ -58,6 +64,8 @@ export class LabUI {
   private lastTime = -Infinity;
   private toastTimer = 0;
   private lever: GearLever;
+  private needles = new NeedleDynamics();
+  private tachMaximum = 8000;
   constructor(private action: (a: string, v?: string) => void) {
     document.getElementById("app")!.innerHTML = layout;
     this.root = this.el("lab");
@@ -143,6 +151,16 @@ export class LabUI {
   }
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
+    const scale = tachometerScale(setup);
+    this.tachMaximum = scale.maximum;
+    this.el("tach-needle")
+      .closest("svg")!
+      .querySelector(".dial-scale")!.innerHTML = dialScale(
+      "tach",
+      scale.maximum,
+      scale.maximum / 1000,
+      scale.redline,
+    );
     for (const id of [
       "ambient",
       "oil",
@@ -312,6 +330,23 @@ export class LabUI {
     this.el("failure-panel").hidden = true;
     this.el("replay-transport").hidden = true;
   }
+  animateInstruments(
+    s: EngineState,
+    dt: number,
+    paused: boolean,
+    replay: boolean,
+  ) {
+    const values = this.needles.update(s, dt, paused);
+    this.el("tach-needle").setAttribute(
+      "transform",
+      `rotate(${gaugeAngle(values.rpm, this.tachMaximum)} 90 90)`,
+    );
+    this.el("speedo-needle").setAttribute(
+      "transform",
+      `rotate(${gaugeAngle(values.speed, 240)} 90 90)`,
+    );
+    this.lever.update(s.pendingGear ?? s.gear ?? 0, replay);
+  }
   update(
     s: EngineState,
     events: LabEvent[],
@@ -340,6 +375,15 @@ export class LabUI {
     this.el("status").dataset.state = s.status;
     this.el("report").hidden = !s.failure && !replay;
     this.text("rpm", Math.round(s.rpm).toLocaleString("ru"));
+    this.el("rpm")
+      .closest("svg")
+      ?.setAttribute("aria-label", `Обороты: ${Math.round(s.rpm)} об/мин`);
+    this.el("vehicle-speed")
+      .closest("svg")
+      ?.setAttribute(
+        "aria-label",
+        `Скорость: ${Math.round(s.speedKph ?? 0)} км/ч`,
+      );
     this.text("oil-pressure", s.oilPressure.toFixed(1));
     this.text("oil-temp", Math.round(s.oilTemp).toString());
     this.text("head-temp", Math.round(s.headTemp).toString());
@@ -353,14 +397,6 @@ export class LabUI {
     );
     this.text("vehicle-speed", Math.round(s.speedKph ?? 0).toString());
     const dashboard = dashboardState(s, ignition);
-    this.el("tach-needle").setAttribute(
-      "transform",
-      `rotate(${gaugeAngle(s.rpm, 12000)} 90 90)`,
-    );
-    this.el("speedo-needle").setAttribute(
-      "transform",
-      `rotate(${gaugeAngle(s.speedKph ?? 0, 240)} 90 90)`,
-    );
     for (const lamp of [
       "oil",
       "battery",
@@ -392,7 +428,6 @@ export class LabUI {
         ? `Сцепление ${Math.round((s.transmission?.clutch ?? 1) * 100)}%`
         : `КПП ${Math.round(s.gearboxTemp)}°`,
     );
-    this.lever.update(s.pendingGear ?? s.gear ?? 0, replay);
     this.root
       .querySelectorAll<HTMLButtonElement>('[data-action="gear"]')
       .forEach((button) => {
@@ -411,7 +446,13 @@ export class LabUI {
           : s.gear && (s.transmission?.gears[s.gear - 1] ?? 1) < 0.12
             ? "Нет тяги · зубья срезаны"
             : s.gear
-              ? `${s.gear}-я передача`
+              ? s.speedKph < 9 && s.throttle < 0.025 && s.status === "RUNNING"
+                ? s.brake > 0.05
+                  ? `${s.gear} · удержание`
+                  : s.gear < 3
+                    ? `${s.gear} · ползущий ход`
+                    : `${s.gear} · дай газ`
+                : `${s.gear}-я передача`
               : "Нейтраль",
     );
     this.el("shift-feedback").classList.toggle(
@@ -480,6 +521,10 @@ export class LabUI {
       s.rpm > 20 ? `${Math.round(lubrication * 100)}%` : "нет потока",
     );
     this.text("integrity-value", `${Math.round((1 - s.wear) * 100)}%`);
+    const worn = weakestEnginePart(s);
+    this.el("integrity-value").title = worn
+      ? `${worn.label}: остаток ресурса ${Math.round(worn.health * 100)}%. Повреждения сохраняются до ремонта.`
+      : "Остаток ресурса самой изношенной детали двигателя";
     (this.el("lubrication-meter") as HTMLMeterElement).value = lubrication;
     (this.el("integrity-meter") as HTMLMeterElement).value = 1 - s.wear;
     this.text(
@@ -488,8 +533,8 @@ export class LabUI {
         ? "Механизм заклинен"
         : s.faults?.length
           ? `${s.activeCylinders}/4 цилиндра · повреждения сохраняются`
-          : s.wear > 0.1
-            ? "Растёт износ · проверь узел"
+          : worn
+            ? `${worn.label} · ресурс ${Math.round(worn.health * 100)}%`
             : s.rpm > 400 && lubrication < 0.4
               ? "Недостаточная подача масла"
               : "4 цилиндра · мотор исправен",

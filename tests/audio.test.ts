@@ -298,10 +298,15 @@ describe("inline-four PCM audio", () => {
     );
   });
 
-  it("cuts combustion in distinct rhythmic limiter gaps", () => {
+  it("keeps legacy limiter-only audio frames rhythmic", () => {
     const cut = state(7200);
     cut.fuelCut = true;
-    const { left } = render(cut, 1);
+    const frame = new Audio.AudioTimeline().update(cut, 1, false, 1);
+    delete frame.combustionCut;
+    const synth = new Audio.EngineSynth(48000);
+    synth.setFrame(frame);
+    const left = new Float32Array(96000);
+    synth.render(left, new Float32Array(left.length));
     const windows: number[] = [];
     for (let i = 24000; i < left.length - 480; i += 480)
       windows.push(rms(left, i, i + 480));

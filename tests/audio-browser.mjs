@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import fs from "node:fs/promises";
-import { transform } from "esbuild";
+import { build } from "esbuild";
 
 const origin = process.env.AUDIO_ORIGIN ?? "http://127.0.0.1:5173";
 const browser = await chromium.launch({
@@ -21,19 +21,18 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 // Exercise the shipped shape too: helper closures introduced by transpilation
 // or minification must never leak into the serialized worklet function.
-const compiled = await transform(
-  await fs.readFile("src/audio/engine-audio.ts", "utf8"),
-  {
-    loader: "ts",
-    target: "es2022",
-    format: "esm",
-    minify: true,
-  },
-);
+const compiled = await build({
+  entryPoints: ["src/audio/engine-audio.ts"],
+  bundle: true,
+  write: false,
+  target: "es2022",
+  format: "esm",
+  minify: true,
+});
 await page.route(`${origin}/audio-module.js`, (route) =>
   route.fulfill({
     contentType: "application/javascript",
-    body: compiled.code,
+    body: compiled.outputFiles[0].text,
   }),
 );
 await page.route(`${origin}/audio-check`, (route) =>

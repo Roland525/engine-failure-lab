@@ -1,6 +1,18 @@
 import type { EngineState, Setup, TransmissionState } from "../core/types";
 import { approach, clamp } from "../core/math";
 export const gearRatios = [0, 3.6, 2.15, 1.45, 1.05, 0.82];
+/** Automatic clutch transition, expressed in the existing recorded state. */
+export function revMatchTarget(s: EngineState) {
+  const ratio =
+    gearRatios[s.pendingGear ?? s.gear] * (s.transmission?.finalDrive ?? 4.1);
+  if (
+    s.speedKph <= 9 ||
+    ratio <= 0 ||
+    !((s.shiftRemaining ?? 0) > 0 || (s.automaticClutch ?? 0) > 0.025)
+  )
+    return undefined;
+  return (((s.speedKph / 3.6 / 0.31) * 60) / (Math.PI * 2)) * ratio;
+}
 export function freshTransmission(setup: Setup): TransmissionState {
   const oilLevel = setup.gearboxOil ?? 2;
   const gears = Array(5).fill(1);
@@ -29,10 +41,11 @@ export function shiftTransmission(s: EngineState, target: number) {
   const box = s.transmission;
   if (!box) return 0.28;
   const wheelRpm = ((s.speedKph / 3.6 / 0.31) * 60) / (2 * Math.PI);
-  const mismatch = Math.abs(
-    s.rpm - wheelRpm * gearRatios[target] * (box.finalDrive ?? 4.1),
-  );
-  box.shock = target > 0 ? clamp((mismatch - 1700) / 6000) : 0;
+  const targetRpm = wheelRpm * gearRatios[target] * (box.finalDrive ?? 4.1);
+  // Normal RPM differences are the synchronizer's job. A deliberate gear
+  // selection demanding an engine overspeed is the damaging mismatch.
+  const overspeed = targetRpm - Math.max(8000, s.rpm);
+  box.shock = target > 0 ? clamp((overspeed - 1700) / 6000) : 0;
   box.shiftShock = box.shock;
   // Selection wears a synchronizer; severe speed mismatch also stresses teeth.
   if (target > 0 && s.speedKph > 10) {

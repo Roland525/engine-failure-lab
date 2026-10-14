@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { surfaceTextures, type Finish } from "./surface-textures";
+import { physicalSurfaceUV } from "./surface-uv";
 export type { Finish } from "./surface-textures";
 
 export type ZoneName =
@@ -28,13 +29,22 @@ export interface Zone {
 }
 export type Point = [number, number, number];
 const finishes: Record<Finish, [number, number]> = {
-  cast: [0.62, 0.73],
-  machined: [0.92, 0.27],
-  steel: [0.9, 0.43],
+  cast: [0.8, 0.55],
+  machined: [0.96, 0.27],
+  steel: [0.9, 0.4],
   rubber: [0, 0.94],
-  plastic: [0, 0.56],
+  plastic: [0, 0.61],
   bronze: [0.9, 0.38],
+  painted: [0.06, 0.42],
 };
+
+function finishResponse(finish: Finish, zone: ZoneName): [number, number] {
+  // The cast iron exhaust is oxidised and porous; aluminium castings retain
+  // broader metallic highlights. Keep the distinction through diagnostics.
+  return finish === "cast" && zone === "exhaust"
+    ? [0.63, 0.72]
+    : finishes[finish];
+}
 
 /** One geometry per shape and one material per diagnostic zone/finish. */
 export class AssemblyBuilder {
@@ -68,6 +78,7 @@ export class AssemblyBuilder {
         }
         g.setAttribute("uv", new T.BufferAttribute(uv, 2));
       }
+      physicalSurfaceUV(g);
       this.geometries.set(key, g);
     }
     return g;
@@ -83,19 +94,30 @@ export class AssemblyBuilder {
     const key = [color, zone, finish, cylinder, shell, detail].join(":");
     let m = this.materials.get(key);
     if (!m) {
-      const [metalness, roughness] = finishes[finish];
+      const [metalness, roughness] = finishResponse(finish, zone);
       const surface = surfaceTextures(finish);
       const normalStrength =
         surface.normalStrength * (finish === "machined" ? 0.35 : 1);
-      m = new T.MeshStandardMaterial({
+      const parameters: T.MeshStandardMaterialParameters = {
         color,
         metalness,
         roughness,
-        envMapIntensity: finish === "machined" ? 1 : 0.75,
+        envMapIntensity: finish === "machined" ? 1.15 : 0.9,
+        map: surface.colorMap,
         normalMap: surface.normalMap,
         normalScale: new T.Vector2(normalStrength, normalStrength),
         roughnessMap: surface.roughnessMap,
-      });
+      };
+      m =
+        finish === "painted"
+          ? new T.MeshPhysicalMaterial({
+              ...parameters,
+              clearcoat: 0.32,
+              clearcoatRoughness: 0.32,
+            })
+          : new T.MeshStandardMaterial(parameters);
+      if (m instanceof T.MeshPhysicalMaterial)
+        m.userData.baseClearcoat = m.clearcoat;
       this.materials.set(key, m);
     }
     return m;
@@ -120,8 +142,22 @@ export class AssemblyBuilder {
     mesh.receiveShadow = true;
     mesh.userData.cylinder = cylinder;
     mesh.userData.zone = zone;
+    mesh.userData.impactMaterial =
+      finish === "plastic" || finish === "rubber"
+        ? "plastic"
+        : zone === "oil" || zone === "coolant"
+          ? "thin"
+          : finish === "cast"
+            ? "cast"
+            : "steel";
+    mesh.userData.impactThickness =
+      mesh.userData.impactMaterial === "thin"
+        ? 1.2
+        : mesh.userData.impactMaterial === "plastic"
+          ? 3
+          : 5;
     parent.add(mesh);
-    const [metalness, roughness] = finishes[finish];
+    const [metalness, roughness] = finishResponse(finish, zone);
     this.zones.push({
       mesh,
       zone,
@@ -233,8 +269,16 @@ export class AssemblyBuilder {
     const curve = new T.CatmullRomCurve3(
       points.map((p) => new T.Vector3(...p)),
     );
+    const geometry = new T.TubeGeometry(curve, 48, radius, 12, false);
+    const uv = geometry.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(
+        i,
+        uv.getX(i) * curve.getLength(),
+        uv.getY(i) * Math.PI * 2 * radius,
+      );
     return this.mesh(
-      new T.TubeGeometry(curve, 48, radius, 10, false),
+      geometry,
       [0, 0, 0],
       color,
       zone,

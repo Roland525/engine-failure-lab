@@ -1,4 +1,5 @@
 import type { EngineState, Status, FailureType, Failure } from "../core/types";
+import { revMatchTarget } from "../simulation/transmission";
 export type DamageSound =
   | FailureType
   | "gear"
@@ -20,6 +21,8 @@ export interface AudioFrame {
   knock: number;
   dry: number;
   limiter: boolean;
+  /** Actual ECU cut; absent on legacy audio frames with a synthetic limiter gate. */
+  combustionCut?: boolean;
   volume: number;
   audible: boolean;
   impact: number;
@@ -153,10 +156,23 @@ export class AudioTimeline {
         this.pendingShift = this.shiftHighWater >= 0 && !paused && volume > 0;
         this.shiftHighWater = shiftEvent;
       }
-      if (this.pendingShift && (mechanical.shiftRemaining ?? 0) <= 0) {
+      if (
+        this.pendingShift &&
+        s.gear === 0 &&
+        (mechanical.shiftRemaining ?? 0) <= 0
+      )
+        this.pendingShift = false;
+      if (
+        this.pendingShift &&
+        (mechanical.shiftRemaining ?? 0) <= 0 &&
+        s.clutch <= 0.3
+      ) {
         shift =
           s.rpm > 0 && !mechanical.seized
-            ? 0.55 + (s.transmission?.shiftShock ?? 0) * 0.45
+            ? 0.14 +
+              Math.min(1, Math.abs(s.transmission?.inputTorque ?? 0) / 450) *
+                0.24 +
+              (s.transmission?.shiftShock ?? 0) * 0.45
             : 0;
         this.pendingShift = false;
       }
@@ -187,13 +203,21 @@ export class AudioTimeline {
         hit.time >= (this.highWater < 0 ? s.time - 0.05 : this.highWater)
       ) {
         const strength = 0.2 + hit.energy / 250;
+        const material =
+          hit.material ??
+          (["oil", "coolant"].includes(hit.target)
+            ? "thin"
+            : ["head", "block", "turbo", "gearbox"].includes(hit.target)
+              ? "cast"
+              : "steel");
         impact = Math.max(impact, strength);
         damageEvents.push({
-          kind: ["oil", "coolant"].includes(hit.target)
-            ? "hammer-sheet"
-            : ["head", "block", "turbo", "gearbox"].includes(hit.target)
-              ? "hammer-cast"
-              : "hammer-steel",
+          kind:
+            material === "thin" || material === "plastic"
+              ? "hammer-sheet"
+              : material === "cast"
+                ? "hammer-cast"
+                : "hammer-steel",
           strength,
         });
       }
@@ -238,9 +262,22 @@ export class AudioTimeline {
     const clutchSlip = engaged
       ? gearLoad * Math.min(1, Math.abs(s.rpm - drivenRpm) / 1800)
       : 0;
+    const matching = revMatchTarget(s) !== undefined;
+    const shiftingUp =
+      (s.shiftRemaining ?? 0) > 0 &&
+      (s.pendingGear ?? 0) > s.gear &&
+      s.gear > 0;
     return {
       rpm: Math.max(0, Math.min(20000, s.rpm)),
-      throttle: Math.max(0, Math.min(1, throttle)),
+      throttle: Math.max(
+        0,
+        Math.min(
+          1,
+          matching || shiftingUp
+            ? Math.sqrt(Math.max(0, s.throttlePlate ?? throttle * throttle))
+            : throttle,
+        ),
+      ),
       status: s.status,
       boost: Math.max(0, Math.min(4, s.boost)),
       wear: Math.max(0, Math.min(1, s.wear)),
@@ -255,7 +292,8 @@ export class AudioTimeline {
               Math.max(1, s.cylinders.length),
           ),
         ),
-      limiter: s.fuelCut && !s.overrunCut,
+      limiter: s.fuelCut && !s.overrunCut && !matching,
+      combustionCut: !!s.fuelCut,
       overrun: !!s.overrunCut,
       cylinderCompression: s.cylinders.map((c) =>
         Math.max(0, Math.min(1, c.compression)),
@@ -584,8 +622,12 @@ function createEngineSynth(sampleRate: number) {
             : 1;
         if (rotating) phase += (rpm / 30) * dt * idleFlutter;
         limiterPhase = (limiterPhase + 12.5 * dt) % 1;
-        const gate = !frame.limiter || limiterPhase < 0.43;
-        if (lastGate && !gate && rotating) backfire = 0.3 + throttle * 0.3;
+        const gate =
+          frame.combustionCut === undefined
+            ? !frame.limiter || limiterPhase < 0.43
+            : !frame.combustionCut;
+        if (frame.combustionCut === undefined && lastGate && !gate && rotating)
+          backfire = 0.3 + throttle * 0.3;
         lastGate = gate;
         while (phase >= 1) {
           phase -= 1;
@@ -608,7 +650,7 @@ function createEngineSynth(sampleRate: number) {
                 power *
                 variation *
                 Math.min(1.2, Math.sqrt(2800 / Math.max(700, rpm)))
-              : running && frame.overrun
+              : running && (frame.overrun || frame.combustionCut)
                 ? 0.14 *
                   (frame.cylinderCompression?.[cylinder] ?? 1) *
                   variation

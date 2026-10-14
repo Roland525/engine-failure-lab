@@ -1,12 +1,13 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { SceneRenderer, studioEnvironment } from "./scene-renderer";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { DamageCamera } from "./damage-camera";
 import { EngineModel } from "./engine-model";
 import { workshop } from "./workshop";
 import type { EngineState, View, Strike } from "../core/types";
 import { impactNames } from "../simulation/impacts";
+import { vaporTexture } from "./vapor";
 import {
   temperatureForObject,
   visibleSurfaceHit,
@@ -58,10 +59,10 @@ export function assemblyCameraPosition(aspect: number) {
       depth = relative.dot(direction);
     distance = Math.max(
       distance,
-      depth + Math.abs(relative.dot(up)) / (tangent * 0.943),
+      depth + Math.abs(relative.dot(up)) / (tangent * 0.945),
       depth +
         Math.abs(relative.dot(right)) /
-          (tangent * 0.943 * Math.max(0.2, aspect)),
+          (tangent * 0.945 * Math.max(0.2, aspect)),
     );
   }
   return target.addScaledVector(direction, distance);
@@ -86,13 +87,14 @@ export class LabScene {
   private latestState?: EngineState;
   private hoverPointer?: { x: number; y: number };
   private hoverAge = 0;
-  private smoke: T.Mesh[] = [];
+  private smoke: T.Sprite[] = [];
   private workshopGroup = new T.Group();
   private damageCamera?: DamageCamera;
   private targetPosition?: T.Vector3;
   private targetLook?: T.Vector3;
   private observer: ResizeObserver;
   private environment: T.WebGLRenderTarget;
+  private imageRenderer: SceneRenderer;
   private raycaster = new T.Raycaster();
   private pointerStart?: { x: number; y: number; id: number };
   private shadowAge = 1;
@@ -107,25 +109,32 @@ export class LabScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.info.autoReset = false;
     this.renderer.setClearColor(0x232526);
+    this.scene.background = new T.Color(0x232526);
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 1.05;
     host.append(this.renderer.domElement);
     // Procedural studio softboxes create broad reflections on machined surfaces.
     const pmrem = new T.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
+    const room = studioEnvironment();
     this.environment = pmrem.fromScene(room, 0.04);
     this.scene.environment = this.environment.texture;
-    room.dispose();
+    room.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.geometry.dispose();
+        (o.material as T.Material).dispose();
+      }
+    });
     pmrem.dispose();
-    this.scene.environmentIntensity = 0.48;
+    this.scene.environmentIntensity = 0.85;
     this.scene.fog = new T.Fog(0x232526, 13, 30);
     // A raking warm key reveals casting relief; cooler fill preserves dark-side detail.
     // Keep ambient below the key so metal reflects softboxes instead of turning chalk white.
-    this.scene.add(new T.HemisphereLight(0xe2e5e2, 0x252627, 0.36));
-    const sun = new T.DirectionalLight(0xfff2e2, 2.8);
-    sun.position.set(-3.5, 6, 3);
+    this.scene.add(new T.HemisphereLight(0xe2e5e2, 0x252627, 0.24));
+    const sun = new T.DirectionalLight(0xfff0dc, 2.1);
+    sun.position.set(-3.5, 5.5, 4.5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -6;
@@ -137,22 +146,28 @@ export class LabScene {
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.015;
     this.scene.add(sun);
-    const fill = new T.DirectionalLight(0xd8e0e2, 0.7);
+    const fill = new T.DirectionalLight(0xd8e2f0, 0.45);
     fill.position.set(5, 3.8, 2);
     this.scene.add(fill);
-    const rim = new T.DirectionalLight(0xe3e7e7, 1.3);
+    const rim = new T.DirectionalLight(0xe3e7e7, 1.5);
     rim.position.set(3, 5, -5);
     this.scene.add(rim);
     workshop(this.workshopGroup);
     this.scene.add(this.workshopGroup);
     this.scene.add(this.model.group);
+    this.imageRenderer = new SceneRenderer(
+      this.renderer,
+      this.scene,
+      this.camera,
+      quality,
+    );
     const handle = new T.Mesh(
       new T.CylinderGeometry(0.025, 0.036, 0.65, 12),
       new T.MeshStandardMaterial({ color: 0x927146, roughness: 0.8 }),
     );
     handle.position.y = -0.29;
     const hammerHead = new T.Mesh(
-      new RoundedBoxGeometry(0.3, 0.12, 0.13, 3, .012),
+      new RoundedBoxGeometry(0.3, 0.12, 0.13, 3, 0.012),
       new T.MeshStandardMaterial({
         color: 0x8f9495,
         metalness: 0.92,
@@ -192,9 +207,9 @@ export class LabScene {
       this.pointerCancel,
     );
     for (let i = 0; i < 12; i++) {
-      const m = new T.Mesh(
-        new T.SphereGeometry(0.15, 8, 6),
-        new T.MeshBasicMaterial({
+      const m = new T.Sprite(
+        new T.SpriteMaterial({
+          map: vaporTexture(),
           color: 0x8c9796,
           transparent: true,
           opacity: 0.2,
@@ -226,11 +241,13 @@ export class LabScene {
     // Preserve the assembly's horizontal framing in portrait without resetting orbit.
     this.camera.fov = 42;
     this.camera.updateProjectionMatrix();
+    this.imageRenderer.resize(w, h);
     // Resizing clears the drawing buffer; repaint before the next browser composite.
-    this.renderer.render(this.scene, this.camera);
+    this.imageRenderer.render(this.model.view);
   }
   setQuality(q: number) {
     this.renderer.setPixelRatio(renderPixelRatio(q));
+    this.imageRenderer.setQuality(q);
     this.resize();
   }
   setHammer(active: boolean) {
@@ -245,6 +262,7 @@ export class LabScene {
     const object = hit.object as T.Mesh;
     if (!hit.face || typeof object.userData.impactMesh !== "number") return;
     let target = object.userData.gearbox ? "gearbox" : object.userData.zone;
+    if (object.userData.impactTarget) target = object.userData.impactTarget;
     const gear = /^Gear (\d) (?:output|layshaft) wheel$/.exec(object.name);
     if (gear) target = "gear";
     if (object.userData.clutch) target = "clutch";
@@ -253,10 +271,28 @@ export class LabScene {
     return {
       mesh: object.userData.impactMesh,
       target,
-      cylinder: object.userData.cylinder ?? -1,
+      cylinder:
+        object.userData.cylinder >= 0
+          ? object.userData.cylinder
+          : ["block", "head"].includes(target)
+            ? T.MathUtils.clamp(
+                Math.round(
+                  (this.model.group.worldToLocal(hit.point.clone()).x + 1.26) /
+                    0.84,
+                ),
+                0,
+                3,
+              )
+            : -1,
       point: point.toArray(),
       normal: hit.face.normal.toArray(),
+      direction: this.raycaster.ray.direction
+        .clone()
+        .transformDirection(object.matrixWorld.clone().invert())
+        .toArray(),
       energy: this.hammerEnergy,
+      material: object.userData.impactMaterial,
+      thickness: object.userData.impactThickness,
       gear: gear ? Number(gear[1]) : undefined,
     };
   }
@@ -332,7 +368,8 @@ export class LabScene {
         .filter(
           (hit) =>
             !this.hammerMode ||
-            typeof hit.object.userData.impactMesh === "number",
+            (typeof hit.object.userData.impactMesh === "number" &&
+              !(hit.object instanceof T.InstancedMesh)),
         ),
     );
   }
@@ -431,12 +468,17 @@ export class LabScene {
       this.workshopGroup.visible = this.model.view !== "X-Ray";
     const previousAngle = this.model.crank.rotation.x;
     const previousHead = this.model.head.position.y;
-    const previousShift = this.model.group.position.x;
+    const previousShift = this.model.powertrain.position.y;
     this.model.update(s, dt);
     this.hammerAge += dt;
     this.hammer.visible = this.hammerAge < 0.42;
     if (this.hammer.visible) {
-      this.hammer.position.copy(this.hammerContact).addScaledVector(this.hammerNormal, .065 + Math.sin(this.hammerAge / .42 * Math.PI) * .3);
+      this.hammer.position
+        .copy(this.hammerContact)
+        .addScaledVector(
+          this.hammerNormal,
+          0.065 + Math.sin((this.hammerAge / 0.42) * Math.PI) * 0.3,
+        );
       this.hammer.quaternion
         .copy(this.hammerRest)
         .multiply(
@@ -450,7 +492,7 @@ export class LabScene {
       this.model.damageChanged ||
       Math.abs(previousAngle - this.model.crank.rotation.x) > 1e-6 ||
       Math.abs(previousHead - this.model.head.position.y) > 1e-6 ||
-      Math.abs(previousShift - this.model.group.position.x) > 1e-6;
+      Math.abs(previousShift - this.model.powertrain.position.y) > 1e-6;
     // Small hardware receives shadows; only castings/pistons/rods cast them.
     // Throttle the shadow pass independently from fluid/mechanical animation.
     this.shadowAge += Math.min(Math.max(0, dt), 0.1);
@@ -464,23 +506,22 @@ export class LabScene {
     }
     this.damageCamera?.update(s, this.model);
     this.smoke.forEach((m, i) => {
-      const activeFailure = s.failure && s.time >= s.failure.time;
-      const steaming =
-        activeFailure &&
-        (s.failure!.type === "gasket" || s.failure!.type === "turbo");
-      m.visible = !!steaming || s.headTemp > 135;
+      const turboSmoke =
+        s.health.turbo < 0.2 && s.turboTemp > 180 && s.oilLevel > 0.01;
+      const headSteam =
+        s.health.headGasket < 0.3 &&
+        s.coolantTemp > 95 &&
+        (s.coolantLevel ?? 100) > 0.01;
+      m.visible = turboSmoke || headSteam;
       const age = (s.time * 0.45 + i / 12) % 1;
       m.position.set(
-        activeFailure
-          ? s.failure!.type === "turbo"
-            ? 2.15
-            : -1.26 + s.failure!.cylinder * 0.84
-          : 0,
-        2.7 + age * 2.2,
-        Math.sin(i) * age * 0.4,
+        turboSmoke ? 2.15 : -1.26 + (s.failure?.cylinder ?? 0) * 0.84,
+        (turboSmoke ? 1.95 : 2.45) + age * 1.5,
+        (turboSmoke ? 0.7 : 0) + Math.sin(i) * age * 0.25,
       );
-      m.scale.setScalar(0.4 + age * 2);
-      (m.material as T.MeshBasicMaterial).opacity = (1 - age) * 0.065;
+      m.scale.setScalar(0.1 + age * 0.65);
+      m.material.color.setHex(turboSmoke ? 0x6c7977 : 0xc1d9d4);
+      m.material.opacity = Math.sin(age * Math.PI) * (turboSmoke ? 0.16 : 0.22);
     });
     if (this.targetPosition && this.targetLook) {
       this.camera.position.lerp(this.targetPosition, 1 - Math.exp(-dt * 4));
@@ -496,10 +537,11 @@ export class LabScene {
       this.sampleTemperature();
       this.hoverAge = 0;
     }
-    this.renderer.render(this.scene, this.camera);
+    this.imageRenderer.render(this.model.view, dt, this.model.damageChanged);
     this.damageCamera?.render(this.renderer, this.renderer.domElement);
   }
   dispose() {
+    this.imageRenderer.dispose();
     this.damageCamera?.dispose();
     this.model.damage.dispose();
     this.model.impacts.dispose();
@@ -527,9 +569,14 @@ export class LabScene {
       materials = new Set<T.Material>(),
       textures = new Set<T.Texture>();
     this.scene.traverse((object) => {
-      if (!(object instanceof T.Mesh || object instanceof T.Line)) return;
+      if (!(
+        object instanceof T.Mesh ||
+        object instanceof T.Line ||
+        object instanceof T.Sprite
+      ))
+        return;
       if (object instanceof T.InstancedMesh) object.dispose();
-      geometries.add(object.geometry);
+      if (!(object instanceof T.Sprite)) geometries.add(object.geometry);
       for (const material of Array.isArray(object.material)
         ? object.material
         : [object.material]) {

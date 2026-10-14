@@ -38,10 +38,9 @@ export function stepAirManagement(
         0.78,
       )
     : 0;
-  const airRequest = Math.max(
-    pedal,
-    pedal < 0.025 ? idleAir : idleAir * clamp(1 - pedal / 0.15),
-  );
+  // Bypass air remains available at light pedal input. The pedal opens the
+  // remaining air range continuously instead of creating an idle dead zone.
+  const airRequest = idleAir + (1 - idleAir) * pedal;
   const plateTarget = clamp(airRequest) ** 2;
   s.throttlePlate = approach(s.throttlePlate ?? 0, plateTarget, 12, dt);
   const restriction =
