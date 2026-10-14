@@ -366,7 +366,15 @@ export function damageSurface(
               w.normal.clone().negate(),
             );
             lipRay.far = w.hit.radius * 4;
-            const contact = lipRay.intersectObject(sourceSurface)[0];
+            const contact = lipRay
+              .intersectObject(sourceSurface)
+              .find(
+                (candidate) =>
+                  candidate.faceIndex !== undefined &&
+                  candidate.faceIndex !== null &&
+                  islands[candidate.faceIndex] === island &&
+                  (candidate.face?.normal.dot(w.normal) ?? -1) >= 0.15,
+              );
             const point = contact?.point ?? source;
             contactPoint = coherentCompose(
               { p: point, n: contact?.face?.normal ?? v.n, uv: v.uv },

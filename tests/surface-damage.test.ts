@@ -213,6 +213,45 @@ it("near disconnected facing skins retain their authored position and normals", 
   second.dispose();
 });
 
+it("a fracture lip stays on its struck rear island behind a nearby facing skin", () => {
+  const front = new T.PlaneGeometry(0.4, 0.4, 4, 4).toNonIndexed();
+  const rear = new T.PlaneGeometry(0.4, 0.4, 4, 4).toNonIndexed();
+  rear.translate(0, 0, -0.05);
+  const geometry = new T.BufferGeometry();
+  for (const key of ["position", "normal", "uv"]) {
+    const a = front.getAttribute(key),
+      b = rear.getAttribute(key);
+    geometry.setAttribute(
+      key,
+      new T.Float32BufferAttribute([...a.array, ...b.array], a.itemSize),
+    );
+  }
+  const { mesh, damage } = fixture(geometry);
+  damage.update([
+    hit({
+      point: [0, 0, -0.05],
+      radius: 0.1,
+      depth: 0.012,
+      material: "cast",
+      crack: true,
+    }),
+  ]);
+  let lipVertices = 0;
+  mesh.traverse((o) => {
+    if (!(o instanceof T.Mesh) || !o.name.includes("fracture edge")) return;
+    const p = o.geometry.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      expect(p.getZ(i)).toBeLessThan(-0.04);
+      expect(p.getZ(i)).toBeGreaterThan(-0.07);
+      lipVertices++;
+    }
+  });
+  expect(lipVertices).toBeGreaterThan(20);
+  damage.dispose();
+  front.dispose();
+  rear.dispose();
+});
+
 it("overlapping casting chips expose only the exterior wall of their combined opening", () => {
   const { mesh, damage } = fixture(new T.BoxGeometry(1, 1, 1, 6, 6, 6));
   const input = hit({
