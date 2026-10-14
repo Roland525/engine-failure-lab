@@ -83,3 +83,21 @@ private cockpit styling; existing actions/IDs stay intact.
 - [ ] Update docs/AI_CONTEXT.md with limitations, contract changes and evidence.
 - [ ] Push task branch, integrate clean root, install tested dist assets then HTML.
 - [ ] Verify public build and actual public controls/damage/audio; report release.
+
+## Execution record
+
+- Planning commit: 23efae2. Active integration branch: codex/surface-realism.
+- Damage implementer: codex/damage-surfaces in managed surface-damage worktree;
+  geometry implementer: codex/engine-forms in managed engine-shapes worktree.
+- Ruling: include the adjacent rendered-fluid bug in the damage pass. A block
+  breach previously suppressed oil when coolant was empty, despite recorded
+  oil leakage. Fix uses existing state and no new contract. Commit35c6475;
+  two regressions observed red, then16 fluid/remaster tests and typecheck passed.
+- Cockpit browser baseline: 1440x900 scene554px (61.6%), deck236px. New scene
+  >=70% assertion observed red with no control errors. Seven before captures
+  recorded; 320x667 scene36.4%. No UI implementation until graphics integration.
+- Before graphic captures are available in artifacts/visual-fidelity/before
+  and artifacts/remaster/before. Agents capture their own matched previews.
+- Existing public HTTP/tunnel processes had stopped between sessions. The
+  tracked scripts/start-public.ps1 restored existing verified build availability
+  without editing credentials or changing the repository's visibility.
