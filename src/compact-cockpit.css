@@ -720,3 +720,12 @@
     max-width: 180px;
   }
 }
+/* Failure reports must leave the inspection/hammer toolbar usable. */
+#lab .failure-card {
+  top: 202px;
+}
+@media (max-width: 700px) {
+  #lab .failure-card {
+    top: 190px;
+  }
+}

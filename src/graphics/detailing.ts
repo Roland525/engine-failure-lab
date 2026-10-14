@@ -694,6 +694,7 @@ export function buildInternals(b: AssemblyBuilder, r: EngineRig) {
         i,
       );
       valve.name = `Cylinder ${i + 1} ${v < 2 ? "intake" : "exhaust"} valve`;
+      valve.userData.valveSlot = v;
       r.valves.push(valve);
       b.cylinder(
         v < 2 ? 0.105 : 0.088,

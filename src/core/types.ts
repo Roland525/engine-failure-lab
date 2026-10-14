@@ -52,9 +52,38 @@ export interface Cylinder {
 }
 export type FailureType =
   "bearing" | "rod" | "piston" | "valve" | "gasket" | "turbo";
+export type FailureMechanism =
+  | "valve-bend"
+  | "valve-burn"
+  | "valve-head-break"
+  | "piston-fracture"
+  | "piston-ring-land"
+  | "piston-scuff"
+  | "rod-fracture"
+  | "rod-buckle"
+  | "bearing-wipe"
+  | "bearing-fatigue"
+  | "gasket-blowout"
+  | "gasket-warp"
+  | "turbo-blade-break"
+  | "turbo-bearing-rub";
+export interface FailurePattern {
+  mechanism: FailureMechanism;
+  /** Stable material/shape variation, captured once. */
+  seed: number;
+  /** Local transverse direction, radians; severity is dimensionless, 0.5–1.5. */
+  azimuth: number;
+  severity: number;
+  /** Local valve slot (0–3), not cylinder index. */
+  valve: number;
+  /** Whether a fragment breached the crankcase wall. */
+  breach?: boolean;
+}
 export interface Failure {
   /** Captured crank phase preserves the mechanical pose at failure onset. */
   angle?: number;
+  /** Optional: legacy replay snapshots keep their original failure geometry. */
+  damage?: FailurePattern;
   type: FailureType;
   time: number;
   cylinder: number;
@@ -203,6 +232,8 @@ export type ImpactTarget =
   | "valve"
   | "other";
 export interface Strike {
+  /** Optional local valve slot when the contacted mesh belongs to a valve. */
+  valve?: number;
   /** Optional surface contract; absent in legacy snapshots. Thickness is millimetres. */
   material?: "thin" | "cast" | "steel" | "plastic";
   thickness?: number;
