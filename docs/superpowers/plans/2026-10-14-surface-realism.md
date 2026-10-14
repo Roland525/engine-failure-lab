@@ -81,8 +81,8 @@ private cockpit styling; existing actions/IDs stay intact.
 - [x] npm test; npm run typecheck; npm run harness; npm run build. Diagnose failures.
 - [x] Browser graphics/dashboard/drivetrain/damage-audio regressions and screenshots.
 - [x] Update docs/AI_CONTEXT.md with limitations, contract changes and evidence.
-- [ ] Push task branch, integrate clean root, install tested dist assets then HTML.
-- [ ] Verify public build and actual public controls/damage/audio; report release.
+- [x] Push task branch, integrate clean root, install tested dist assets then HTML.
+- [x] Verify public build and actual public controls/damage/audio; report release.
 
 ## Execution record
 
@@ -115,3 +115,5 @@ private cockpit styling; existing actions/IDs stay intact.
   (70.4%), deck180px.320x667 scene305px (45.7%), previously243px. Import sits after
   old laboratory/assembly styling so the compact layout is the final size owner.
 - Independent review identified hard-edge separation, opposite-side fluid mismatch, curved lip projection and wrong-island lip selection. Fixes0541e42/8f39124/a106c50/1ba391c restore these with unchanged assertions; reviewer confirms no blockers. Full399 tests/40files, typecheck, harness7/7 and build pass. Final paired damage captures show201-496ms one-time geometry builds with bounded vertices; no runtime errors.
+
+- Release96b5c9b pushed to origin/codex/surface-realism; clean root fast-forwarded. Tested assets installed before HTML. Public HTML and entry assets match hashes; public compact-cockpit seven sizes, realism mouse/touch/tuning/saves, damage audio and desktop/phone showcase passed. Repository stays private; main unchanged.
