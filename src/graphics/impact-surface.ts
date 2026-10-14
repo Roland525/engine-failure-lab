@@ -83,6 +83,52 @@ export function damageSurface(
     n = flat.getAttribute("normal"),
     uv = flat.getAttribute("uv");
   const { islands, chosen } = surfaceIslands(flat, hits, finPack);
+  const sourceMaterial = new T.MeshBasicMaterial({ side: T.DoubleSide });
+  const sourceSurface = new T.Mesh(flat, sourceMaterial),
+    lipRay = new T.Raycaster();
+  const lipContacts = new Map<string, T.Vector3>();
+  // UV/hard-normal seams are several render vertices on one physical point.
+  // Their displacement must be shared even when only one adjoining face is hit.
+  const facingHits = new Map<string, Set<number>>();
+  const sourcePoint = new T.Vector3(),
+    sourceNormal = new T.Vector3();
+  const hitNormals = hits.map((hit) => new T.Vector3(...hit.normal));
+  for (let i = 0; i < p.count; i++) {
+    const key = positionKey(sourcePoint.fromBufferAttribute(p, i));
+    let facing = facingHits.get(key);
+    if (!facing) {
+      facing = new Set();
+      facingHits.set(key, facing);
+    }
+    sourceNormal.fromBufferAttribute(n, i);
+    for (let j = 0; j < hits.length; j++)
+      if (
+        chosen[j].has(islands[Math.floor(i / 3)]) &&
+        sourceNormal.dot(hitNormals[j]) >= 0.15
+      )
+        facing.add(j);
+  }
+  const coherentCompositions = new Map<
+    string,
+    ReturnType<typeof impactComposition>
+  >();
+  const coherentCompose = (v: Vertex, island: number) => {
+    const facing = facingHits.get(positionKey(v.p));
+    const accepted = hits
+      .map((_, j) => j)
+      .filter(
+        (j) =>
+          chosen[j].has(island) &&
+          (facing ? facing.has(j) : v.n.dot(hitNormals[j]) >= 0.15),
+      );
+    const key = accepted.join(",");
+    let compose = coherentCompositions.get(key);
+    if (!compose) {
+      compose = impactComposition(accepted.map((j) => hits[j]));
+      coherentCompositions.set(key, compose);
+    }
+    return compose;
+  };
   const compositions = new Map<number, ReturnType<typeof impactComposition>>();
   for (const island of new Set(islands))
     compositions.set(
@@ -168,25 +214,23 @@ export function damageSurface(
       .normalize();
     const across = v.n.clone().cross(tangent),
       epsilon = 0.0002;
-    const a = compose(v.p.clone().addScaledVector(tangent, epsilon), v.n).sub(
-      compose(v.p.clone().addScaledVector(tangent, -epsilon), v.n),
+    const a = compose(v.p.clone().addScaledVector(tangent, epsilon)).sub(
+      compose(v.p.clone().addScaledVector(tangent, -epsilon)),
     );
-    const b = compose(v.p.clone().addScaledVector(across, epsilon), v.n).sub(
-      compose(v.p.clone().addScaledVector(across, -epsilon), v.n),
+    const b = compose(v.p.clone().addScaledVector(across, epsilon)).sub(
+      compose(v.p.clone().addScaledVector(across, -epsilon)),
     );
     return a.cross(b).normalize();
   };
-  const emit = (
-    polygon: Vertex[],
-    compose: ReturnType<typeof impactComposition>,
-  ) => {
+  const emit = (polygon: Vertex[], island: number) => {
     for (let i = 1; i < polygon.length - 1; i++) {
       for (const v of [polygon[0], polygon[i], polygon[i + 1]]) {
         const key = positionKey(v.p) + ":" + positionKey(v.n);
         let displacedVertex = displacedVertices.get(key);
         if (!displacedVertex) {
+          const compose = coherentCompose(v, island);
           displacedVertex = {
-            p: compose(v.p, v.n),
+            p: compose(v.p),
             n: composeNormal(v, compose),
           };
           displacedVertices.set(key, displacedVertex);
@@ -221,11 +265,6 @@ export function damageSurface(
   let currentMaterial = -1,
     groupStart = 0;
   for (let i = 0; i < p.count; i += 3) {
-    const faceNormal = new T.Triangle(
-      new T.Vector3().fromBufferAttribute(p, i),
-      new T.Vector3().fromBufferAttribute(p, i + 1),
-      new T.Vector3().fromBufferAttribute(p, i + 2),
-    ).getNormal(new T.Vector3());
     const materialIndex =
       flat.groups.find((g) => i >= g.start && i < g.start + g.count)
         ?.materialIndex ?? 0;
@@ -282,7 +321,7 @@ export function damageSurface(
       polygons = next;
     }
     for (const polygon of polygons) {
-      emit(polygon, compose);
+      emit(polygon, island);
       // Generate collars from the final union boundary. An old chip's rim must
       // disappear wherever a subsequent chip has removed the adjacent skin.
       for (let k = 0; k < polygon.length; k++) {
@@ -317,16 +356,27 @@ export function damageSurface(
           const outward = v.p.clone().sub(w.point);
           outward.addScaledVector(w.normal, -outward.dot(w.normal)).normalize();
           const source = v.p.clone().addScaledVector(outward, distance);
-          const facing = faceNormal.dot(w.normal);
-          if (Math.abs(facing) > 0.1)
-            source.addScaledVector(
-              w.normal,
-              (-outward.dot(faceNormal) * distance) / facing,
+          const key = positionKey(source) + ":" + island;
+          let contactPoint = lipContacts.get(key);
+          if (!contactPoint) {
+            // Tangent planes diverge at a strongly curved shoulder. Project the
+            // lip back onto the real authored skin before applying the dent.
+            lipRay.set(
+              source.clone().addScaledVector(w.normal, w.hit.radius * 2),
+              w.normal.clone().negate(),
             );
-          return compose(source, v.n).addScaledVector(
-            w.normal,
-            raised ? lip : 0,
-          );
+            lipRay.far = w.hit.radius * 4;
+            const contact = lipRay.intersectObject(sourceSurface)[0];
+            const point = contact?.point ?? source;
+            contactPoint = coherentCompose(
+              { p: point, n: contact?.face?.normal ?? v.n, uv: v.uv },
+              island,
+            )(point);
+            lipContacts.set(key, contactPoint);
+          }
+          return contactPoint
+            .clone()
+            .addScaledVector(w.normal, raised ? lip : 0);
         };
         const innerA = lipPoint(a, 0.002, false),
           innerB = lipPoint(b, 0.002, false),
@@ -352,6 +402,7 @@ export function damageSurface(
   const lip = new T.BufferGeometry();
   lip.setAttribute("position", new T.Float32BufferAttribute(lips, 3));
   lip.computeVertexNormals();
+  sourceMaterial.dispose();
   flat.dispose();
   return { geometry, wall, lip };
 }

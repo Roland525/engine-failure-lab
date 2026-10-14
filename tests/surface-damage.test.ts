@@ -66,6 +66,39 @@ it("local sheet subdivision has no hanging edge vertices that tear when displace
 });
 
 // Sharing only position when rebuilding normals wrongly rounds panel corners.
+it("a noncracking dent across a hard panel corner keeps the closed skin manifold", () => {
+  const { mesh, damage } = fixture(new T.BoxGeometry(1, 1, 1, 8, 8, 8));
+  damage.update([hit({ point: [0.48, 0, 0.5], depth: 0.09 })]);
+  const p = mesh.geometry.getAttribute("position"),
+    edges = new Map<string, number>();
+  const key = (i: number) =>
+    [p.getX(i), p.getY(i), p.getZ(i)].map((x) => x.toFixed(6)).join();
+  for (let i = 0; i < p.count; i += 3)
+    for (let j = 0; j < 3; j++) {
+      const a = key(i + j),
+        b = key(i + ((j + 1) % 3));
+      const edge = a < b ? a + ":" + b : b + ":" + a;
+      edges.set(edge, (edges.get(edge) ?? 0) + 1);
+    }
+  expect([...edges.values()].filter((count) => count !== 2)).toHaveLength(0);
+  const n = mesh.geometry.getAttribute("normal"),
+    seams = new Map<string, T.Vector3[]>();
+  for (let i = 0; i < p.count; i++) {
+    if (p.getX(i) < 0.48 || Math.abs(p.getY(i)) > 0.1 || p.getZ(i) < 0.35)
+      continue;
+    const shared = key(i),
+      normals = seams.get(shared) ?? [];
+    normals.push(new T.Vector3().fromBufferAttribute(n, i));
+    seams.set(shared, normals);
+  }
+  expect(
+    [...seams.values()].some((normals) =>
+      normals.some((a) => normals.some((b) => a.dot(b) < 0.5)),
+    ),
+  ).toBe(true);
+  damage.dispose();
+});
+
 it("deformed sheet normals agree across triangle seams while panel edges stay hard", () => {
   const { mesh, damage } = fixture(new T.BoxGeometry(1, 1, 1, 8, 8, 8));
   damage.update([hit()]);
