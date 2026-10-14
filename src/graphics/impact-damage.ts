@@ -11,6 +11,17 @@ import {
 
 /** Own geometry only on struck meshes; never mutate shared assembly primitives. */
 export class ImpactDamage {
+  private worker?: Worker;
+  private pending = new Map<number, string>();
+  private completed = new Map<
+    number,
+    {
+      signature: string;
+      geometry: ReturnType<T.BufferGeometry["toJSON"]>;
+      wall: ReturnType<T.BufferGeometry["toJSON"]>;
+      lip: ReturnType<T.BufferGeometry["toJSON"]>;
+    }
+  >();
   private owned = new Map<
     number,
     {
@@ -22,6 +33,21 @@ export class ImpactDamage {
   >();
   constructor(private zones: Zone[]) {
     zones.forEach((z, i) => (z.mesh.userData.impactMesh = i));
+    if (typeof Worker !== "undefined") {
+      this.worker = new Worker(new URL("./impact-worker.ts", import.meta.url), {
+        type: "module",
+      });
+      this.worker.onmessage = ({ data }) => {
+        if (this.pending.get(data.id) === data.signature)
+          this.completed.set(data.id, data);
+      };
+      this.worker.onerror = () => {
+        this.worker?.terminate();
+        this.worker = undefined;
+        this.pending.clear();
+        this.completed.clear();
+      };
+    }
   }
   restoreSources() {
     for (const [id, old] of this.owned) {
@@ -31,7 +57,11 @@ export class ImpactDamage {
   }
   update(impacts: Impact[] = []) {
     let changed = false;
-    const ids = new Set([...this.owned.keys(), ...impacts.map((i) => i.mesh)]);
+    const ids = new Set([
+      ...this.owned.keys(),
+      ...this.pending.keys(),
+      ...impacts.map((i) => i.mesh),
+    ]);
     for (const id of ids) {
       const mesh = this.zones[id]?.mesh;
       if (!mesh) continue;
@@ -61,26 +91,68 @@ export class ImpactDamage {
           ]),
         ) +
         ":" +
+        base.uuid +
+        ":" +
         (base.getAttribute("position") as T.BufferAttribute).version;
       if (old?.signature === signature) {
         mesh.geometry = old.geometry;
         continue;
       }
-      this.clear(id);
       if (!hits.length) {
+        this.pending.delete(id);
+        this.completed.delete(id);
+        this.clear(id);
         changed = true;
         continue;
       }
-      // Authored rod ruptures carry important cut surfaces/material groups.
-      const prepared = Array.isArray(mesh.material)
-        ? base.clone()
-        : impactTessellation(base, hits);
-      const { geometry, wall, lip } = damageSurface(
-        prepared,
-        hits,
-        mesh.name === "Deformable radiator fin pack",
-      );
-      prepared.dispose();
+      let surfaces: ReturnType<typeof damageSurface>;
+      if (this.worker) {
+        const ready = this.completed.get(id);
+        if (ready?.signature !== signature) {
+          // Animated failures can change the source every frame. Keep at most
+          // one calculation per mesh in flight, then request the newest state.
+          if (ready) {
+            this.pending.delete(id);
+            this.completed.delete(id);
+          }
+          if (!this.pending.has(id)) {
+            this.pending.set(id, signature);
+            this.completed.delete(id);
+            this.worker.postMessage({
+              id,
+              signature,
+              base: new T.BufferGeometry().copy(base).toJSON(),
+              hits,
+              grouped: Array.isArray(mesh.material),
+              finPack: mesh.name === "Deformable radiator fin pack",
+            });
+          }
+          // Retain the previous visible dent until the replacement is ready.
+          if (old) mesh.geometry = old.geometry;
+          continue;
+        }
+        const loader = new T.BufferGeometryLoader();
+        surfaces = {
+          geometry: loader.parse(ready.geometry),
+          wall: loader.parse(ready.wall),
+          lip: loader.parse(ready.lip),
+        };
+        this.completed.delete(id);
+        this.pending.delete(id);
+      } else {
+        // Authored rod ruptures carry important cut surfaces/material groups.
+        const prepared = Array.isArray(mesh.material)
+          ? base.clone()
+          : impactTessellation(base, hits);
+        surfaces = damageSurface(
+          prepared,
+          hits,
+          mesh.name === "Deformable radiator fin pack",
+        );
+        prepared.dispose();
+      }
+      this.clear(id);
+      const { geometry, wall, lip } = surfaces;
       geometry.computeBoundingSphere();
       geometry.computeBoundingBox();
       mesh.geometry = geometry;
@@ -203,6 +275,10 @@ export class ImpactDamage {
     this.owned.delete(id);
   }
   dispose() {
+    this.worker?.terminate();
+    this.worker = undefined;
+    this.pending.clear();
+    this.completed.clear();
     for (const id of this.owned.keys()) this.clear(id);
   }
 }

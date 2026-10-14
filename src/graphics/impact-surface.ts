@@ -205,6 +205,16 @@ export function damageSurface(
     v: Vertex,
     compose: ReturnType<typeof impactComposition>,
   ) => {
+    // A distant vertex keeps its authored normal. Numerical derivatives over
+    // every face dominated the cost of a local dent on large castings.
+    if (
+      !hits.some(
+        (hit) =>
+          v.p.distanceToSquared(new T.Vector3(...hit.point)) <
+          (hit.radius * 2.4 + 0.001) ** 2,
+      )
+    )
+      return v.n.clone();
     const tangent = new T.Vector3(
       Math.abs(v.n.y) < 0.9 ? 0 : 1,
       Math.abs(v.n.y) < 0.9 ? 1 : 0,

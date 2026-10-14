@@ -140,3 +140,31 @@ it.each([
   expect(energyAt(pcm, hz)).toBeGreaterThan(energyAt(pcm, hz + 13) * 20);
   expect(energyAt(pcm, hz)).toBeGreaterThan(energyAt(pcm, hz - 13) * 20);
 });
+it("keeps coast-down clearly audible without adding combustion during fuel cut", () => {
+  const engine = new Engine();
+  const state = engine.state;
+  state.status = "RUNNING";
+  state.rpm = 4500;
+  state.time = 1;
+  state.cylinders.forEach((c) => (c.combustion = 1));
+  const frame = new AudioTimeline().update(state, 0.65, false, 1);
+  const level = (input: typeof frame) => {
+    const synth = new EngineSynth(48000),
+      pcm = new Float32Array(48000);
+    synth.setFrame(input);
+    synth.render(pcm, new Float32Array(pcm.length));
+    return Math.sqrt(
+      pcm.subarray(12000).reduce((sum, x) => sum + x * x, 0) / 36000,
+    );
+  };
+  const coast = {
+    ...frame,
+    throttle: 0,
+    combustionCut: true,
+    overrun: true,
+    cylinderPower: [0, 0, 0, 0],
+  };
+  const ratio = level(coast) / level(frame);
+  expect(ratio).toBeGreaterThan(0.4);
+  expect(ratio).toBeLessThan(0.8);
+});

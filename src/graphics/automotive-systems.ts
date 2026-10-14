@@ -328,7 +328,7 @@ export class AutomotiveSystems {
         true,
         i,
       ).name = `Cylinder ${i + 1} fuel injector`;
-      b.ring(
+      const seal = b.ring(
         0.05,
         0.008,
         [x, 2.56, -0.82],
@@ -338,7 +338,9 @@ export class AutomotiveSystems {
         "rubber",
         true,
         i,
-      ).rotation.x = Math.PI / 2;
+      );
+      seal.rotation.x = Math.PI / 2;
+      seal.name = `Cylinder ${i + 1} injector upper seal`;
       b.box(
         [0.078, 0.066, 0.064],
         [x, 2.52, -0.92],

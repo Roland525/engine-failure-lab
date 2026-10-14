@@ -562,3 +562,138 @@
     top: 120px;
   }
 }
+/* Clear controls for the experiment: readable labels and a brighter workbench. */
+#lab {
+  --panel: #253340;
+  --line: #516271;
+  --text: #f2f6fa;
+  --muted: #c4d0dc;
+  background: #617077;
+}
+#lab .topbar,
+#lab .aux-instruments,
+#lab .cockpit {
+  background: #253340;
+  border-color: #607180;
+  color: #f2f6fa;
+}
+#lab button,
+#lab select {
+  border-color: #647484;
+  background-color: #344655;
+  color: #f2f6fa;
+}
+#lab button:hover {
+  background-color: #465f70;
+}
+#lab button:focus-visible,
+#lab input:focus-visible,
+#lab select:focus-visible {
+  outline: 3px solid #8cdbef;
+  outline-offset: 3px;
+}
+#lab .viewbar button.active,
+#lab .tool-modes button.active {
+  background: #c0e8ed;
+  color: #173744;
+  border-color: #c0e8ed;
+}
+#lab .camera-tools button,
+#lab .tool-modes button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  min-height: 40px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+#lab .camera-tools {
+  top: 98px;
+}
+#lab .impact-tools {
+  top: 148px;
+}
+#lab .physical-shifter .gear-gate {
+  background: transparent;
+  border-color: transparent;
+}
+#lab .camera-tools span,
+#lab .tool-modes span {
+  white-space: nowrap;
+}
+#lab .cockpit-actions button {
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#lab .ignition-key {
+  border-color: #a8d4dc;
+  background: #466674;
+  box-shadow: 0 0 0 3px #172731;
+}
+#lab .control-label,
+#lab .start-info,
+#lab .aux-label,
+#lab .scene-hint,
+#lab #starter-label,
+#lab .driveline-readout span {
+  color: #d3e0ea;
+}
+#lab .drawer {
+  background: #263746;
+  color: #f2f6fa;
+}
+#lab .drawer .intro,
+#lab .drawer .footnote,
+#lab .drawer small {
+  color: #c8d5e0;
+}
+#lab .setting input,
+#lab .drawer select {
+  background: #192c3a;
+  color: #fff;
+  border-color: #78909e;
+}
+#lab .engine-status,
+#lab .scene-hint {
+  background: #263746e6;
+  border-color: #738895;
+}
+#lab .precise-throttle > span {
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  #lab .viewbar {
+    top: 94px;
+    left: 8px;
+    right: 8px;
+  }
+  #lab .camera-tools {
+    top: 143px;
+    left: 8px;
+    right: auto;
+  }
+  #lab .impact-tools {
+    top: 143px;
+    right: 8px;
+  }
+  #lab .camera-tools button,
+  #lab .tool-modes button {
+    min-height: 38px;
+    padding: 6px 8px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  #lab .camera-tools button span {
+    display: none;
+  }
+  #lab .scene-hint {
+    display: none;
+  }
+  #lab .cockpit-actions button {
+    font-size: 11px;
+    min-height: 34px;
+  }
+}
