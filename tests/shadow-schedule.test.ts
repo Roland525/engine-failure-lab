@@ -25,7 +25,7 @@ it("reuses stationary engine shadows and refreshes a newly moved pose even after
     shadowDirty: true,
     failureAt: -1,
     debris: [],
-    smoke: [],
+    plume: { update() {} },
     hammer: new T.Group(),
     hammerAge: 1,
     hammerRest: new T.Quaternion(),

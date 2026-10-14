@@ -419,5 +419,10 @@ export class EngineModel implements EngineRig {
     this.positionSelection();
     this.oilSystem.update(s, this.explodedAmount);
     this.impactLeaks.update(s, this.group);
+    if (this.impactLeaks.hasOilPool) this.oilSystem.puddle.visible = false;
+    if (this.impactLeaks.hasGearboxPool) {
+      const puddle = this.group.getObjectByName("Gearbox seal oil puddle");
+      if (puddle) puddle.visible = false;
+    }
   }
 }

@@ -225,7 +225,7 @@ describe("authored component damage", () => {
         shadowDirty: true,
         failureAt: -1,
         debris: [],
-        smoke: [],
+        plume: { update() {} },
         hammer: new T.Group(),
         hammerAge: 1,
         hammerRest: new T.Quaternion(),

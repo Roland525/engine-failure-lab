@@ -38,7 +38,12 @@ export function stepThermalManagement(
     0.035,
     dt,
   );
-  const airflow = 0.55 + s.fanSpeed * 0.85 + clamp(s.speedKph / 100) * 0.6;
+  // Air is moved by the actual recorded rotor, including spin-up/coast-down.
+  // Natural convection and vehicle airflow still cool with the fan stopped.
+  const airflow =
+    0.55 +
+    (s.fanRotorSpeed ?? s.fanSpeed) * 0.85 +
+    clamp(s.speedKph / 100) * 0.6;
   const radiatorTarget =
     c.ambient +
     ((s.coolantTemp - c.ambient) * clamp(s.radiatorFlow * 3)) /

@@ -177,6 +177,11 @@ export class LabUI {
       "batteryConnected",
       "alternator",
       "spark",
+      "ignitionTiming",
+      "overrunFuel",
+      "gasketCondition",
+      "pistonCondition",
+      "turboOilLeak",
       "coolantLeak",
       "oilLeakRate",
       "gearboxOil",
@@ -236,7 +241,15 @@ export class LabUI {
   }
   readSetup(key: string): Partial<Setup> {
     const input = this.el(key) as HTMLInputElement;
-    if (["fan", "oilPump", "batteryConnected", "alternator"].includes(key))
+    if (
+      [
+        "fan",
+        "oilPump",
+        "batteryConnected",
+        "alternator",
+        "overrunFuel",
+      ].includes(key)
+    )
       return { [key]: input.checked };
     if (key === "oilGrade")
       return { oilGrade: input.value as Setup["oilGrade"] };
@@ -392,6 +405,17 @@ export class LabUI {
     this.text("coolant-temp", Math.round(s.coolantTemp).toString());
     updateAuxiliaryInstruments(s);
     this.text("boost-value", s.boost.toFixed(1));
+    this.text(
+      "cooling-reading",
+      `Вентилятор: ${(s.fanRotorSpeed ?? s.fanSpeed) > 0.05 ? `${Math.round((s.fanRotorSpeed ?? s.fanSpeed) * 100)}% · вращается` : "остановлен"}. Автоматическое включение при 98°C; радиатор также отдаёт тепло без вентилятора.`,
+    );
+    const exhaust = s.exhaust;
+    this.text(
+      "exhaust-reading",
+      !exhaust
+        ? "Выхлоп: снимок без данных состава"
+        : `Выхлоп: ${exhaust.steam > 0.05 ? "антифриз " : ""}${exhaust.oil > 0.05 ? "масло " : ""}${exhaust.soot > 0.05 ? "сажа " : ""}${exhaust.condensation > 0.03 ? "холодный пар " : ""}${Math.max(exhaust.steam, exhaust.oil, exhaust.soot, exhaust.condensation) < 0.03 ? "без видимого дыма" : ""} · масло сгорело ${exhaust.oilBurned.toFixed(3)} л · антифриз ${exhaust.coolantBurned.toFixed(1)}% · прострелы ${exhaust.afterfireSequence}`,
+    );
     this.text("oil-level", s.oilLevel.toFixed(1));
     this.text(
       "gearbox-temp",

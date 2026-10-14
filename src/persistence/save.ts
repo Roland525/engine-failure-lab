@@ -39,6 +39,10 @@ export function validateSave(input: unknown): SaveData | null {
   const optionalBounds: Record<string, [number, number]> = {
     batteryCharge: [0, 100],
     spark: [0, 100],
+    ignitionTiming: [-10, 40],
+    gasketCondition: [0, 1],
+    pistonCondition: [0, 1],
+    turboOilLeak: [0, 1],
     coolantLeak: [0, 1],
     oilLeakRate: [0, 1],
     clutchHealth: [0, 1],
@@ -58,7 +62,7 @@ export function validateSave(input: unknown): SaveData | null {
     if (s[key] !== undefined && !number(s[key], min, max)) return null;
   if (s.thermostat !== undefined && !Number.isInteger(s.thermostat))
     return null;
-  for (const key of ["batteryConnected", "alternator"])
+  for (const key of ["batteryConnected", "alternator", "overrunFuel"])
     if (s[key] !== undefined && typeof s[key] !== "boolean") return null;
   if (s.limiter !== 0 && (s.limiter as number) < 3000) return null;
   if (

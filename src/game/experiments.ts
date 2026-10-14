@@ -4,15 +4,82 @@ export const experiments: Record<
   string,
   { name: string; hint: string; patch: Partial<Setup> }
 > = {
+  coldVapor: {
+    name: "Пар холодного выхлопа",
+    hint: "Воздух 5°C: лёгкий пар на холодном запуске должен исчезнуть после прогрева выпуска. Это не утечка антифриза.",
+    patch: { ambient: 5 },
+  },
+  richSmoke: {
+    name: "Богатая смесь — тёмный выхлоп",
+    hint: "AFR 10.3. Добавь газ и сравни с исправным мотором: сажа выходит из трубы, а не из блока.",
+    patch: { afr: 10.3 },
+  },
+  wetGasket: {
+    name: "Антифриз в цилиндрах",
+    hint: "Повреждена прокладка: белый плотный пар из трубы, падает запас охлаждения и компрессия. Двигатель может продолжать работать.",
+    patch: { gasketCondition: 0.1 },
+  },
+  oilTurbo: {
+    name: "Масло через турбину",
+    hint: "Внутренняя утечка турбины: сизый дым из выхлопа и расход масла без обязательной лужи под мотором.",
+    patch: { turboOilLeak: 0.9 },
+  },
+  wornPistons: {
+    name: "Изношенные поршни и кольца",
+    hint: "Поршневая группа 30%: масло попадает в цилиндры, появляется сизый дым, ниже компрессия и тяга.",
+    patch: { pistonCondition: 0.3 },
+  },
+  lateIgnition: {
+    name: "Позднее зажигание",
+    hint: "Искра после ВМТ: меньше полезного момента, горячее выпуск. После прогрева возможны прострелы от остаточного топлива.",
+    patch: { ignitionTiming: -6 },
+  },
+  hotMisfire: {
+    name: "Пропуски в горячем выпуске",
+    hint: "Искра 65%, AFR 11.5: прогрей выпуск газом. Несгоревшее топливо может вспыхивать в трубе; на холодном моторе огня быть не должно.",
+    patch: { spark: 65, afr: 11.5 },
+  },
+  liftPops: {
+    name: "Прострелы на сбросе",
+    hint: "Позднее зажигание и подача топлива на сбросе. Прогрей мотор, раскрути и отпусти газ. Верни штатные настройки, чтобы сравнить с обычной отсечкой топлива.",
+    patch: { ignitionTiming: -8, overrunFuel: true, afr: 11.8 },
+  },
   torqueAbuse: {
     name: "Наддув против штатной КПП",
     hint: "1.8 bar, усиленное сцепление, штатные зубья 320 Н·м. Газ и тормоз во второй создают перегрузку: сравни момент с пределом КПП.",
-    patch: { boost: 1.8, afr: 12.2, gearboxRating: 320, clutchRating: 850, parts: { rods: "forged-rods", pistons: "forged-pistons", pump: "race-pump", radiator: "race-radiator", turbo: "race-turbo", springs: "race-springs" } },
+    patch: {
+      boost: 1.8,
+      afr: 12.2,
+      gearboxRating: 320,
+      clutchRating: 850,
+      parts: {
+        rods: "forged-rods",
+        pistons: "forged-pistons",
+        pump: "race-pump",
+        radiator: "race-radiator",
+        turbo: "race-turbo",
+        springs: "race-springs",
+      },
+    },
   },
   trackBuild: {
     name: "Усиленная трековая сборка",
     hint: "1.5 bar, ковка, охлаждение и КПП 750 Н·м. Сравни разгон и температуры со штатной сборкой.",
-    patch: { boost: 1.5, afr: 12.2, limiter: 8200, gearboxRating: 750, clutchRating: 850, parts: { rods: "forged-rods", pistons: "forged-pistons", pump: "race-pump", radiator: "race-radiator", turbo: "race-turbo", springs: "race-springs" } },
+    patch: {
+      boost: 1.5,
+      afr: 12.2,
+      limiter: 8200,
+      gearboxRating: 750,
+      clutchRating: 850,
+      parts: {
+        rods: "forged-rods",
+        pistons: "forged-pistons",
+        pump: "race-pump",
+        radiator: "race-radiator",
+        turbo: "race-turbo",
+        springs: "race-springs",
+      },
+    },
   },
   healthy: {
     name: "Исправный мотор",

@@ -12,7 +12,18 @@ export class ImpactLeaks {
   private origin = new T.Vector3();
   private color = new T.Color();
   private mist: T.Sprite[] = [];
+  private pools = new Map<string, T.Mesh>();
+  private poolGeometry: T.ShapeGeometry;
+  hasOilPool = false;
+  hasGearboxPool = false;
   constructor(private zones: Zone[]) {
+    const points = Array.from({ length: 48 }, (_, i) => {
+      const angle = (i / 48) * Math.PI * 2;
+      const radius =
+        1 + Math.sin(angle * 5) * 0.07 + Math.cos(angle * 9) * 0.035;
+      return new T.Vector2(Math.cos(angle) * radius, Math.sin(angle) * radius);
+    });
+    this.poolGeometry = new T.ShapeGeometry(new T.Shape(points));
     this.drops = new T.InstancedMesh(
       new T.SphereGeometry(1, 6, 4),
       new T.MeshStandardMaterial({
@@ -43,6 +54,15 @@ export class ImpactLeaks {
     }
   }
   update(s: EngineState, root: T.Group) {
+    this.hasOilPool = this.hasGearboxPool = false;
+    for (const pool of this.pools.values()) pool.visible = false;
+    if (!s.impacts?.length) {
+      for (const pool of this.pools.values()) {
+        (pool.material as T.Material).dispose();
+        pool.removeFromParent();
+      }
+      this.pools.clear();
+    }
     this.drops.count = 0;
     this.drops.visible = false;
     this.mist.forEach((m) => (m.visible = false));
@@ -79,7 +99,7 @@ export class ImpactLeaks {
           : gearbox
             ? s.impactLeaks?.gearbox
             : s.impactLeaks?.oil;
-        if (inventory <= 0.01 || !leak) continue;
+        if (!leak) continue;
         this.origin
           .copy(
             impactComposition(
@@ -89,22 +109,113 @@ export class ImpactLeaks {
           .applyMatrix4(mesh.matrixWorld);
         root.worldToLocal(this.origin);
         const spray =
-          !coolant && !gearbox && s.rpm > 500
+          !coolant && !gearbox && impact.target !== "oil" && s.rpm > 500
             ? Math.min(1, s.oilPressure / 3)
             : 0;
         const normal = new T.Vector3(...impact.normal)
           .transformDirection(mesh.matrixWorld)
           .transformDirection(root.matrixWorld.clone().invert());
+        // Ballistic travel and its landing share one velocity and gravity.
+        // A wet sump is not under gallery pressure, including at high RPM.
+        const velocity = normal.clone().multiplyScalar(spray * 0.7);
+        const landing = this.origin.clone();
+        const bed =
+          landing.x >= -3.4 && landing.x <= 5.6 && Math.abs(landing.z) <= 1.625;
+        let floor = bed ? 0.266 : -0.019;
+        const g = 6;
+        let travel = Math.max(
+          0.02,
+          (velocity.y +
+            Math.sqrt(
+              velocity.y ** 2 + 2 * g * Math.max(0, landing.y - floor),
+            )) /
+            g,
+        );
+        landing.addScaledVector(velocity, travel);
+        if (
+          floor > 0 &&
+          (landing.x < -3.4 || landing.x > 5.6 || Math.abs(landing.z) > 1.625)
+        ) {
+          floor = -0.019;
+          travel = Math.max(
+            0.02,
+            (velocity.y +
+              Math.sqrt(
+                velocity.y ** 2 + 2 * g * Math.max(0, this.origin.y - floor),
+              )) /
+              g,
+          );
+          landing.copy(this.origin).addScaledVector(velocity, travel);
+        }
+        landing.y = floor;
+        const spilled = coolant
+          ? (s.coolantSpilled ?? 0)
+          : gearbox
+            ? (s.transmission?.leakedOil ?? 0)
+            : s.oilSpilled;
+        const channelWounds = new Set(
+          s.impacts
+            .filter(
+              (hit) =>
+                hit.crack &&
+                (coolant
+                  ? ["coolant", "block"].includes(hit.target)
+                  : gearbox
+                    ? hit.target === "gearbox"
+                    : ["oil", "head", "block"].includes(hit.target)),
+            )
+            .map((hit) => hit.mesh),
+        ).size;
+        if (spilled > 0.0005 && s.time >= impact.time + travel) {
+          const key = `${impact.mesh}:${coolant ? "coolant" : gearbox ? "gearbox" : "oil"}`;
+          let pool = this.pools.get(key);
+          if (!pool) {
+            if (this.pools.size >= 128) continue;
+            pool = new T.Mesh(
+              this.poolGeometry,
+              new T.MeshPhysicalMaterial({
+                color: coolant ? 0x345e63 : 0x34220e,
+                roughness: 0.12,
+                metalness: 0.08,
+                clearcoat: 1,
+                transparent: true,
+                opacity: coolant ? 0.5 : 0.86,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -1,
+              }),
+            );
+            pool.name = `Impact landing puddle ${key}`;
+            pool.rotation.x = -Math.PI / 2;
+            pool.raycast = () => {};
+            pool.receiveShadow = true;
+            this.pools.set(key, pool);
+            this.group.add(pool);
+          }
+          const volume =
+            (spilled / Math.max(1, channelWounds)) * (coolant ? 0.03 : 1);
+          const radius = Math.min(0.55, Math.sqrt(volume) * 0.6);
+          pool.position.copy(landing);
+          pool.scale.set(radius, radius * 0.72, 1);
+          pool.visible = true;
+          if (!coolant) {
+            if (gearbox) this.hasGearboxPool = true;
+            else this.hasOilPool = true;
+          }
+        }
+        if (inventory <= 0.01) continue;
         const count = spray > 0.1 ? 12 : 6;
         for (let j = 0; j < count && this.drops.count < 96; j++) {
           const age = ((s.time - impact.time) * (0.8 + leak) + j / count) % 1;
           if (s.time < impact.time) continue;
           this.pose.position.copy(this.origin);
-          this.pose.position.addScaledVector(normal, age * spray * 0.6);
-          this.pose.position.y -= age * age * 2.4;
-          if (this.pose.position.y < 0.27) continue;
+          const flight = age * travel;
+          this.pose.position.addScaledVector(velocity, flight);
+          this.pose.position.y -= 0.5 * g * flight * flight;
+          if (this.pose.position.y < floor) continue;
           this.pose.position.x += Math.sin(j * 7 + impact.id) * 0.015;
-          this.pose.scale.set(0.013, 0.02 + age * 0.02, 0.013);
+          const size = 0.005 + ((j * 17 + impact.id) % 7) * 0.0008;
+          this.pose.scale.set(size, size * (1.2 + age * 1.4), size);
           this.pose.updateMatrix();
           this.drops.setMatrixAt(this.drops.count, this.pose.matrix);
           this.color.setHex(coolant ? 0x54acba : 0x69431d);
@@ -129,5 +240,13 @@ export class ImpactLeaks {
     this.drops.visible = this.drops.count > 0;
     this.drops.instanceMatrix.needsUpdate = true;
     if (this.drops.instanceColor) this.drops.instanceColor.needsUpdate = true;
+  }
+  dispose() {
+    this.drops.geometry.dispose();
+    (this.drops.material as T.Material).dispose();
+    for (const pool of this.pools.values()) (pool.material as T.Material).dispose();
+    this.poolGeometry.dispose();
+    for (const puff of this.mist) puff.material.dispose();
+    this.group.removeFromParent();
   }
 }

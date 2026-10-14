@@ -7,7 +7,7 @@ import { EngineModel } from "./engine-model";
 import { workshop } from "./workshop";
 import type { EngineState, View, Strike } from "../core/types";
 import { impactNames } from "../simulation/impacts";
-import { vaporTexture } from "./vapor";
+import { ExhaustPlume } from "./exhaust-plume";
 import {
   temperatureForObject,
   visibleSurfaceHit,
@@ -38,14 +38,11 @@ export function assemblyCameraPosition(aspect: number) {
     model.group.traverseVisible((object) => {
       if (!(object instanceof T.Mesh) || object instanceof T.InstancedMesh)
         return;
-      object.geometry.computeBoundingBox();
-      const box = object.geometry.boundingBox!;
+      const box = new T.Box3().setFromObject(object);
       for (const x of [box.min.x, box.max.x])
         for (const y of [box.min.y, box.max.y])
           for (const z of [box.min.z, box.max.z])
-            framingPoints!.push(
-              new T.Vector3(x, y, z).applyMatrix4(object.matrixWorld),
-            );
+            framingPoints!.push(new T.Vector3(x, y, z));
     });
   }
   const target = new T.Vector3(1, 1.6, 0),
@@ -87,7 +84,7 @@ export class LabScene {
   private latestState?: EngineState;
   private hoverPointer?: { x: number; y: number };
   private hoverAge = 0;
-  private smoke: T.Sprite[] = [];
+  private plume: ExhaustPlume;
   private workshopGroup = new T.Group();
   private damageCamera?: DamageCamera;
   private targetPosition?: T.Vector3;
@@ -206,20 +203,9 @@ export class LabScene {
       "pointercancel",
       this.pointerCancel,
     );
-    for (let i = 0; i < 12; i++) {
-      const m = new T.Sprite(
-        new T.SpriteMaterial({
-          map: vaporTexture(),
-          color: 0x8c9796,
-          transparent: true,
-          opacity: 0.2,
-          depthWrite: false,
-        }),
-      );
-      m.visible = false;
-      this.smoke.push(m);
-      this.scene.add(m);
-    }
+    this.plume = new ExhaustPlume(
+      this.model.group.getObjectByName("Exhaust gas outlet")!,
+    );
     this.model.setView("Normal");
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
@@ -447,6 +433,8 @@ export class LabScene {
       Turbo: [4.4, 2.95, -2.65],
       Starter: [2.3, 1.78, 2.9],
       Transmission: [5.55, 2.75, 3.35],
+      Exhaust: [6.2, 2.0, 4.6],
+      Cooling: [-0.9, 2.6, 3.2],
       Overview: [7.8, 4.8, 8.2],
     };
     const p = poses[name] ?? poses.Overview;
@@ -457,6 +445,8 @@ export class LabScene {
       Turbo: [1.9, 1.95, 0.8],
       Starter: [1.46, 1.18, 0.78],
       Transmission: [3.58, 1.08, -0.25],
+      Exhaust: [4.4, 0.85, 1.7],
+      Cooling: [-2.4, 1.7, 0],
     };
     this.targetLook = new T.Vector3(...(targets[name] ?? [1, 1.6, 0]));
     if (name === "Starter") {
@@ -509,24 +499,7 @@ export class LabScene {
       this.shadowDirty = false;
     }
     this.damageCamera?.update(s, this.model);
-    this.smoke.forEach((m, i) => {
-      const turboSmoke =
-        s.health.turbo < 0.2 && s.turboTemp > 180 && s.oilLevel > 0.01;
-      const headSteam =
-        s.health.headGasket < 0.3 &&
-        s.coolantTemp > 95 &&
-        (s.coolantLevel ?? 100) > 0.01;
-      m.visible = turboSmoke || headSteam;
-      const age = (s.time * 0.45 + i / 12) % 1;
-      m.position.set(
-        turboSmoke ? 2.15 : -1.26 + (s.failure?.cylinder ?? 0) * 0.84,
-        (turboSmoke ? 1.95 : 2.45) + age * 1.5,
-        (turboSmoke ? 0.7 : 0) + Math.sin(i) * age * 0.25,
-      );
-      m.scale.setScalar(0.1 + age * 0.65);
-      m.material.color.setHex(turboSmoke ? 0x6c7977 : 0xc1d9d4);
-      m.material.opacity = Math.sin(age * Math.PI) * (turboSmoke ? 0.16 : 0.22);
-    });
+    this.plume.update(s);
     if (this.targetPosition && this.targetLook) {
       this.camera.position.lerp(this.targetPosition, 1 - Math.exp(-dt * 4));
       this.controls.target.lerp(this.targetLook, 1 - Math.exp(-dt * 4));
@@ -545,10 +518,12 @@ export class LabScene {
     this.damageCamera?.render(this.renderer, this.renderer.domElement);
   }
   dispose() {
+    this.plume.dispose();
     this.imageRenderer.dispose();
     this.damageCamera?.dispose();
     this.model.damage.dispose();
     this.model.impacts.dispose();
+    this.model.impactLeaks.dispose();
     this.observer.disconnect();
     this.controls.dispose();
     this.renderer.domElement.removeEventListener(

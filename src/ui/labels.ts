@@ -1,4 +1,7 @@
 export const warningLabels: Record<string, string> = {
+  "OIL BURNING": "Масло попадает в выхлоп",
+  "COOLANT IN CYLINDERS": "Антифриз попадает в цилиндры",
+  "RICH MIXTURE": "Богатая смесь — сажа в выхлопе",
   "LOW OIL PRESSURE": "Низкое давление масла",
   "HEAD OVERHEATING": "Перегрев головки блока",
   DETONATION: "Детонация",
