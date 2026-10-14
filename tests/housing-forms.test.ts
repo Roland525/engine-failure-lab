@@ -10,6 +10,28 @@ import {
 const surface = (geometry: T.BufferGeometry) =>
   new T.Mesh(geometry, new T.MeshBasicMaterial());
 
+it("picks the outer plenum skin with FrontSide and points its geometric and vertex normals outward", () => {
+  const geometry = shapedPlenumGeometry();
+  const front = surface(geometry);
+  const both = new T.Mesh(
+    geometry,
+    new T.MeshBasicMaterial({ side: T.DoubleSide }),
+  );
+  for (const side of [-1, 1]) {
+    const ray = new T.Raycaster(
+      new T.Vector3(0.15, 0.1, side),
+      new T.Vector3(0, 0, -side),
+    );
+    const outer = ray.intersectObject(both)[0];
+    const visible = ray.intersectObject(front)[0];
+    expect(outer.face!.normal.z * side).toBeGreaterThan(0.6);
+    expect(visible.distance).toBeCloseTo(outer.distance, 6);
+    const normals = geometry.getAttribute("normal");
+    for (const index of [outer.face!.a, outer.face!.b, outer.face!.c])
+      expect(normals.getZ(index) * side).toBeGreaterThan(0.6);
+  }
+});
+
 it("keeps the intake throttle neck open, the blind end closed and both shell normals outward", () => {
   const mesh = surface(shapedPlenumGeometry());
   const ray = new T.Raycaster(new T.Vector3(2, 0, 0), new T.Vector3(-1, 0, 0));

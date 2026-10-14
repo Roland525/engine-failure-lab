@@ -76,7 +76,9 @@ export function shapedPlenumGeometry() {
       uv.push(x, (j / 48) * 1.48);
       if (row < rows.length - 1 && j < 48) {
         const k = row * 49 + j;
-        indices.push(k, k + 49, k + 1, k + 1, k + 49, k + 50);
+        // The Y/Z contour runs clockwise around +X. Its outer traversal must
+        // face away from the reservoir, and the return traversal into its bore.
+        indices.push(k, k + 1, k + 49, k + 1, k + 50, k + 49);
       }
     });
   });
