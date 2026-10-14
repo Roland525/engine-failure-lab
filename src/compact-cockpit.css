@@ -564,6 +564,80 @@
     top: 120px;
   }
 }
+/* Conditions reveal one topic at a time, with native keyboard/touch controls. */
+#lab #conditions-content .conditions-group {
+  margin: 10px 0;
+  border: 1px solid #667f90;
+  border-radius: 8px;
+  background: #203240;
+  overflow: hidden;
+}
+#lab #conditions-content summary {
+  min-height: 48px;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f2f6fa;
+}
+#lab #conditions-content summary::marker {
+  color: #b5d2e4;
+}
+#lab #conditions-content summary > span {
+  display: inline-block;
+  vertical-align: middle;
+}
+#lab #conditions-content summary small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 400;
+}
+#lab #conditions-content summary:focus-visible {
+  outline: 2px solid #b5e3ff;
+  outline-offset: -3px;
+}
+#lab #conditions-content .conditions-body {
+  padding: 4px 12px 12px;
+}
+#lab #conditions-content .experiment-group {
+  border-top: 1px solid #526a7b;
+}
+#lab #conditions-content .experiment-group:first-child {
+  border-top: 0;
+}
+#lab #conditions-content .experiment-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+#lab #conditions-content .experiment-grid button {
+  min-height: 44px;
+  padding: 10px 12px;
+  text-align: left;
+  white-space: normal;
+  font-size: 12px;
+}
+#lab #conditions-content .setting {
+  min-width: 0;
+}
+#lab #conditions-content .setting input,
+#lab #conditions-content .setting select {
+  min-height: 40px;
+  width: 100%;
+  min-width: 0;
+}
+#lab #conditions-content .setting.toggle input {
+  width: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
+}
+@media (max-width: 480px) {
+  #lab #conditions-content .settings-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
 /* Clear controls for the experiment: readable labels and a brighter workbench. */
 #lab {
   --panel: #253340;

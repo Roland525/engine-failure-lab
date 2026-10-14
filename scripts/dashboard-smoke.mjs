@@ -27,6 +27,8 @@ try {
   if (!baseline && !showcase && !failureOnly) {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.locator('[data-action="conditions"]').click();
+    await page.locator("#conditions-experiments > summary").click();
+    await page.locator("#experiments-gearbox > summary").click();
     await page
       .locator('[data-action="experiment"][data-value="gearboxBroken"]')
       .click();
@@ -37,10 +39,14 @@ try {
         .classList.contains("damaged"),
     );
     assert(
-      await page.locator('#transmission-status [data-action="repair-gearbox"]').isVisible(),
+      await page
+        .locator('#transmission-status [data-action="repair-gearbox"]')
+        .isVisible(),
       "damaged gearbox must remain repairable in landscape",
     );
-    await page.locator('#transmission-status [data-action="repair-gearbox"]').click();
+    await page
+      .locator('#transmission-status [data-action="repair-gearbox"]')
+      .click();
     await page.waitForFunction(
       () =>
         !document
@@ -173,6 +179,8 @@ try {
       assert(await page.locator("#diagnostics-content").isVisible());
       await page.locator('[data-action="close-modal"]').click();
       await page.locator('[data-action="conditions"]').click();
+      if (!(await page.locator("#conditions-fluids").evaluate((el) => el.open)))
+        await page.locator("#conditions-fluids > summary").click();
       await page.locator("#ambient").fill("-40");
       await page.locator("#ambient").press("Tab");
       assert.equal(await page.locator("#ambient").inputValue(), "-40");
@@ -206,6 +214,8 @@ try {
     console.log("Checking natural failure, replay and repair");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('[data-action="conditions"]').click();
+    await page.locator("#conditions-experiments > summary").click();
+    await page.locator("#experiments-stress > summary").click();
     await page
       .locator('[data-action="experiment"][data-value="boost"]')
       .click();

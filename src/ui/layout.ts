@@ -22,6 +22,57 @@ const slotNames: Record<string, string> = {
   turbo: "Турбина",
   springs: "Пружины клапанов",
 };
+const experimentGroups: [string, string, string[]][] = [
+  ["baseline", "Обычный запуск и тюнинг", ["healthy", "cold", "trackBuild"]],
+  [
+    "fluids",
+    "Масло и охлаждение",
+    [
+      "oil",
+      "oilLeak",
+      "cooling",
+      "coolantLeak",
+      "thermostatOpen",
+      "thermostatClosed",
+    ],
+  ],
+  [
+    "power",
+    "Питание и зажигание",
+    ["battery", "alternator", "misfire", "cloggedFilter"],
+  ],
+  ["stress", "Перегрузка двигателя", ["boost", "overrev", "turbo"]],
+  [
+    "gearbox",
+    "Коробка передач",
+    [
+      "torqueAbuse",
+      "clutch",
+      "gearboxDry",
+      "gearboxTeeth",
+      "gearboxBearings",
+      "gearboxSelector",
+      "gearboxBroken",
+      "gearboxStripped",
+      "gearboxJammed",
+      "gearboxLeak",
+      "mechanicalOverrev",
+    ],
+  ],
+];
+const experimentButtons = (ids: string[]) =>
+  ids
+    .map(
+      (id) =>
+        `<button data-action="experiment" data-value="${id}">${experiments[id].name}</button>`,
+    )
+    .join("");
+const groupedExperiments = experimentGroups
+  .map(
+    ([id, label, ids]) =>
+      `<details id="experiments-${id}" class="experiment-group" name="experiment-groups"><summary>${label}</summary><div class="experiment-grid">${experimentButtons(ids)}</div></details>`,
+  )
+  .join("");
 export const layout = `
 <main class="lab" id="lab">
 <div id="scene" aria-label="Трёхмерный двигатель"></div>
@@ -57,22 +108,13 @@ ${cockpit}
   .join(
     "",
   )}</div><div class="settings-grid">${control("gearboxRating", "Предел КПП", 250, 900, 10, "Н·м")}${control("clutchRating", "Сцепление", 350, 950, 10, "Н·м")}${control("finalDrive", "Главная пара", 3, 5, 0.1)}</div><h3>Состояние шестерён</h3><div class="gear-health-strip">${[1, 2, 3, 4, 5].map((n) => `<span data-gear-health="${n}">${n}: 100%</span>`).join("")}</div><div class="inspection-tools"><button data-action="camera" data-value="Transmission">Осмотреть КПП</button><button data-action="repair-gearbox">Обслужить КПП</button></div></section>
-<section id="conditions-content" class="drawer-page" hidden><p class="intro">Выбери готовый опыт или выставь свои условия. Опыт пересобирает двигатель.</p><div class="experiment-grid">${Object.entries(
-  experiments,
-)
-  .map(
-    ([id, e]) =>
-      `<button data-action="experiment" data-value="${id}">${e.name}</button>`,
-  )
-  .join(
-    "",
-  )}</div><p id="experiment-hint" class="experiment-hint">Все условия и детали можно менять вручную.</p><div class="settings-grid">${control("oil", "Объём масла", 0, 8, 0.1, "л")}<label class="setting"><span>Вязкость масла</span><select id="oilGrade" data-setting="oilGrade">${Object.keys(
+<section id="conditions-content" class="drawer-page" hidden><p class="intro">Открой нужный раздел. Ручные настройки применяются сразу.</p><details id="conditions-experiments" class="conditions-group" name="conditions-groups"><summary><span>Готовые опыты<small>Выбрать ситуацию и пересобрать мотор</small></span></summary><div class="conditions-body">${groupedExperiments}</div></details><p id="experiment-hint" class="experiment-hint">Готовый опыт заменяет текущую сборку и восстанавливает детали.</p><details id="conditions-fluids" class="conditions-group" name="conditions-groups"><summary><span>Среда и жидкости<small>Температура, масло, охлаждение</small></span></summary><div class="conditions-body"><div class="settings-grid">${control("ambient", "Температура воздуха", -80, 120, 1, "°C")}${control("oil", "Объём масла", 0, 8, 0.1, "л")}<label class="setting"><span>Вязкость масла</span><select id="oilGrade" data-setting="oilGrade">${Object.keys(
   oilGrades,
 )
   .map((x) => `<option>${x}</option>`)
   .join(
     "",
-  )}</select></label>${control("ambient", "Температура воздуха", -80, 120, 1, "°C")}${control("coolant", "Охлаждающая жидкость", 0, 100, 1, "%")}${control("boost", "Наддув", 0, 3, 0.1, "bar")}${control("limiter", "Отсечка", 3000, 12000, 100, "RPM")}<label class="setting toggle"><input id="limiter-off" data-setting="limiter" type="checkbox">Без отсечки</label></div>${faultControls}<details class="advanced"><summary>Детали и настройка двигателя</summary><div class="settings-grid">${control("afr", "Топливная смесь", 10, 18, 0.1, "AFR")}<label class="setting toggle"><input id="fan" data-setting="fan" type="checkbox">Вентилятор</label><label class="setting toggle"><input id="oilPump" data-setting="oilPump" type="checkbox">Масляный насос</label>${Object.entries(
+  )}</select></label>${control("coolant", "Охлаждающая жидкость", 0, 100, 1, "%")}<label class="setting toggle"><input id="fan" data-setting="fan" type="checkbox">Вентилятор</label><label class="setting toggle"><input id="oilPump" data-setting="oilPump" type="checkbox">Масляный насос</label></div></div></details><details id="conditions-engine" class="conditions-group" name="conditions-groups"><summary><span>Двигатель и детали<small>Наддув, отсечка, смесь, замена деталей</small></span></summary><div class="conditions-body"><div class="settings-grid">${control("boost", "Наддув", 0, 3, 0.1, "bar")}${control("limiter", "Отсечка", 3000, 12000, 100, "об/мин")}<label class="setting toggle"><input id="limiter-off" data-setting="limiter" type="checkbox">Без отсечки</label>${control("afr", "Топливная смесь", 10, 18, 0.1, "AFR")}</div><details class="experiment-group"><summary>Замена деталей</summary><div class="settings-grid">${Object.entries(
   slotNames,
 )
   .map(
@@ -84,7 +126,7 @@ ${cockpit}
   )
   .join(
     "",
-  )}</div></details><p class="footnote">Для полностью холодного опыта нажми «Починить».</p></section>
+  )}</div></details></div></details>${faultControls}<p class="footnote">Чтобы восстановить детали и полностью остудить мотор, нажми «Восстановить».</p></section>
 <section id="diagnostics-content" class="drawer-page" hidden><div class="supplemental-readings">${metric("head-temp", "Головка", "°C")}${metric("boost-value", "Наддув", "bar")}${metric("drive-torque", "На колёсах", "Н·м")}</div><div class="inspection-tools"><button data-action="camera" data-value="Starter">Осмотреть стартер</button><button data-action="camera" data-value="Transmission">Осмотреть коробку</button></div><nav class="data-tabs"><button data-tab="graph" class="active">График</button><button data-tab="events">События</button><button data-tab="cylinder">Цилиндры</button></nav><div id="graph-page"><div class="graph-key"><span>Обороты / 12 000</span><span>Масло / 8 bar</span><span>Головка / 200°C</span></div><canvas id="graph" aria-label="График последних 30 секунд"></canvas><small>Последние 30 секунд · шкала 0–100%</small></div><div id="events-page" hidden><ol id="events"></ol></div><div id="cylinder-page" hidden><div class="cylinder-tabs">${[0, 1, 2, 3].map((i) => `<button data-cylinder="${i}">Цилиндр ${i + 1}</button>`).join("")}</div><div id="cylinder-detail"></div><button data-action="focus-cylinder">Рассмотреть цилиндр</button></div></section>
 <section id="settings-content" class="drawer-page" hidden><label class="setting"><span>Звук</span><input id="volume" data-action="volume" type="range" min="0" max="1" step=".01" value=".35"></label><label class="setting"><span>Качество изображения</span><select id="quality" data-action="quality"><option value=".75">Экономное</option><option value="1.5" selected>Высокое</option><option value="2">Максимальное</option></select></label><div class="file-buttons"><button data-action="export">Сохранить в файл</button><button data-action="import">Загрузить файл</button></div><p id="save-status"></p></section>
 <section id="help-content" class="drawer-page" hidden><p>Удерживай «Запуск» или S до запуска двигателя. «Стоп» выключает двигатель. Кнопка с ключом включает зажигание без прокрутки. Для газа держи большую кнопку «Газ» или W: отпустишь — газ сбросится. Ползунок задаёт точный газ и остаётся в выбранном положении. Пробел ставит опыт на паузу.</p><p>Тяни рукоятку через средний паз и вставляй её в передачу. Отдельной педали сцепления нет: привод размыкается автоматически. Q/E также переключают передачи, B тормозит. N — нейтраль. Изношенные синхронизаторы переключаются медленно, сломанные зубья лишают тяги только свою передачу.</p><p>Вращай двигатель мышью, приближай колёсиком. Внутренности показывают движущиеся детали; температура окрашивает их от холодного синего до горячего красного.</p><p>При −40°C густое масло затрудняет запуск. Повторяй попытки: тепло от прокрутки сохраняется между ними. Более жидкое масло помогает.</p><p>После повреждения клапанов, прокладки или турбины можно снова попробовать завести мотор. Компрессия, мощность и звук сохраняют последствия. Заклинившие вкладыши и разрушенный кривошипный механизм стартер не провернёт. Осмотри повреждение и посмотри повтор. Пересборка восстанавливает детали и охлаждает двигатель до температуры воздуха.</p></section>
