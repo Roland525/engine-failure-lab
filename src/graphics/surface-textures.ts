@@ -14,13 +14,13 @@ const profile: Record<
   Finish,
   { seed: number; repeat: number; strength: number }
 > = {
-  cast: { seed: 11, repeat: 9, strength: 0.36 },
-  machined: { seed: 23, repeat: 8, strength: 0.11 },
-  steel: { seed: 37, repeat: 8, strength: 0.14 },
-  bronze: { seed: 41, repeat: 6, strength: 0.12 },
-  rubber: { seed: 53, repeat: 4, strength: 0.16 },
-  plastic: { seed: 67, repeat: 4, strength: 0.14 },
-  painted: { seed: 79, repeat: 6, strength: 0.15 },
+  cast: { seed: 11, repeat: 9, strength: 0.24 },
+  machined: { seed: 23, repeat: 8, strength: 0.07 },
+  steel: { seed: 37, repeat: 8, strength: 0.065 },
+  bronze: { seed: 41, repeat: 6, strength: 0.055 },
+  rubber: { seed: 53, repeat: 4, strength: 0.065 },
+  plastic: { seed: 67, repeat: 4, strength: 0.045 },
+  painted: { seed: 79, repeat: 6, strength: 0.05 },
 };
 
 function noise(x: number, y: number, seed: number) {
@@ -109,7 +109,13 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
           height = medium * 0.75 + fine * 0.25;
           break;
       }
-      heights[y * size + x] = height;
+      // Microscopic relief should modulate a highlight, not read as a second
+      // crumpled sheet. Cast pores retain a distinct but shallow amplitude;
+      // pressed, coated and moulded surfaces have much smaller height variation.
+      heights[y * size + x] =
+        0.5 +
+        (height - 0.5) *
+          (finish === "cast" ? 0.38 : finish === "rubber" ? 0.3 : 0.22);
     }
   const at = (x: number, y: number) =>
     heights[((y + size) % size) * size + ((x + size) % size)];
@@ -126,14 +132,14 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       // Subtle pores and surface variation, without painting dirt into healthy
       // geometry. The base tint still comes from the diagnostic material.
       const albedo = Math.round(
-        (finish === "cast" ? 220 : 241) +
-          at(x, y) * (finish === "cast" ? 35 : 14),
+        (finish === "cast" ? 244 : 249) +
+          at(x, y) * (finish === "cast" ? 11 : 6),
       );
       color[p] = color[p + 1] = color[p + 2] = albedo;
       color[p + 3] = 255;
       // StandardMaterial multiplies roughness by the map's green channel.
       // Keep this modulation close to unity so broad highlights retain the chosen physical finish.
-      const value = Math.round(202 + at(x, y) * 53);
+      const value = Math.round(235 + at(x, y) * 20);
       roughness[p] = roughness[p + 1] = roughness[p + 2] = value;
       roughness[p + 3] = 255;
     }

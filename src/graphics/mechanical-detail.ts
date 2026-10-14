@@ -1,13 +1,142 @@
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import {
+  mergeGeometries,
+  toCreasedNormals,
+} from "three/addons/utils/BufferGeometryUtils.js";
 import { AssemblyBuilder, type Point } from "./geometry";
 import { connectedPipe } from "./assembly-connections";
 import type { EngineRig } from "./detailing";
+import {
+  shapedPlenumGeometry,
+  shapedIntakeRunnerGeometry,
+  ventilatedAlternatorBody,
+  alternatorEndFrame,
+} from "./housing-forms";
 
 const alloy = 0x909b9f,
   steel = 0x6d797d,
   polymer = 0x252d2f;
 const boreX = [-1.26, -0.42, 0.42, 1.26];
+
+/** Refine registered surfaces in place: hammer IDs and diagnostic visibility
+ * still refer to the original assembly zones, with no extra overlay shell. */
+export function refineMechanicalForms(b: AssemblyBuilder) {
+  const replace = (mesh: T.Mesh, key: string, make: () => T.BufferGeometry) => {
+    mesh.geometry = b.geometry(key, make);
+  };
+  const plenum = b.root.getObjectByName("Intake plenum") as T.Mesh;
+  replace(plenum, "scalloped-cast-intake-reservoir", shapedPlenumGeometry);
+  for (let i = 0; i < 4; i++) {
+    const runner = b.root.getObjectByName(
+      `Cylinder ${i + 1} intake runner`,
+    ) as T.Mesh;
+    replace(runner, `arched-intake-runner:${i}`, () =>
+      shapedIntakeRunnerGeometry(boreX[i]),
+    );
+  }
+  // Reuse the two mould lines as broad sealing beads on the flatter crown.
+  for (const zone of b.zones) {
+    const m = zone.mesh;
+    if (m.position.y === 2.4 && m.position.x === 0.05) {
+      m.position.y = 2.388;
+      m.position.z = m.position.z < -1.35 ? -1.46 : -1.31;
+      m.name = "Intake reservoir mould parting bead";
+    }
+  }
+  const alternator = b.root.children.find(
+    (o) =>
+      o instanceof T.Group &&
+      Math.abs(o.position.x + 1.8) < 1e-6 &&
+      Math.abs(o.position.y - 1.27) < 1e-6 &&
+      Math.abs(o.position.z + 0.99) < 1e-6,
+  );
+  if (alternator) {
+    alternator.name = "Ventilated alternator assembly";
+    const parts = alternator.children as T.Mesh[];
+    const body = parts[0];
+    body.rotation.set(0, 0, 0);
+    body.name = "Alternator slotted cast housing";
+    replace(body, "open-alternator-cast-body", ventilatedAlternatorBody);
+    for (const [i, x] of [-0.204, 0.204].entries()) {
+      const face = parts[i + 1];
+      face.position.x = x;
+      face.rotation.set(0, 0, 0);
+      face.name = `Alternator ${i === 0 ? "drive" : "rear"} vented endframe`;
+      replace(face, "alternator-windowed-endframe", alternatorEndFrame);
+      const zone = b.zones.find((z) => z.mesh === face)!;
+      face.material = b.material(alloy, "other", "cast", -1, true, true);
+      zone.base.setHex(alloy);
+      zone.metalness = (face.material as T.MeshStandardMaterial).metalness;
+      zone.roughness = (face.material as T.MeshStandardMaterial).roughness;
+      face.userData.impactMaterial = "cast";
+      face.userData.impactThickness = 5;
+    }
+    // The old dark vent decals now sit inside the genuine windows as winding
+    // bundles. They do not close the apertures or cross the accessory belt.
+    for (let i = 3; i < parts.length; i++) {
+      const winding = parts[i],
+        a = ((i - 3) / 12) * Math.PI * 2;
+      replace(
+        winding,
+        "alternator-copper-winding-bundle",
+        () => new T.BoxGeometry(0.24, 0.09, 0.04),
+      );
+      winding.position.set(0, Math.cos(a) * 0.185, Math.sin(a) * 0.185);
+      winding.name = "Alternator internal copper winding";
+      const zone = b.zones.find((z) => z.mesh === winding)!;
+      winding.material = b.material(
+        0x987448,
+        "other",
+        "bronze",
+        -1,
+        true,
+        true,
+      );
+      zone.base.setHex(0x987448);
+      zone.metalness = (winding.material as T.MeshStandardMaterial).metalness;
+      zone.roughness = (winding.material as T.MeshStandardMaterial).roughness;
+      winding.userData.impactMaterial = "steel";
+    }
+  }
+  // Port shoulders and the recessed water-jacket waist belong to the head
+  // casting itself. The deck and cam-carrier sealing planes remain straight.
+  const head = b.root.getObjectByName("Cylinder head casting") as T.Mesh;
+  const p = head.geometry.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    if (Math.abs(y) > 0.105 || Math.abs(z) < 0.6) continue;
+    const port = Math.exp(
+      -Math.pow(Math.sin(((x + 1.26) / 0.84) * Math.PI) * 2.4, 2),
+    );
+    const waist = Math.max(0, 1 - ((y + 0.015) / 0.12) ** 2);
+    p.setZ(i, z + Math.sign(z) * (port * 0.18 - 0.065) * waist);
+  }
+  head.geometry.computeVertexNormals();
+  const headSource = head.geometry;
+  head.geometry = toCreasedNormals(headSource, Math.PI / 4);
+  if (head.geometry !== headSource) headSource.dispose();
+
+  const block = b.root.getObjectByName("Water-jacket block casting") as T.Mesh;
+  const source = block.geometry,
+    positions = source.getAttribute("position");
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i),
+      y = positions.getY(i),
+      z = positions.getZ(i);
+    if (z > -0.5) continue;
+    const depth =
+      0.04 *
+      Math.cos(((x + 1.26) / 0.84) * Math.PI * 2) *
+      Math.min(1, Math.max(0, 1 - Math.abs(x) / 1.75) * 6) *
+      Math.max(0, 1 - (Math.abs(y) / 0.54) ** 4);
+    positions.setZ(i, z - depth);
+  }
+  source.computeVertexNormals();
+  block.geometry = toCreasedNormals(source, Math.PI / 4);
+  if (block.geometry !== source) source.dispose();
+}
 
 /** A scalloped sealing footprint with moulded fastener ears at the four bores. */
 function coverFootprint(inset = 0) {
@@ -74,12 +203,12 @@ export function profiledValveCover() {
     profile.closePath();
     const vault = new T.ExtrudeGeometry(profile, {
       depth: 3.27,
-      steps: 16,
+      steps: 24,
       bevelEnabled: true,
       bevelSize: 0.03,
       bevelThickness: 0.08,
       bevelSegments: 4,
-      curveSegments: 12,
+      curveSegments: 16,
     });
     vault.translate(0, 0, -1.635);
     vault.rotateY(Math.PI / 2);
@@ -91,7 +220,9 @@ export function profiledValveCover() {
       p.setZ(i, p.getZ(i) * (1 - taper * 0.16) + side * 0.405);
     }
     vault.computeVertexNormals();
-    pieces.push(vault);
+    const smoothVault = toCreasedNormals(vault, Math.PI / 4);
+    if (smoothVault !== vault) vault.dispose();
+    pieces.push(smoothVault);
   }
   const merged = mergeGeometries(pieces)!;
   pieces.forEach((g) => g.dispose());

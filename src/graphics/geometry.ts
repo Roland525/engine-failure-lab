@@ -29,14 +29,22 @@ export interface Zone {
 }
 export type Point = [number, number, number];
 const finishes: Record<Finish, [number, number]> = {
-  cast: [0.72, 0.62],
-  machined: [0.96, 0.24],
-  steel: [0.9, 0.38],
+  cast: [0.8, 0.55],
+  machined: [0.96, 0.27],
+  steel: [0.9, 0.4],
   rubber: [0, 0.94],
-  plastic: [0, 0.56],
+  plastic: [0, 0.61],
   bronze: [0.9, 0.38],
   painted: [0.06, 0.42],
 };
+
+function finishResponse(finish: Finish, zone: ZoneName): [number, number] {
+  // The cast iron exhaust is oxidised and porous; aluminium castings retain
+  // broader metallic highlights. Keep the distinction through diagnostics.
+  return finish === "cast" && zone === "exhaust"
+    ? [0.63, 0.72]
+    : finishes[finish];
+}
 
 /** One geometry per shape and one material per diagnostic zone/finish. */
 export class AssemblyBuilder {
@@ -86,7 +94,7 @@ export class AssemblyBuilder {
     const key = [color, zone, finish, cylinder, shell, detail].join(":");
     let m = this.materials.get(key);
     if (!m) {
-      const [metalness, roughness] = finishes[finish];
+      const [metalness, roughness] = finishResponse(finish, zone);
       const surface = surfaceTextures(finish);
       const normalStrength =
         surface.normalStrength * (finish === "machined" ? 0.35 : 1);
@@ -149,7 +157,7 @@ export class AssemblyBuilder {
           ? 3
           : 5;
     parent.add(mesh);
-    const [metalness, roughness] = finishes[finish];
+    const [metalness, roughness] = finishResponse(finish, zone);
     this.zones.push({
       mesh,
       zone,

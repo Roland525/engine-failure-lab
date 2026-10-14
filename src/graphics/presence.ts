@@ -6,6 +6,7 @@ import {
   buildAttachedCastingHardware,
   profiledValveCover,
   blockButtressGeometry,
+  refineMechanicalForms,
 } from "./mechanical-detail";
 
 /** An extruded foundry profile: shoulders and returns, rather than a rounded cube. */
@@ -104,6 +105,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
       ],
       3.65,
       0.016,
+      32,
     ),
   );
   replace("Ribbed valve cover", profiledValveCover());
@@ -415,6 +417,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     true,
   );
   handle.name = "Oil dipstick loop";
+  refineMechanicalForms(b);
   buildAttachedCastingHardware(b, rig);
 }
 
