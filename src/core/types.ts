@@ -105,6 +105,10 @@ export interface EngineState {
   batteryVoltage?: number;
   batteryCharge?: number;
   starterCurrent?: number;
+  /** Recorded circuit telemetry (A); battery current is positive when charging. */
+  batteryCurrent?: number;
+  alternatorCurrent?: number;
+  electricalLoad?: number;
   /** Integrated motor rotor phase, including the starter reduction ratio. */
   starterAngle?: number;
   /** Live manual drivetrain controls; 0 is neutral, 1–5 forward gears. */
@@ -217,6 +221,7 @@ export interface TransmissionState {
   clutch?: number;
 }
 export type ImpactTarget =
+  | "alternator"
   | "fan"
   | "oil"
   | "coolant"

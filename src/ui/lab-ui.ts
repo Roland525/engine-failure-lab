@@ -418,7 +418,7 @@ export class LabUI {
     this.text("battery-voltage", (s.batteryVoltage ?? 12.6).toFixed(1));
     this.text(
       "battery-reading",
-      `${(s.batteryVoltage ?? 12.6).toFixed(1)} V · ${Math.round(s.batteryCharge ?? 100)}%`,
+      `${(s.batteryVoltage ?? 12.6).toFixed(1)} V · ${(s.batteryCharge ?? 100).toFixed(1)}%`,
     );
     this.text(
       "dashboard-gear",

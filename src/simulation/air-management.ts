@@ -19,7 +19,15 @@ export function stepAirManagement(
         : Math.max(0.12, 0.98 - (s.rpm - 4500) / 9500);
   const capacity = 230 * curve * (1 + s.boost * 0.75);
   const dyno = c.load * (10 + Math.pow(Math.max(0, s.rpm) / 7000, 1.5) * 190);
-  const accessory = c.alternator !== false ? 4 + (s.fanSpeed ?? 0) * 3 : 1;
+  // Preserve the calibrated healthy-engine load. A generator that cannot
+  // supply consumers loses its electrical contribution to shaft resistance.
+  const supplied =
+    s.alternatorCurrent === undefined
+      ? c.alternator !== false
+        ? 1
+        : 0
+      : clamp(s.alternatorCurrent / Math.max(0.1, s.electricalLoad ?? 0));
+  const accessory = 1 + supplied * (3 + (s.fanSpeed ?? 0) * 3);
   const error = s.idleTargetRpm - s.rpm;
   s.idleIntegrator =
     pedal < 0.025 && running

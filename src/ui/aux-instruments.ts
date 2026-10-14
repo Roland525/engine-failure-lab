@@ -69,7 +69,7 @@ export function auxiliaryInstruments() {
           return `<text x="${50 + 29 * Math.sin(a)}" y="${52 - 29 * Math.cos(a)}">${v}</text>`;
         })
         .join("");
-      return `<div class="aux-gauge" data-gauge="${s.id}" role="meter" aria-label="${s.label}" aria-valuemin="${s.min}" aria-valuemax="${s.max}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" class="aux-bezel"/><circle cx="50" cy="50" r="45" class="aux-face"/>${marks}${numbers}<text x="50" y="34" class="aux-unit">${s.unit}</text><g id="${s.id}-needle" transform="rotate(-120 50 50)"><path d="M48 60 L49 12 L51 12 L52 60 Z" fill="#f79257"/><circle cx="50" cy="50" r="4" fill="#abb4b2"/><circle cx="50" cy="50" r="2" fill="#252a2a"/></g></svg><strong id="${s.id}">—</strong><span>${s.label}</span></div>`;
+      return `<div class="aux-gauge" data-gauge="${s.id}" role="meter" aria-label="${s.label}" aria-valuemin="${s.min}" aria-valuemax="${s.max}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" class="aux-bezel"/><circle cx="50" cy="50" r="45" class="aux-face"/>${marks}${numbers}<text x="50" y="34" class="aux-unit">${s.unit}</text><g id="${s.id}-needle" transform="rotate(-120 50 50)"><path d="M48 60 L49 12 L51 12 L52 60 Z" fill="#f79257"/><circle cx="50" cy="50" r="4" fill="#abb4b2"/><circle cx="50" cy="50" r="2" fill="#252a2a"/></g></svg><strong id="${s.id}">—</strong><span>${s.label}</span>${s.id === "battery-voltage" ? '<small id="battery-flow" class="battery-flow"></small>' : ""}</div>`;
     })
     .join("");
 }
@@ -121,4 +121,29 @@ export function updateAuxiliaryInstruments(s: EngineState) {
     if (i === 4)
       document.getElementById(scale.id)!.textContent = value.toFixed(1);
   });
+  const charge = (s.batteryCharge ?? 100).toFixed(1);
+  const current = s.batteryCurrent;
+  const flow =
+    current === undefined
+      ? ""
+      : `${current >= 0 ? "+" : "−"}${Math.abs(current).toFixed(1)} A`;
+  const compactFlow =
+    current === undefined
+      ? ""
+      : ` ${current >= 0 ? "+" : "−"}${Math.abs(current).toFixed(0)}A`;
+  document.getElementById("battery-flow")!.textContent =
+    `${charge}%${compactFlow}`;
+  const battery = document.querySelector<HTMLElement>(
+    '[data-gauge="battery-voltage"]',
+  )!;
+  const mode =
+    current === undefined
+      ? ""
+      : current < -0.1
+        ? "Разряд"
+        : current > 0.1
+          ? "Зарядка"
+          : "Генератор питает потребителей";
+  battery.title = `АКБ ${charge}% · ${mode} ${flow}. Генератор ${(s.alternatorCurrent ?? 0).toFixed(1)} A · потребление ${(s.electricalLoad ?? 0).toFixed(1)} A`;
+  battery.dataset.charging = String((current ?? 0) >= -0.1);
 }
