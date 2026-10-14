@@ -6,6 +6,7 @@ import type {
   View,
 } from "../core/types";
 import { lowOilPressure, weakestEnginePart } from "../core/engine-readings";
+import { driveCoupling } from "../simulation/drive-coupling";
 import { layout } from "./layout";
 import { failures } from "../data/catalog";
 import { boundedInput } from "./numeric-controls";
@@ -437,6 +438,7 @@ export class LabUI {
         );
         button.disabled = replay;
       });
+    const coupling = driveCoupling(s);
     this.text(
       "shift-feedback",
       s.shiftRejected
@@ -452,14 +454,27 @@ export class LabUI {
                   : s.gear < 3
                     ? `${s.gear} · ползущий ход`
                     : `${s.gear} · дай газ`
-                : `${s.gear}-я передача`
+                : coupling.kind === "slipping"
+                  ? `${s.gear}-я · сцепление буксует`
+                  : coupling.kind === "open"
+                    ? `${s.gear}-я · сцепление разомкнуто`
+                    : coupling.kind === "engaging"
+                      ? `${s.gear}-я · сцепление соединяется`
+                      : s.warnings.includes("SUSTAINED LIMITER")
+                        ? `${s.gear}-я · отсечка`
+                        : `${s.gear}-я · сцепление замкнуто`
               : "Нейтраль",
     );
     this.el("shift-feedback").classList.toggle(
       "danger",
       !!s.shiftRejected ||
+        coupling.kind === "slipping" ||
         (s.gear > 0 && (s.transmission?.gears[s.gear - 1] ?? 1) < 0.12),
     );
+    this.el("shift-feedback").title =
+      s.gear > 0
+        ? `Обороты от колёс: ${Math.round(coupling.wheelShaftRpm)} об/мин. Разница на сцеплении: ${Math.round(coupling.slipRpm)} об/мин. ${coupling.rpmPerKph.toFixed(2)} об/мин на 1 км/ч.`
+        : "Нейтраль: двигатель не связан с колёсами.";
     this.text("drive-torque", Math.round(s.driveTorque ?? 0).toString());
     (this.el("gear") as HTMLSelectElement).value = String(s.gear ?? 0);
     this.setPedalHeld("clutch", s.clutch > 0.5);

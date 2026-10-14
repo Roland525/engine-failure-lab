@@ -9,6 +9,7 @@ import { applyStrike, impactNames } from "./impacts";
 import { clamp, approach } from "../core/math";
 import { defaultSetup, oilGrades, factor, failures } from "../data/catalog";
 import { stepDrivetrain } from "./drivetrain";
+import { driveCoupling } from "./drive-coupling";
 import { stepElectrical } from "./electrical";
 import {
   freshTransmission,
@@ -825,7 +826,7 @@ export class Engine {
     if (running && (c.spark ?? 100) < 85) s.warnings.push("IGNITION MISFIRE");
     if ((c.coolantLeak ?? 0) + (s.impactLeaks?.coolant ?? 0) > 0.05)
       s.warnings.push("COOLANT LEAK");
-    if (running && (c.clutchHealth ?? 1) < 0.7 && s.gear > 0)
+    if (running && driveCoupling(s).kind === "slipping")
       s.warnings.push("CLUTCH SLIP");
     if (running && lowOilPressure(s)) s.warnings.push("LOW OIL PRESSURE");
     if (s.headTemp > 145 || s.coolantTemp > 112)
