@@ -38,7 +38,10 @@ export function impactDeformer(hit: Impact) {
   const point = new T.Vector3(...hit.point),
     relative = new T.Vector3();
   const material = impactMaterial(hit);
-  return (vertex: T.Vector3) => {
+  return (vertex: T.Vector3, surfaceNormal?: T.Vector3) => {
+    // A thin panel's reverse skin can be closer than the dent radius.
+    // Its outward normal still makes it a different struck surface.
+    if (surfaceNormal && surfaceNormal.dot(normal) < 0.15) return vertex;
     relative.copy(vertex).sub(point);
     const depth = relative.dot(normal);
     if (Math.abs(depth) > hit.radius * 0.65) return vertex;
@@ -92,13 +95,13 @@ export function impactComposition(hits: Impact[]) {
   );
   const displacement = new T.Vector3(),
     delta = new T.Vector3();
-  return (source: T.Vector3) => {
+  return (source: T.Vector3, surfaceNormal?: T.Vector3) => {
     displacement.set(0, 0, 0);
     let influence = -1,
       normal = normals[0];
     for (let i = 0; i < deformations.length; i++) {
       delta.copy(source);
-      deformations[i](delta).sub(source);
+      deformations[i](delta, surfaceNormal).sub(source);
       if (delta.lengthSq() > influence) {
         influence = delta.lengthSq();
         normal = normals[i];
