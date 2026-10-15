@@ -2,6 +2,7 @@ import type { EngineState } from "../core/types";
 import { clamp } from "../core/math";
 import { gearRatios, updateTransmission } from "./transmission";
 import { engineRpmPerKph } from "./drive-coupling";
+import { getEngineSpec } from "../data/engines";
 
 /** Five forward ratios, a 4.1 final drive, 0.31m wheels and a 1400kg vehicle. */
 export function stepDrivetrain(
@@ -50,11 +51,16 @@ export function stepDrivetrain(
   // needed permanent slip to transmit any torque, even with healthy friction.
   const rpmPerVelocity = engineRpmPerKph(s) * 3.6;
   const reactionToAcceleration = (ratio * 0.92) / (0.31 * 1400);
+  // This inverse inertia must match the crank's response in Engine.step.
+  // Otherwise static clutch friction creates artificial slip every step.
+  const rpmPerTorqueSecond = getEngineSpec(s.engineId).naturallyAspirated
+    ? 42 / 1.8
+    : 42;
   const holdingTorque =
     (slipRpm / Math.max(dt, 1e-5) +
-      freeEngineTorque * 42 +
+      freeEngineTorque * rpmPerTorqueSecond +
       (roadForce / 1400) * rpmPerVelocity) /
-    (42 + reactionToAcceleration * rpmPerVelocity);
+    (rpmPerTorqueSecond + reactionToAcceleration * rpmPerVelocity);
   // Static and sliding friction share the same continuous force limit. Partial
   // pedal travel can already hold the shaft if the requested torque fits it;
   // no last-millimetre switch from a viscous coupling to a rigid one is needed.
