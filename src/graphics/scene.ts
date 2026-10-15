@@ -4,6 +4,7 @@ import { SceneRenderer, studioEnvironment } from "./scene-renderer";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { DamageCamera } from "./damage-camera";
 import { EngineModel } from "./engine-model";
+import { S85EngineModel } from "./s85-engine-model";
 import { workshop } from "./workshop";
 import type { EngineState, View, Strike } from "../core/types";
 import { impactNames } from "../simulation/impacts";
@@ -29,12 +30,13 @@ export function renderPixelRatio(
   return T.MathUtils.clamp(quality * displayDensity, 0.5, 2);
 }
 
-let framingPoints: T.Vector3[] | undefined;
-export function assemblyCameraPosition(aspect: number) {
+const framingCache = new Map<string,T.Vector3[]>();
+export function assemblyCameraPosition(aspect: number, engineId = "i4-turbo") {
   // Fit actual connected hardware, including the low hoses and raised airbox.
   // Reuse the layout samples; changing aspect does not allocate another assembly.
+  let framingPoints = framingCache.get(engineId);
   if (!framingPoints) {
-    const model = new EngineModel();
+    const model = engineId === "bmw-s85" ? new S85EngineModel() : new EngineModel();
     model.group.updateMatrixWorld(true);
     framingPoints = [];
     model.group.traverseVisible((object) => {
@@ -46,6 +48,8 @@ export function assemblyCameraPosition(aspect: number) {
           for (const z of [box.min.z, box.max.z])
             framingPoints!.push(new T.Vector3(x, y, z));
     });
+    framingCache.set(engineId,framingPoints);
+    model.dispose();
   }
   const target = new T.Vector3(1, 1.6, 0),
     direction = new T.Vector3(-3.8, 2.2, 9.2).normalize();
@@ -72,7 +76,7 @@ export class LabScene {
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(42, 1, 0.1, 100);
   controls: OrbitControls;
-  model = new EngineModel();
+  model: EngineModel | S85EngineModel = new EngineModel();
   onTemperature?: (surface: TemperatureHover | undefined) => void;
   onStrike?: (strike: Strike) => boolean;
   onImpactTarget?: (name: string) => void;
@@ -239,8 +243,8 @@ export class LabScene {
     this.renderer.setSize(w, h);
     const origin = new T.Vector3(1, 1.6, 0);
     const fitRatio =
-      assemblyCameraPosition(w / h).distanceTo(origin) /
-      assemblyCameraPosition(this.camera.aspect).distanceTo(origin);
+      assemblyCameraPosition(w / h,this.model.engineId).distanceTo(origin) /
+      assemblyCameraPosition(this.camera.aspect,this.model.engineId).distanceTo(origin);
     this.camera.position
       .sub(this.controls.target)
       .multiplyScalar(fitRatio)
@@ -291,14 +295,7 @@ export class LabScene {
         object.userData.cylinder >= 0
           ? object.userData.cylinder
           : ["block", "head"].includes(target)
-            ? T.MathUtils.clamp(
-                Math.round(
-                  (this.model.group.worldToLocal(hit.point.clone()).x + 1.26) /
-                    0.84,
-                ),
-                0,
-                3,
-              )
+            ? this.model.nearestCylinder(this.model.group.worldToLocal(hit.point.clone()))
             : -1,
       point: point.toArray(),
       normal: hit.face.normal.toArray(),
@@ -329,12 +326,12 @@ export class LabScene {
     this.shadowDirty = true;
   }
   focusCylinder(index: number): void {
-    if (!Number.isInteger(index) || index < 0 || index > 3) return;
+    if (!Number.isInteger(index) || index < 0 || index >= this.model.cylinderCount) return;
     this.selectCylinder(index);
     this.setView("X-Ray");
-    const x = -1.26 + index * 0.84;
-    this.targetPosition = new T.Vector3(x + 2.3, 2.95, 3.7);
-    this.targetLook = new T.Vector3(x, 1.85, 0);
+    const point = this.model.cylinderPosition(index);
+    this.targetPosition = point.clone().add(new T.Vector3(2.3, 1.1, index >= 5 ? -3.7 : 3.7));
+    this.targetLook = point;
   }
   private pointerDown = (event: PointerEvent) => {
     if (event.button !== 0 || !event.isPrimary) return;
@@ -466,7 +463,7 @@ export class LabScene {
     const p = poses[name] ?? poses.Overview;
     this.targetPosition = new T.Vector3(...(p as [number, number, number]));
     if (name === "Overview" || name === "Internal")
-      this.targetPosition.copy(assemblyCameraPosition(this.camera.aspect));
+      this.targetPosition.copy(assemblyCameraPosition(this.camera.aspect,this.model.engineId));
     const targets: Record<string, [number, number, number]> = {
       Turbo: [1.9, 1.95, 0.8],
       Starter: [1.46, 1.18, 0.78],
@@ -483,6 +480,7 @@ export class LabScene {
     if (name === "Internal") this.setView("X-Ray");
   }
   update(s: EngineState, dt: number) {
+    this.setEngine(s.engineId ?? "i4-turbo");
     this.latestState = s;
     if (this.workshopGroup)
       this.workshopGroup.visible = this.model.view !== "X-Ray";
@@ -544,6 +542,24 @@ export class LabScene {
     }
     this.imageRenderer.render(this.model.view, dt, this.model.damageChanged);
     this.damageCamera?.render(this.renderer, this.renderer.domElement);
+  }
+  /** Retire the prior rig's worker, effects and GPU resources on engine change. */
+  setEngine(engineId: "i4-turbo" | "bmw-s85") {
+    if (this.model.engineId === engineId) return;
+    const view = this.model.view;
+    this.feedback.dispose(); this.plume.dispose(); this.leakPlumes.dispose();
+    this.model.dispose();
+    this.model = engineId === "bmw-s85" ? new S85EngineModel() : new EngineModel();
+    this.scene.add(this.model.group);
+    this.feedback = new ImpactFeedback(this.model.zones);
+    this.scene.add(this.feedback.group);
+    this.plume = new ExhaustPlume(this.model.group.getObjectByName("Exhaust gas outlet")!);
+    this.leakPlumes = new ExhaustLeakPlumes(this.model.zones);
+    this.model.setView(view);
+    this.hammerAge = 1; this.hammer.visible = false;
+    this.hoverPointer = undefined; this.onTemperature?.(undefined);
+    this.shadowDirty = true; this.renderer.shadowMap.needsUpdate = true;
+    this.preset("Overview");
   }
   dispose() {
     this.disposed = true;

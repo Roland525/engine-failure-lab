@@ -173,6 +173,12 @@ export function buildExhaustDestination(b: AssemblyBuilder) {
       true,
     ).name = "Exhaust silencer saddle";
   }
+  for (const x of [3.86,4.5]) {
+    const strap=b.mesh(b.geometry("silencer-support-strap",()=>new T.LatheGeometry([[.202,-.026],[.211,-.026],[.211,.026],[.202,.026],[.202,-.026]].map(p=>new T.Vector2(...p as [number,number])),48)),[x,.66,1.18],0x8d968e,"exhaust",b.root,"machined",true);
+    strap.rotation.z=Math.PI/2;strap.name="Silencer stainless retaining strap";
+    b.box([.1,.2,.045],[x,.43,1.34],0x687970,"exhaust",b.root,"steel",true,-1,.012).name="Silencer strap mounting tab";
+    b.bolts([[x,.37,1.38]],b.root,"exhaust",true,[Math.PI/2,0,0],.027).name="Silencer strap fastener";
+  }
   const inlet = b.cylinder(
     0.115,
     0.17,

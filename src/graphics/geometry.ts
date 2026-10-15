@@ -2,6 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { surfaceTextures, type Finish } from "./surface-textures";
 import { physicalSurfaceUV } from "./surface-uv";
+import { hollowExhaustGeometry } from "./exhaust-geometry";
 export type { Finish } from "./surface-textures";
 
 export type ZoneName =
@@ -137,6 +138,10 @@ export class AssemblyBuilder {
       geometry,
       this.material(color, zone, finish, cylinder, shell, detail),
     );
+    if (geometry.hasAttribute("color")) {
+      mesh.material=mesh.material.clone();
+      mesh.material.vertexColors=true;
+    }
     mesh.position.set(...pos);
     mesh.castShadow = !detail;
     mesh.receiveShadow = true;
@@ -269,7 +274,9 @@ export class AssemblyBuilder {
     const curve = new T.CatmullRomCurve3(
       points.map((p) => new T.Vector3(...p)),
     );
-    const geometry = new T.TubeGeometry(curve, 72, radius, 24, false);
+    const geometry = zone === "exhaust"
+      ? hollowExhaustGeometry(curve, radius)
+      : new T.TubeGeometry(curve, 72, radius, 24, false);
     const uv = geometry.getAttribute("uv");
     for (let i = 0; i < uv.count; i++)
       uv.setXY(
