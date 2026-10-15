@@ -1,3 +1,4 @@
+import { s85CompressionHeight, s85RodLength } from "./s85-layout";
 import * as T from "three";
 import type { EngineState } from "../core/types";
 import { AssemblyBuilder, type Point } from "./geometry";
@@ -31,7 +32,11 @@ export class TuningVisuals {
           b.cylinder(
             0.235,
             0.017,
-            [0, 0.16, 0],
+            [
+              0,
+              engineId === "bmw-s85" ? s85CompressionHeight - 0.0085 : 0.16,
+              0,
+            ],
             0xd5d4c3,
             "piston",
             piston,
@@ -44,8 +49,8 @@ export class TuningVisuals {
               `forged-skirt-coating:${engineId}`,
               () =>
                 new T.CylinderGeometry(
-                  engineId === "bmw-s85" ? 0.282 : 0.302,
-                  engineId === "bmw-s85" ? 0.282 : 0.302,
+                  engineId === "bmw-s85" ? 0.2805 : 0.302,
+                  engineId === "bmw-s85" ? 0.2805 : 0.302,
                   0.11,
                   40,
                   1,
@@ -70,7 +75,11 @@ export class TuningVisuals {
           b.cylinder(
             engineId === "bmw-s85" ? 0.235 : 0.253,
             0.016,
-            [0, 0.168, 0],
+            [
+              0,
+              engineId === "bmw-s85" ? s85CompressionHeight - 0.008 : 0.168,
+              0,
+            ],
             0xb7aa86,
             "piston",
             piston,
@@ -83,8 +92,8 @@ export class TuningVisuals {
               `ceramic-piston-skirt:${engineId}`,
               () =>
                 new T.CylinderGeometry(
-                  engineId === "bmw-s85" ? 0.282 : 0.303,
-                  engineId === "bmw-s85" ? 0.282 : 0.303,
+                  engineId === "bmw-s85" ? 0.2805 : 0.303,
+                  engineId === "bmw-s85" ? 0.2805 : 0.303,
                   0.16,
                   40,
                   1,
@@ -114,7 +123,11 @@ export class TuningVisuals {
           () =>
             [-1, 1].map((sign) =>
               b.box(
-                [width, engineId === "bmw-s85" ? 0.48 : 0.5, 0.016],
+                [
+                  width,
+                  engineId === "bmw-s85" ? s85RodLength - 0.22 : 0.5,
+                  0.016,
+                ],
                 [0, 0, sign * 0.062],
                 color,
                 "rod",

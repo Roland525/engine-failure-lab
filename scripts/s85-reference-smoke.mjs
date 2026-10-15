@@ -91,12 +91,64 @@ try {
     for (const [o, visible] of referenceHidden) o.visible = visible;
     delete globalThis.referenceHidden;
   });
+  const metrics = await page.evaluate(async () => {
+    const s = auditLab.scene,
+      m = s.model;
+    const rodEye = m.bearings[0].position.y;
+    m.pistons[0].geometry.computeBoundingBox();
+    const compressionHeight = m.pistons[0].geometry.boundingBox.max.y;
+    let minimumValveCrown = Infinity;
+    for (let step = 0; step <= 720; step++) {
+      auditLab.engine.state.angle = (step * Math.PI) / 180;
+      m.update(auditLab.engine.state, 0);
+      for (let i = 0; i < 10; i++) {
+        const crown = m.pistons[i].position.y + compressionHeight;
+        for (let v = 0; v < 4; v++) {
+          const valve = m.valves[i * 4 + v];
+          valve.geometry.computeBoundingBox();
+          minimumValveCrown = Math.min(
+            minimumValveCrown,
+            valve.position.y + valve.geometry.boundingBox.min.y - crown,
+          );
+        }
+      }
+    }
+    auditLab.engine.state.angle = 0;
+    m.update(auditLab.engine.state, 0);
+    s.imageRenderer.render(m.view);
+    return {
+      pitchMm:
+        ((m.pistons[1].position.x - m.pistons[0].position.x) / 0.56) * 92,
+      rodLengthMm: ((-2 * rodEye) / 0.56) * 92,
+      compressionHeightMm: (compressionHeight / 0.56) * 92,
+      minimumValveCrownMm: (minimumValveCrown / 0.56) * 92,
+      calls: s.renderer.info.render.calls,
+      triangles: s.renderer.info.render.triangles,
+      geometries: s.renderer.info.memory.geometries,
+      textures: s.renderer.info.memory.textures,
+    };
+  });
+  if (phase === "after") {
+    assert(Math.abs(metrics.pitchMm - 98) < 1e-5);
+    assert(Math.abs(metrics.rodLengthMm - 140.7) < 1e-5);
+    assert(metrics.minimumValveCrownMm > 1);
+  }
+  for (const view of ["X-Ray", "Fluids"]) {
+    await page.evaluate((view) => auditLab.scene.setView(view), view);
+    await page.waitForTimeout(120);
+    await page.screenshot({ path: `${dir}/${phase}-${view}.png` });
+  }
+  await page.evaluate(() => auditLab.scene.setView("Normal"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => auditLab.scene.preset("Overview"));
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${dir}/${phase}-phone.png` });
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ phase, errors }));
+  await fs.writeFile(
+    `${dir}/${phase}-metrics.json`,
+    JSON.stringify(metrics, null, 2),
+  );
+  console.log(JSON.stringify({ phase, metrics, errors }));
 } finally {
   await browser.close();
 }

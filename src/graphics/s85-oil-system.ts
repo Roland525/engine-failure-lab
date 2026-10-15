@@ -6,6 +6,8 @@ import {
   s85CylinderPoint,
 } from "./s85-engine-model";
 import { opensCrankcase } from "../simulation/failure-pattern";
+import { s85PinHeight } from "./s85-layout";
+import { getEngineSpec } from "../data/engines";
 
 /** The V10's actual ten residual films remain visible when pump pressure drops.
  * Fixed 60 samples reconstruct oil jets from snapshot time, not a second sim. */
@@ -45,7 +47,9 @@ export class S85OilSystem {
       this.film.push(film);
     }
     this.sump = new T.Mesh(
-      new T.BoxGeometry(2.95, 0.24, 0.79),
+      // Show the captured inventory level in the deep rear reservoir, clear
+      // of the front shelf/crossmember relief in the two-depth sump casting.
+      new T.BoxGeometry(1.6, 0.24, 0.79),
       new T.MeshPhysicalMaterial({
         color: 0x985c16,
         transparent: true,
@@ -56,7 +60,7 @@ export class S85OilSystem {
         depthWrite: false,
       }),
     );
-    this.sump.position.set(-0.18, 0.47, 0);
+    this.sump.position.set(0.3, 0.47, 0);
     this.sump.name = "S85 captured sump oil inventory";
     this.sump.raycast = () => {};
     this.group.add(this.sump);
@@ -202,7 +206,14 @@ export class S85OilSystem {
             1) %
           1;
       this.start.copy(s85CylinderPoint(cylinder, 0.17));
-      this.end.copy(s85CylinderPoint(cylinder, 0.71));
+      this.end.copy(
+        s85CylinderPoint(
+          cylinder,
+          s85PinHeight(
+            s.angle - getEngineSpec("bmw-s85").firingAngles[cylinder],
+          ) - 0.16,
+        ),
+      );
       this.dummy.position.copy(this.start).lerp(this.end, age);
       this.dummy.position.x += Math.sin(i * 2.7 + age * 8) * 0.025 * age;
       this.dummy.scale.set(0.65, 1.8, 0.65);

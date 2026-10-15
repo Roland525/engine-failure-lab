@@ -15,6 +15,8 @@ import {
   s85AirCollectorGeometry,
   s85CamCoverGeometry,
   s85TimingCoverGeometry,
+  s85HeadGeometry,
+  s85SumpGeometry,
 } from "./s85-reference-shapes";
 import {
   addS85BankDetail,
@@ -22,7 +24,22 @@ import {
   addS85DriveDetail,
   s85IntakeBellows,
 } from "./s85-machined-detail";
-export const s85CrankThrow = (0.56 * (75.2 / 92)) / 2;
+import {
+  s85Bore,
+  s85Pitch,
+  s85RodLength,
+  s85CompressionHeight,
+  s85CrankRadius,
+  s85DeckHeight,
+  s85HeadGap,
+  s85LocalX,
+  s85StationX,
+  s85WorldX,
+  s85BankOffset,
+  s85Shortening,
+  s85ShellX,
+} from "./s85-layout";
+export const s85CrankThrow = s85CrankRadius;
 
 /** BMW S85 bank numbering: 1–5 and 6–10. Five shared crankpins, 90° banks
  * and alternating 90°/54° firing follow the simulation's captured profile. */
@@ -31,8 +48,7 @@ export const s85FiringPhase = (cylinder: number) =>
   getEngineSpec("bmw-s85").firingAngles[cylinder];
 export const s85BankAngle = (cylinder: number) =>
   cylinder < 5 ? Math.PI / 4 : -Math.PI / 4;
-export const s85CylinderX = (cylinder: number) =>
-  -1.48 + (cylinder % 5) * 0.67 + (cylinder >= 5 ? 0.11 : 0);
+export const s85CylinderX = (cylinder: number) => s85WorldX(cylinder);
 export function s85CylinderPoint(cylinder: number, height = 1.05) {
   return new T.Vector3(
     s85CylinderX(cylinder),
@@ -50,7 +66,7 @@ function merge(parts: T.BufferGeometry[]) {
   return result;
 }
 function pistonGeometry() {
-  return new T.LatheGeometry(
+  const geometry = new T.LatheGeometry(
     [
       [0, 0.13],
       [0.23, 0.13],
@@ -75,40 +91,71 @@ function pistonGeometry() {
     ].map((p) => new T.Vector2(...(p as [number, number]))),
     48,
   );
+  geometry.translate(0, s85CompressionHeight - 0.155, 0);
+  return geometry;
 }
 function rodGeometry() {
-  const beam = new T.BoxGeometry(0.075, 0.72, 0.08);
+  const beam = new T.BoxGeometry(0.075, s85RodLength, 0.08);
   const eye = (radius: number, y: number) => {
     const g = new T.TorusGeometry(radius, 0.033, 8, 28);
     g.translate(0, y, 0);
     return g;
   };
   const webs = [-0.048, 0.048].map((z) => {
-    const g = new T.BoxGeometry(0.13, 0.5, 0.022);
+    const g = new T.BoxGeometry(0.13, s85RodLength - 0.22, 0.022);
     g.translate(0, 0, z);
     return g;
   });
-  return merge([beam, ...webs, eye(0.095, -0.36), eye(0.055, 0.36)]);
+  return merge([
+    beam,
+    ...webs,
+    eye(0.095, -s85RodLength / 2),
+    eye(0.055, s85RodLength / 2),
+  ]);
 }
-function valveGeometry() {
-  const stem = new T.CylinderGeometry(0.014, 0.014, 0.29, 10);
+function valveGeometry(intake: boolean) {
+  const stem = new T.CylinderGeometry(
+    (5 / 92) * 0.28,
+    (5 / 92) * 0.28,
+    0.29,
+    12,
+  );
   stem.translate(0, 0.1, 0);
-  const head = new T.CylinderGeometry(0.067, 0.073, 0.023, 20);
+  const head = new T.CylinderGeometry(
+    ((intake ? 35 : 30.5) / 92) * 0.28 * 0.94,
+    ((intake ? 35 : 30.5) / 92) * 0.28,
+    0.023,
+    24,
+  );
   head.translate(0, -0.05, 0);
   return merge([stem, head]);
 }
-function bankCasting(depth = 0.7, height = 0.45) {
+function bankCasting(depth = s85DeckHeight - 0.45, height = 0.45) {
   // Bored cross-section with open bore apertures; never fill the mechanism
   // with five solid boxes pretending to be cylinders.
   const shape = new T.Shape();
-  shape.moveTo(-1.91, -0.43);
-  shape.lineTo(1.82, -0.43);
-  shape.lineTo(1.82, 0.43);
-  shape.lineTo(-1.91, 0.43);
+  shape.moveTo(-1.91, -0.31);
+  shape.quadraticCurveTo(-1.91, -0.43, -1.79, -0.43);
+  shape.lineTo(1.68 - s85Shortening, -0.43);
+  shape.quadraticCurveTo(
+    1.82 - s85Shortening,
+    -0.43,
+    1.82 - s85Shortening,
+    -0.29,
+  );
+  shape.lineTo(1.82 - s85Shortening, 0.29);
+  shape.quadraticCurveTo(
+    1.82 - s85Shortening,
+    0.43,
+    1.68 - s85Shortening,
+    0.43,
+  );
+  shape.lineTo(-1.79, 0.43);
+  shape.quadraticCurveTo(-1.91, 0.43, -1.91, 0.31);
   shape.closePath();
   for (let i = 0; i < 5; i++) {
     const hole = new T.Path();
-    hole.absarc(-1.48 + i * 0.67, 0, 0.295, 0, Math.PI * 2, true);
+    hole.absarc(s85LocalX(i), 0, s85Bore / 2 + 0.001, 0, Math.PI * 2, true);
     shape.holes.push(hole);
   }
   const g = new T.ExtrudeGeometry(shape, {
@@ -148,7 +195,7 @@ export class S85EngineModel {
   readonly tuning: TuningVisuals;
   readonly oilSystem: S85OilSystem;
   readonly cylinderCount = 10;
-  private camSpindles: T.Group[] = [];
+  private camSpindles: { group: T.Group; direction: number }[] = [];
   private readonly selectionHalo: T.Mesh;
   private explodedTarget = 0;
   private explodedAmount = 0;
@@ -271,7 +318,7 @@ export class S85EngineModel {
     for (let i = 0; i < 6; i++) {
       const cap = b.box(
         [0.17, 0.15, 0.49],
-        [-1.78 + i * 0.67, 0.89, 0],
+        [s85StationX(i) - s85Pitch / 2, 0.89, 0],
         0x687779,
         "block",
         this.powertrain,
@@ -284,8 +331,8 @@ export class S85EngineModel {
       cap.name = `S85 main bearing bridge ${i + 1}`;
       b.bolts(
         [
-          [-1.78 + i * 0.67, 0.8, -0.2],
-          [-1.78 + i * 0.67, 0.8, 0.2],
+          [s85StationX(i) - s85Pitch / 2, 0.8, -0.2],
+          [s85StationX(i) - s85Pitch / 2, 0.8, 0.2],
         ],
         this.powertrain,
         "block",
@@ -295,8 +342,8 @@ export class S85EngineModel {
       );
     }
     b.box(
-      [3.88, 0.22, 0.94],
-      [-0.04, 0.75, 0],
+      [3.88 - s85Shortening, 0.22, 0.94],
+      [-0.04 - s85Shortening / 2, 0.75, 0],
       0x8a9697,
       "block",
       this.powertrain,
@@ -306,22 +353,21 @@ export class S85EngineModel {
       0.06,
       false,
     ).name = "S85 deep skirt bedplate";
-    b.box(
-      [3.4, 0.4, 1.02],
-      [-0.18, 0.48, 0],
+    b.mesh(
+      b.geometry("s85-stepped-wet-sump", s85SumpGeometry),
+      [0, 0, 0],
       0x747f83,
       "oil",
       this.powertrain,
       "cast",
       true,
       -1,
-      0.09,
       false,
     ).name = "S85 dual-chamber wet sump";
-    for (let i = 0; i < 8; i++)
+    for (let i = 0; i < 6; i++)
       b.box(
         [0.065, 0.03, 1.03],
-        [-1.55 + i * 0.4, 0.29, 0],
+        [-0.55 + i * 0.33, 0.28, 0],
         0x858f91,
         "oil",
         this.powertrain,
@@ -333,7 +379,7 @@ export class S85EngineModel {
   private buildBank(b: AssemblyBuilder, bank: number) {
     const first = bank * 5,
       angle = s85BankAngle(first),
-      offset = bank ? 0.11 : 0;
+      offset = s85BankOffset(bank);
     const body = new T.Group(),
       head = new T.Group(),
       cover = new T.Group();
@@ -357,21 +403,22 @@ export class S85EngineModel {
       -1,
       false,
     ).name = `S85 bored bank ${bank + 1} water jacket`;
-    const h = b.box(
-      [3.76, 0.23, 0.88],
-      [-0.05, 1.35, 0],
+    const h = b.mesh(
+      b.geometry("s85-scalloped-chamber-head", s85HeadGeometry),
+      [0, 0, 0],
       0xb1b9ba,
       "head",
       head,
       "cast",
       true,
       -1,
-      0.055,
       false,
     );
     h.name = `S85 cylinder head bank ${bank + 1}`;
     const gasket = b.mesh(
-      b.geometry("s85-bored-head-gasket", () => bankCasting(0.025, 1.205)),
+      b.geometry("s85-bored-head-gasket", () =>
+        bankCasting(s85HeadGap, s85DeckHeight),
+      ),
       [0, 0, 0],
       0x494e4f,
       "head",
@@ -383,7 +430,7 @@ export class S85EngineModel {
     );
     gasket.name = `S85 multilayer gasket bank ${bank + 1}`;
     const lid = b.mesh(
-      b.geometry("s85-contoured-magnesium-cover", s85CamCoverGeometry),
+      b.geometry("s85-contoured-cast aluminum-cover", s85CamCoverGeometry),
       [0, 1.63, 0],
       black,
       "head",
@@ -393,9 +440,9 @@ export class S85EngineModel {
       -1,
       false,
     );
-    lid.name = `S85 magnesium cam cover bank ${bank + 1}`;
+    lid.name = `S85 cast aluminum cam cover bank ${bank + 1}`;
     lid.userData.impactMaterial = "cast";
-    // Textured coating on magnesium is matte, rather than the glossy painted
+    // Textured coating on cast aluminum is matte, rather than the glossy painted
     // finish used for body panels. Preserve it when diagnostics restore PBR.
     const coating = lid.material as T.MeshPhysicalMaterial;
     coating.roughness = 0.68;
@@ -405,8 +452,8 @@ export class S85EngineModel {
     b.zones.find((zone) => zone.mesh === lid)!.roughness = coating.roughness;
     b.pipe(
       [
-        [-1.68, 1.75, 0.27],
-        [1.42, 1.75, 0.27],
+        [s85ShellX(-1.68), 1.75, 0.27],
+        [s85ShellX(1.42), 1.75, 0.27],
       ],
       0.025,
       0x222829,
@@ -438,7 +485,7 @@ export class S85EngineModel {
     const bolts: Point[] = [];
     for (let c = 0; c < 5; c++) {
       const i = first + c,
-        x = -1.48 + c * 0.67;
+        x = s85LocalX(c);
       bolts.push([x, 1.67, -0.36], [x, 1.67, 0.36]);
       const piston = b.mesh(
         b.geometry("s85-ring-land-piston", pistonGeometry),
@@ -483,7 +530,7 @@ export class S85EngineModel {
       this.rods.push(rod);
       const cap = b.box(
         [0.25, 0.055, 0.13],
-        [0, -0.4, 0],
+        [0, -s85RodLength / 2 - 0.04, 0],
         0x748080,
         "rod",
         rod,
@@ -495,8 +542,8 @@ export class S85EngineModel {
       cap.name = `S85 rod cap ${i + 1}`;
       b.bolts(
         [
-          [-0.09, -0.42, 0],
-          [0.09, -0.42, 0],
+          [-0.09, -s85RodLength / 2 - 0.06, 0],
+          [0.09, -s85RodLength / 2 - 0.06, 0],
         ],
         rod,
         "rod",
@@ -507,7 +554,7 @@ export class S85EngineModel {
       const bearing = b.ring(
         0.097,
         0.012,
-        [0, -0.36, 0],
+        [0, -s85RodLength / 2, 0],
         0xc5ad82,
         "bearing",
         rod,
@@ -519,10 +566,18 @@ export class S85EngineModel {
       this.bearings.push(bearing);
       const sleeve = b.mesh(
         b.geometry(
-          "s85-bore-liner",
-          () => new T.CylinderGeometry(0.293, 0.293, 0.74, 48, 1, true),
+          "s85-alusil-bore-surface",
+          () =>
+            new T.CylinderGeometry(
+              s85Bore / 2 + 0.001,
+              s85Bore / 2 + 0.001,
+              s85DeckHeight - 0.45,
+              48,
+              1,
+              true,
+            ),
         ),
-        [x, 0.84, 0],
+        [x, (s85DeckHeight + 0.45) / 2, 0],
         0x7f939c,
         "block",
         body,
@@ -530,12 +585,18 @@ export class S85EngineModel {
         false,
         i,
       );
-      sleeve.name = `S85 liner ${i + 1}`;
+      sleeve.name = `S85 integral Alusil cylinder bore ${i + 1}`;
       this.sleeves.push(sleeve);
       for (let v = 0; v < 4; v++) {
         const valve = b.mesh(
-          b.geometry("s85-tulip-valve", valveGeometry),
-          [x + (v % 2 === 0 ? -0.105 : 0.105), 1.3, v < 2 ? -0.19 : 0.19],
+          b.geometry(`s85-tulip-valve-${v < 2 ? "intake" : "exhaust"}`, () =>
+            valveGeometry(v < 2),
+          ),
+          [
+            x + (v % 2 === 0 ? -0.11 : 0.11),
+            s85DeckHeight + 0.125,
+            (v < 2 ? -0.13 : 0.13) * (bank ? -1 : 1),
+          ],
           v < 2 ? 0xb9c2b9 : 0x9a9180,
           "valve",
           head,
@@ -553,9 +614,11 @@ export class S85EngineModel {
               { length: 89 },
               (_, k) =>
                 new T.Vector3(
-                  Math.cos((k / 88) * Math.PI * 12) * 0.041,
+                  Math.cos((k / 88) * Math.PI * 12) *
+                    (0.041 - (k / 88) * 0.012),
                   (k / 88) * 0.14,
-                  Math.sin((k / 88) * Math.PI * 12) * 0.041,
+                  Math.sin((k / 88) * Math.PI * 12) *
+                    (0.041 - (k / 88) * 0.012),
                 ),
             );
             return new T.TubeGeometry(
@@ -641,6 +704,8 @@ export class S85EngineModel {
     }
     addS85BankDetail(b, body, head, cover, bank);
     for (const z of [-0.22, 0.22]) {
+      const intake = z * (bank ? -1 : 1) < 0;
+      const direction = intake ? -1 : 1;
       const pivot = new T.Group();
       pivot.position.copy(
         new T.Vector3(-0.02, 1.59, z).applyAxisAngle(
@@ -651,14 +716,14 @@ export class S85EngineModel {
       pivot.position.y += 1.04;
       pivot.position.x += offset;
       pivot.rotation.x = angle;
-      pivot.name = `S85 bank ${bank + 1} ${z < 0 ? "intake" : "exhaust"} camshaft`;
+      pivot.name = `S85 bank ${bank + 1} ${intake ? "intake" : "exhaust"} camshaft`;
       const spindle = new T.Group();
       pivot.add(spindle);
       this.cams.add(pivot);
-      this.camSpindles.push(spindle);
+      this.camSpindles.push({ group: spindle, direction });
       const shaft = b.cylinder(
         0.037,
-        3.76,
+        3.76 - s85Shortening,
         [0, 0, 0],
         steel,
         "valve",
@@ -666,15 +731,19 @@ export class S85EngineModel {
         "machined",
       );
       shaft.rotation.z = Math.PI / 2;
+      shaft.position.x = -s85Shortening / 2;
       for (let c = 0; c < 5; c++)
-        for (const shift of [-0.105, 0.105]) {
+        for (const shift of [-0.11, 0.11]) {
           const lobePhase =
-            s85FiringPhase(first + c) / 2 + (z < 0 ? 1.25 : 0.75) * Math.PI;
+            -direction *
+              (s85FiringPhase(first + c) / 2 +
+                (intake ? 1.25 : 0.75) * Math.PI) +
+            Math.PI;
           const lobe = b.cylinder(
             0.069,
             0.033,
             [
-              -1.46 + c * 0.67 + shift,
+              s85LocalX(c) + 0.02 + shift,
               0.018 * Math.cos(lobePhase),
               0.018 * Math.sin(lobePhase),
             ],
@@ -690,7 +759,7 @@ export class S85EngineModel {
           lobe.name = `S85 eccentric cam lobe ${first + c + 1}`;
         }
       const sprocket = b.cylinder(
-        0.13,
+        0.207,
         0.055,
         [-1.94, 0, 0],
         0xa6aaa2,
@@ -702,26 +771,61 @@ export class S85EngineModel {
       sprocket.name = "S85 double VANOS cam phaser";
       const teeth = b.geometry("s85-phaser-teeth", () =>
         merge(
-          Array.from({ length: 24 }, (_, tooth) => {
-            const t = (tooth / 24) * Math.PI * 2,
-              g = new T.BoxGeometry(0.067, 0.025, 0.023);
+          Array.from({ length: 40 }, (_, tooth) => {
+            const t = (tooth / 40) * Math.PI * 2,
+              g = new T.BoxGeometry(0.067, 0.026, 0.014);
             g.rotateX(t);
-            g.translate(-1.94, Math.cos(t) * 0.134, Math.sin(t) * 0.134);
+            g.translate(-1.94, Math.cos(t) * 0.218, Math.sin(t) * 0.218);
             return g;
           }),
         ),
       );
-      b.mesh(teeth, [0, 0, 0], 0x7b8582, "valve", spindle, "steel").name =
-        "S85 cam phaser toothed rim";
+      const gearRim = b.mesh(
+        teeth,
+        [0, 0, 0],
+        0x7b8582,
+        "valve",
+        spindle,
+        "steel",
+      );
+      // Mesh the opposing gear into the gap, independently of valve lobe phase.
+      gearRim.rotation.x = intake ? 0 : Math.PI / 40;
+      gearRim.name = "S85 cam phaser toothed rim";
     }
-    const chainPoints: Point[] = [
-      [-2.02, 0.04, 0],
-      [-2.02, 1.6, -0.23],
-      [-2.02, 1.67, 0.23],
-      [-2.02, 0.04, 0],
-    ];
-    b.pipe(chainPoints, 0.021, 0x646d6b, "valve", body, "steel", false).name =
-      `S85 bank ${bank + 1} timing chain`;
+    // BMW S85 training manual, p20: each primary chain drives only its
+    // inlet cam; the adjacent exhaust cam is driven by the meshing gear pair.
+    const side = bank ? 1 : -1,
+      chainPoints: Point[] = [];
+    for (let j = 0; j <= 12; j++) {
+      const a = -Math.PI / 2 + (j / 12) * Math.PI;
+      chainPoints.push([
+        -1.96,
+        -0.115 * Math.cos(a),
+        side * 0.115 * Math.sin(a),
+      ]);
+    }
+    for (let j = 0; j <= 16; j++) {
+      const a = Math.PI / 2 - (j / 16) * Math.PI;
+      chainPoints.push([
+        -1.96,
+        1.59 + 0.232 * Math.cos(a),
+        side * (0.22 + 0.232 * Math.sin(a)),
+      ]);
+    }
+    chainPoints.push(chainPoints[0]);
+    b.pipe(chainPoints, 0.012, 0x646d6b, "valve", body, "steel", false).name =
+      `S85 bank ${bank + 1} intake timing chain`;
+    const drive = b.cylinder(
+      0.108,
+      0.055,
+      [-1.96, 0, 0],
+      0x7b8582,
+      "valve",
+      body,
+      "steel",
+    );
+    drive.rotation.z = Math.PI / 2;
+    drive.name = `S85 bank ${bank + 1} primary crank chain sprocket`;
     b.mesh(
       b.geometry("s85-contoured-timing-chest", s85TimingCoverGeometry),
       [0, 0, 0],
@@ -851,7 +955,7 @@ export class S85EngineModel {
       b.pipe(
         [
           [-1.71, 2.51, sign * 0.048],
-          [1.53, 2.51, sign * 0.048],
+          [s85ShellX(1.53), 2.51, sign * 0.048],
         ],
         0.012,
         0x555b5b,
@@ -938,7 +1042,7 @@ export class S85EngineModel {
       b.pipe(
         [
           [-1.68, 2.41, sign * 0.72],
-          [1.43, 2.41, sign * 0.72],
+          [s85ShellX(1.43), 2.41, sign * 0.72],
         ],
         0.027,
         0xabb6b4,
@@ -1653,16 +1757,12 @@ export class S85EngineModel {
       const phase = a - s85FiringPhase(i),
         y = s85CrankThrow * Math.cos(phase),
         z = -s85CrankThrow * Math.sin(phase),
-        piston = y + Math.sqrt(0.72 ** 2 - z * z);
+        piston = y + Math.sqrt(s85RodLength ** 2 - z * z);
       this.pistons[i].position.y = piston;
-      this.rods[i].position.set(
-        -1.48 + (i % 5) * 0.67,
-        (piston + y) / 2,
-        z / 2,
-      );
+      this.rods[i].position.set(s85LocalX(i), (piston + y) / 2, z / 2);
       this.rods[i].rotation.x = Math.atan2(-z, piston - y);
-      this.rods[i].scale.y =
-        (piston - y) / Math.cos(this.rods[i].rotation.x) / 0.72;
+      // Factory eye spacing is rigid: do not stretch the rod to close the rig.
+      this.rods[i].scale.set(1, 1, 1);
       const cycle = ((phase % (Math.PI * 4)) + Math.PI * 4) % (Math.PI * 4);
       for (let v = 0; v < 4; v++) {
         const progress =
@@ -1673,13 +1773,14 @@ export class S85EngineModel {
               ? Math.sin(progress * Math.PI) * 0.105
               : 0;
         this.valves[i * 4 + v].position.y = this.damage.valveStuck(s, i, v)
-          ? 1.26
-          : 1.3 - lift;
+          ? s85DeckHeight + 0.065
+          : s85DeckHeight + 0.125 - lift;
       }
       this.throttles[i].rotation.z = (s.throttle ?? 0) * Math.PI * 0.46;
     }
     this.crank.rotation.x = -a;
-    for (const spindle of this.camSpindles) spindle.rotation.x = -a / 2;
+    for (const spindle of this.camSpindles)
+      spindle.group.rotation.x = (spindle.direction * a) / 2;
     this.fan.rotation.x = s.fanAngle ?? s.time * s.fanSpeed * 35;
     this.oilSystem.update(s, this.view, this.selectedCylinder >= 0);
     this.tuning.update(s);
