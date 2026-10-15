@@ -1,4 +1,5 @@
 import type { EngineState, Setup, ExhaustState, Impact } from "../core/types";
+import { getEngineSpec } from "../data/engines";
 import { approach, clamp } from "../core/math";
 
 export const freshExhaust = (): ExhaustState => ({
@@ -77,7 +78,7 @@ export function stepExhaust(
       (sum, cylinder) =>
         sum + (cylinder.combustion ?? 0) * cylinder.compression,
       0,
-    ) / 4;
+    ) / s.cylinders.length;
   const injected = running && ignition && !s.fuelCut;
   const retard = clamp((12 - (c.ignitionTiming ?? 12)) / 22);
   const rich = clamp((11.8 - c.afr) / 2);
@@ -94,11 +95,13 @@ export function stepExhaust(
     s.cylinders.reduce(
       (sum, cylinder) => sum + clamp((0.65 - cylinder.piston) / 0.5),
       0,
-    ) / 4;
+    ) / s.cylinders.length;
   const turboFault = s.faults.some(
     (f) => f.damage?.mechanism === "turbo-bearing-rub",
   );
-  const turboLeak = clamp((c.turboOilLeak ?? 0) + (turboFault ? 0.7 : 0));
+  const turboLeak = getEngineSpec(s.engineId).naturallyAspirated
+    ? 0
+    : clamp((c.turboOilLeak ?? 0) + (turboFault ? 0.7 : 0));
   const oilLoss = Math.min(
     s.oilLevel,
     running ? (turboLeak * 0.0035 + rings * 0.0018) * pumping * dt : 0,

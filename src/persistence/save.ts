@@ -25,10 +25,16 @@ export function validateSave(input: unknown): SaveData | null {
   const s = input.setup,
     p = input.progress,
     t = input.settings;
+  if (
+    s.engineId !== undefined &&
+    s.engineId !== "i4-turbo" &&
+    s.engineId !== "bmw-s85"
+  )
+    return null;
   const bounds: Record<string, [number, number]> = {
     limiter: [0, 12000],
     boost: [0, 3],
-    oil: [0, 8],
+    oil: [0, s.engineId === "bmw-s85" ? 12 : 8],
     coolant: [0, 100],
     ambient: [-80, 120],
     load: [0, 1],

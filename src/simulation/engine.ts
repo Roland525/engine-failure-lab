@@ -5,6 +5,7 @@ import type {
   FailureType,
   Strike,
 } from "../core/types";
+import { getEngineSpec } from "../data/engines";
 import { applyStrike, impactNames } from "./impacts";
 import { clamp, approach } from "../core/math";
 import { defaultSetup, oilGrades, factor, failures } from "../data/catalog";
@@ -27,8 +28,6 @@ import { stepAirManagement } from "./air-management";
 import { stepThermalManagement } from "./thermal-management";
 import { lowOilPressure } from "../core/engine-readings";
 import { freshExhaust, ignitionEfficiency, stepExhaust } from "./exhaust";
-// Constant engine inertia in every gear; drivetrain reaction is a separate torque.
-const rpmPerTorqueSecond = 42;
 
 /** Stable per-cylinder ignition dropout for one complete 720-degree cycle. */
 function firingSample(seed: number, cycle: number, cylinder: number) {
@@ -63,14 +62,17 @@ export class Engine {
     this.state = this.fresh();
   }
   private fresh(): EngineState {
-    const t = this.setup.ambient;
+    const t = this.setup.ambient,
+      spec = getEngineSpec(this.setup.engineId);
     return {
+      engineId: spec.id,
+      parts: structuredClone(this.setup.parts),
       time: 0,
       runningTime: 0,
       tick: 0,
       status: "OFF",
       seized: false,
-      activeCylinders: 4,
+      activeCylinders: spec.cylinderCount,
       starterEngaged: false,
       starterRequested: false,
       batteryCharge: this.setup.batteryCharge ?? 100,
@@ -128,7 +130,7 @@ export class Engine {
       throttle: 0,
       throttlePlate: 0,
       manifoldPressureKpa: 101,
-      idleTargetRpm: 850,
+      idleTargetRpm: spec.idleRpm,
       idleIntegrator: 0,
       overrunCut: false,
       thermostatOpen: 0,
@@ -143,7 +145,7 @@ export class Engine {
       crankcasePressure: 0,
       limiterStress: 0,
       oilQuality: 1,
-      cylinders: Array.from({ length: 4 }, () => ({
+      cylinders: Array.from({ length: spec.cylinderCount }, () => ({
         compression: 1,
         temp: t,
         piston: this.setup.pistonCondition ?? 1,
@@ -179,7 +181,15 @@ export class Engine {
     this.warningTimes.clear();
   }
   configure(patch: Partial<Setup>) {
-    Object.assign(this.setup, patch);
+    if (
+      patch.engineId !== undefined &&
+      getEngineSpec(patch.engineId).id !== getEngineSpec(this.state.engineId).id
+    )
+      throw new Error(
+        "Switch engine by creating a new Engine; current damage must not be silently discarded",
+      );
+    Object.assign(this.setup, structuredClone(patch));
+    if (patch.parts) this.state.parts = structuredClone(this.setup.parts);
     const box = this.state.transmission;
     if (box) {
       if (patch.gearboxRating !== undefined) box.rating = patch.gearboxRating;
@@ -196,7 +206,12 @@ export class Engine {
       if (patch.synchronizerCondition !== undefined)
         box.synchronizer = clamp(patch.synchronizerCondition);
     }
-    if (patch.oil !== undefined) this.state.oilLevel = clamp(patch.oil, 0, 8);
+    if (patch.oil !== undefined)
+      this.state.oilLevel = clamp(
+        patch.oil,
+        0,
+        getEngineSpec(this.state.engineId).naturallyAspirated ? 12 : 8,
+      );
     if (patch.coolant !== undefined)
       this.state.coolantLevel = clamp(patch.coolant, 0, 100);
     if (patch.batteryCharge !== undefined)
@@ -425,7 +440,12 @@ export class Engine {
   step(dt: number) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const s = this.state,
-      c = this.setup;
+      c = this.setup,
+      spec = getEngineSpec(s.engineId),
+      rpmPerTorqueSecond = spec.naturallyAspirated ? 42 / 1.8 : 42,
+      displacementScale = spec.displacementLiters / 2,
+      valveLimit =
+        (spec.naturallyAspirated ? 9000 : 8500) * factor(c, "springs");
     s.time += dt;
     s.tick++;
     // Accessory inertia is recorded alongside crank phase for exact replay.
@@ -434,12 +454,13 @@ export class Engine {
       (s.fanSpeed - (s.fanRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2.8));
     s.fanAngle =
       ((s.fanAngle ?? 0) + s.fanRotorSpeed * 35 * dt) % (Math.PI * 2);
-    const spool = s.seized
-      ? 0
-      : Math.max(0, s.rpm / 7000) *
-        Math.max(0.06, s.boost + 0.08) *
-        s.health.turbo *
-        110;
+    const spool =
+      s.seized || spec.naturallyAspirated
+        ? 0
+        : Math.max(0, s.rpm / spec.redline) *
+          Math.max(0.06, s.boost + 0.08) *
+          s.health.turbo *
+          110;
     s.turboRotorSpeed =
       (s.turboRotorSpeed ?? 0) +
       (spool - (s.turboRotorSpeed ?? 0)) * (1 - Math.exp(-dt * 2));
@@ -540,7 +561,7 @@ export class Engine {
     if (s.status !== "CRANKING" && !running)
       s.startWarmth = approach(s.startWarmth, 0, 1 / 90, dt);
     if (running) s.runningTime += dt;
-    const oilSupply = clamp(s.oilLevel / 3.5),
+    const oilSupply = clamp(s.oilLevel / ((spec.oilCapacity * 3.5) / 4.5)),
       pump = c.oilPump ? factor(c, "pump") * s.health.oilPump : 0;
     const previousCoolant = s.coolantLevel ?? c.coolant;
     s.coolantLevel = clamp(
@@ -579,13 +600,20 @@ export class Engine {
       ? clamp(s.rpm / 3000) * clamp(coolant / 100) * s.health.cooling
       : 0;
     s.intakeFlow = running
-      ? clamp((s.rpm / 7000) * (0.12 + this.throttle * 0.88))
+      ? clamp((s.rpm / spec.redline) * (0.12 + this.throttle * 0.88))
       : 0;
-    const rpmRatio = s.rpm / 7000;
-    const targetBoost = running
-      ? c.boost * clamp((s.rpm - 1700) / 2800) * this.throttle * s.health.turbo * accessoryCondition(s, "intake")
-      : 0;
-    s.boost = approach(s.boost, targetBoost, 1.8, dt);
+    const rpmRatio = s.rpm / spec.redline;
+    const targetBoost =
+      running && !spec.naturallyAspirated
+        ? c.boost *
+          clamp((s.rpm - 1700) / 2800) *
+          this.throttle *
+          s.health.turbo *
+          accessoryCondition(s, "intake")
+        : 0;
+    s.boost = spec.naturallyAspirated
+      ? 0
+      : approach(s.boost, targetBoost, 1.8, dt);
     const knock = clamp(
       (s.boost - 1.1) * 0.42 +
         Math.max(0, (c.ignitionTiming ?? 12) - 22) / 55 +
@@ -618,12 +646,13 @@ export class Engine {
     );
     const blowBy =
       1 -
-      s.cylinders.reduce((sum, cylinder) => sum + cylinder.compression, 0) / 4;
+      s.cylinders.reduce((sum, cylinder) => sum + cylinder.compression, 0) /
+        s.cylinders.length;
     s.crankcasePressure = approach(
       s.crankcasePressure,
       running
         ? (0.012 +
-            Math.pow(s.rpm / 7000, 2) * 0.015 +
+            Math.pow(s.rpm / spec.redline, 2) * 0.015 +
             blowBy * 0.4 +
             s.boost * 0.04) *
             (1 - s.oilLeak * 0.4)
@@ -655,12 +684,13 @@ export class Engine {
     s.oilLevel -= lost;
     s.oilSpilled += lost;
     s.friction =
-      17 +
-      s.rpm * 0.0018 +
-      s.rpm * s.rpm * 0.00000032 +
-      cold * 35 * (1 - s.startWarmth * 0.55) +
-      Math.max(0, s.oilTemp - 130) * 0.6 +
-      (1 - Math.min(...s.cylinders.map((x) => x.bearing))) * 90;
+      (17 +
+        s.rpm * 0.0018 +
+        s.rpm * s.rpm * 0.00000032 +
+        cold * 35 * (1 - s.startWarmth * 0.55) +
+        Math.max(0, s.oilTemp - 130) * 0.6 +
+        (1 - Math.min(...s.cylinders.map((x) => x.bearing))) * 90) *
+      (spec.naturallyAspirated ? 1.55 : 1);
     const spark = clamp((c.spark ?? 100) / 100);
     for (let i = 0; i < s.cylinders.length; i++)
       s.cylinders[i].combustion =
@@ -674,7 +704,7 @@ export class Engine {
       s.cylinders.reduce(
         (sum, x) => sum + (x.combustion ?? 0) * x.compression,
         0,
-      ) / 4;
+      ) / s.cylinders.length;
     const shiftingUp =
       (s.shiftRemaining ?? 0) > 0 &&
       (s.pendingGear ?? 0) > s.gear &&
@@ -686,7 +716,11 @@ export class Engine {
       combustion,
       dt,
     );
-    const indicated = air.indicated * ignitionEfficiency(c) * (0.65 + 0.35 * accessoryCondition(s, "exhaust"));
+    const indicated =
+      air.indicated *
+      (spec.naturallyAspirated ? accessoryCondition(s, "intake") : 1) *
+      ignitionEfficiency(c) *
+      (0.65 + 0.35 * accessoryCondition(s, "exhaust"));
     s.torque = running
       ? indicated - s.friction - air.pumping - air.accessory
       : 0;
@@ -726,7 +760,10 @@ export class Engine {
     const phase = s.angle + (s.rpm / 60) * Math.PI * 2 * dt;
     s.crankCycles = (s.crankCycles ?? 0) + Math.floor(phase / (Math.PI * 4));
     s.angle = phase % (Math.PI * 4);
-    s.stress = Math.pow(s.rpm / 8500, 2) + s.boost * 0.6 + knock * 0.7;
+    s.stress =
+      Math.pow(s.rpm / (spec.naturallyAspirated ? 9500 : 8500), 2) +
+      s.boost * 0.6 +
+      knock * 0.7;
     s.peakStress = Math.max(s.peakStress, s.stress);
     const heat = running
       ? (1.2 +
@@ -736,7 +773,8 @@ export class Engine {
           knock +
           c.load * this.throttle * 1.3 +
           (Math.abs(driveReaction) / 450) * 0.4) *
-        combustion
+        combustion *
+        displacementScale
       : 0;
     stepThermalManagement(s, c, heat, factor(c, "radiator"), dt);
     s.exhaustGasTemp = approach(
@@ -761,14 +799,16 @@ export class Engine {
       0.018,
       dt,
     );
-    s.turboTemp = approach(
-      s.turboTemp,
-      c.ambient +
-        (s.exhaustTemp - c.ambient) * 0.72 +
-        Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 90,
-      0.1,
-      dt,
-    );
+    s.turboTemp = spec.naturallyAspirated
+      ? c.ambient
+      : approach(
+          s.turboTemp,
+          c.ambient +
+            (s.exhaustTemp - c.ambient) * 0.72 +
+            Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 90,
+          0.1,
+          dt,
+        );
     const previousAfterfire = s.exhaust?.afterfireSequence ?? 0;
     stepExhaust(s, c, this.ignition, previousCycle, this.seed, dt);
     if (
@@ -784,11 +824,11 @@ export class Engine {
       1,
     );
     for (const x of s.cylinders) {
-      const required = 0.8 + clamp(s.rpm / 7000) * 1.2;
+      const required = 0.8 + clamp(s.rpm / spec.redline) * 1.2;
       const replenishment = rotating
         ? clamp(s.oilPressure / required) *
           s.oilQuality *
-          clamp(s.oilLevel / 2.2)
+          clamp(s.oilLevel / ((spec.oilCapacity * 2.2) / 4.5))
         : 0;
       x.oilFilm = approach(
         x.oilFilm ?? x.lubrication,
@@ -822,14 +862,17 @@ export class Engine {
       s.health.cooling = clamp(
         s.health.cooling - Math.max(0, s.headTemp - 150) * 0.00008 * dt,
       );
-      s.health.turbo = clamp(
-        s.health.turbo -
-          (Math.max(0, s.turboTemp - 650 * factor(c, "turbo")) * 0.00003 +
-            Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 0.004 +
-            (s.boost > 0.1 ? Math.max(0, 1 - s.oilPressure) * 0.008 : 0)) *
-            dt,
-      );
-      for (let i = 0; i < 4; i++) {
+      if (!spec.naturallyAspirated)
+        s.health.turbo = clamp(
+          s.health.turbo -
+            (Math.max(0, s.turboTemp - 650 * factor(c, "turbo")) * 0.00003 +
+              Math.max(0, 0.85 - s.health.turbo) *
+                Math.max(0, s.boost) *
+                0.004 +
+              (s.boost > 0.1 ? Math.max(0, 1 - s.oilPressure) * 0.008 : 0)) *
+              dt,
+        );
+      for (let i = 0; i < s.cylinders.length; i++) {
         const x = s.cylinders[i];
         const asym = 1 + i * 0.018 + Math.sin(this.seed + i) * 0.012;
         x.knock = knock * asym * (x.combustion ?? 0);
@@ -863,9 +906,7 @@ export class Engine {
         );
         x.valve = clamp(
           x.valve -
-            (Math.max(0, s.rpm - 8500 * factor(c, "springs")) *
-              0.000035 *
-              asym +
+            (Math.max(0, s.rpm - valveLimit) * 0.000035 * asym +
               Math.max(0, s.exhaustTemp - 950) *
                 Math.max(0, x.temp - 170) *
                 clamp((s.afr - 13) / 5) *
@@ -879,7 +920,8 @@ export class Engine {
         if (s.status !== "RUNNING") break;
       }
       if (s.health.headGasket < 0.15) this.fail("gasket", 0);
-      if (s.health.turbo < 0.15) this.fail("turbo", 0);
+      if (!spec.naturallyAspirated && s.health.turbo < 0.15)
+        this.fail("turbo", 0);
       s.health.crank = clamp(
         s.health.crank - Math.max(0, s.stress - 2.2) * 0.002 * dt,
       );
@@ -896,7 +938,7 @@ export class Engine {
         ...Object.values(s.health),
       );
     s.vibration =
-      (s.rpm / 7000) * 0.15 +
+      (s.rpm / spec.redline) * 0.15 +
       s.wear * 0.9 +
       knock * 0.3 +
       (running ? (1 - clamp((c.spark ?? 100) / 100)) * 0.4 : 0);
@@ -908,11 +950,16 @@ export class Engine {
       if (s.transmission.faults.length) s.warnings.push("GEARBOX DAMAGE");
     }
     if (s.seized && starterEngaged) s.warnings.push("ENGINE SEIZED");
-    if (this.ignition && (c.batteryConnected === false || accessoryCondition(s, "battery") <= 0))
+    if (
+      this.ignition &&
+      (c.batteryConnected === false || accessoryCondition(s, "battery") <= 0)
+    )
       s.warnings.push("BATTERY DISCONNECTED");
-    if (accessoryCondition(s, "starter") < .65) s.warnings.push("STARTER DAMAGE");
-    if (accessoryCondition(s, "intake") < .9) s.warnings.push("BOOST LEAK");
-    if (accessoryCondition(s, "exhaust") < .8) s.warnings.push("EXHAUST RESTRICTION");
+    if (accessoryCondition(s, "starter") < 0.65)
+      s.warnings.push("STARTER DAMAGE");
+    if (accessoryCondition(s, "intake") < 0.9) s.warnings.push("BOOST LEAK");
+    if (accessoryCondition(s, "exhaust") < 0.8)
+      s.warnings.push("EXHAUST RESTRICTION");
     if (this.ignition && (s.batteryCharge ?? 100) < 25)
       s.warnings.push("LOW BATTERY");
     if (running && (s.batteryCurrent ?? 0) < -0.1)
@@ -931,7 +978,7 @@ export class Engine {
     if (s.headTemp > 145 || s.coolantTemp > 112)
       s.warnings.push("HEAD OVERHEATING");
     if (knock > 0.15 && running) s.warnings.push("DETONATION");
-    if (s.rpm > 8500 * factor(c, "springs")) s.warnings.push("VALVE FLOAT");
+    if (s.rpm > valveLimit) s.warnings.push("VALVE FLOAT");
     if (s.status === "CRANKING" && cold > 0.7)
       s.warnings.push("COLD OIL • STARTER DRAG");
     if (s.oilQuality < 0.7) s.warnings.push("OIL DEGRADED");
