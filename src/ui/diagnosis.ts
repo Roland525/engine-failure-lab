@@ -1,5 +1,6 @@
 import type { EngineState } from "../core/types";
 import { failures } from "../data/catalog";
+import { mechanismNames } from "../simulation/failure-pattern";
 export interface Diagnosis {
   level: "good" | "warning" | "danger";
   title: string;
@@ -13,7 +14,11 @@ export function diagnoseCylinder(s: EngineState, index: number): Diagnosis {
     (s.failure?.cylinder === index ? s.failure : undefined);
   if (fault) {
     const f = failures[fault.type];
-    return { level: "danger", title: f.title, advice: f.fix };
+    return {
+      level: "danger",
+      title: fault.damage ? mechanismNames[fault.damage.mechanism] : f.title,
+      advice: f.fix,
+    };
   }
   if (
     x.bearing < 0.65 ||

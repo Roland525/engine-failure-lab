@@ -268,7 +268,11 @@ export class LabScene {
     if (object.userData.clutch) target = "clutch";
     if (!Object.hasOwn(impactNames, target)) target = "other";
     const point = object.worldToLocal(hit.point.clone());
+    let valveNode: T.Object3D | null = object;
+    while (valveNode && valveNode.userData.valveSlot === undefined)
+      valveNode = valveNode.parent;
     return {
+      valve: valveNode?.userData.valveSlot,
       mesh: object.userData.impactMesh,
       target,
       cylinder:

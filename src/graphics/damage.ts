@@ -5,6 +5,12 @@ import type { EngineRig } from "./detailing";
 import { cylinderX } from "./detailing";
 import type { Zone } from "./geometry";
 import { rupturedCastWall } from "./casting-fracture";
+import {
+  failurePattern,
+  failureSeizes,
+  patternNoise,
+  opensCrankcase,
+} from "../simulation/failure-pattern";
 
 interface DamageRig extends EngineRig {
   group: T.Group;
@@ -418,13 +424,22 @@ class DamageEvent {
   private build(f: Failure) {
     const i = T.MathUtils.clamp(f.cylinder, 0, 3),
       r = this.rig;
+    const pattern = failurePattern(f),
+      variant = !!f.damage;
+    const dx = Math.cos(pattern.azimuth),
+      dz = Math.sin(pattern.azimuth);
+    const scale = pattern.severity;
+    this.group.userData.mechanism = pattern.mechanism;
     switch (f.type) {
       case "rod": {
         const rod = r.rods[i];
         const bend = (p: T.Vector3) => {
           const t = T.MathUtils.clamp((p.y + 0.375) / 0.75, 0, 1);
-          p.x += Math.sin(t * Math.PI) * 0.15;
-          p.z += Math.sin(t * Math.PI * 2) * 0.04;
+          const bow = Math.sin(t * Math.PI) * 0.15 * scale;
+          p.x += variant ? bow * dx : Math.sin(t * Math.PI) * 0.15;
+          p.z += variant
+            ? bow * dz + Math.sin(t * Math.PI * 2) * 0.018
+            : Math.sin(t * Math.PI * 2) * 0.04;
         };
         this.deform(rod, bend, 0x80725a);
         const flanges = rod.children.filter(
@@ -434,6 +449,7 @@ class DamageEvent {
             Math.abs(o.position.y) < 0.1,
         ) as T.Mesh[];
         for (const flange of flanges) this.deform(flange, bend, 0x968362);
+        if (pattern.mechanism === "rod-buckle") break;
         this.upper = new T.Group();
         this.lower = new T.Group();
         this.upper.name = "Fractured rod upper segment";
@@ -451,7 +467,13 @@ class DamageEvent {
               "position",
               new T.BufferAttribute(part.end.slice(), 3),
             );
-            const mesh = new T.Mesh(splitBeam(final, top), [
+            const cut = variant
+              ? (p: T.Vector3) =>
+                  p.y -
+                  (patternNoise(pattern.seed, 3) - 0.5) * 0.15 -
+                  fractureY(p.x * dx + p.z * dz, p.z)
+              : undefined;
+            const mesh = new T.Mesh(splitBeam(final, top, cut), [
               beam.material as T.Material,
               this.fracture,
             ]);
@@ -468,7 +490,7 @@ class DamageEvent {
             segment.add(child.clone());
           }
         }
-        this.rodImpact(i);
+        if (opensCrankcase(f)) this.rodImpact(i);
         break;
       }
       case "piston": {
@@ -476,7 +498,101 @@ class DamageEvent {
         const crown = piston.children.find(
           (o) => o instanceof T.Mesh && o.geometry.type === "LatheGeometry",
         ) as T.Mesh;
-        const cut = (p: T.Vector3) => p.x + p.z + (p.y - 0.16) * 3 - 0.31;
+        if (pattern.mechanism === "piston-scuff") {
+          this.deform(
+            piston,
+            (p) => {
+              const radius = Math.hypot(p.x, p.z);
+              if (radius < 0.22 || p.y > 0.07) return;
+              const stripe = Math.exp(
+                -(Math.sin(Math.atan2(p.z, p.x) - pattern.azimuth) ** 2) * 28,
+              );
+              const scratch =
+                (0.012 +
+                  0.004 *
+                    Math.sin(
+                      p.y * (130 + patternNoise(pattern.seed, 4) * 80),
+                    )) *
+                stripe *
+                scale;
+              p.x *= 1 - scratch / radius;
+              p.z *= 1 - scratch / radius;
+            },
+            0x736452,
+          );
+          const scores: number[][] = [];
+          for (let j = 0; j < 6; j++) {
+            const a =
+              pattern.azimuth + ((j % 3) - 1) * 0.06 + (j >= 3 ? Math.PI : 0);
+            scores.push([
+              Math.cos(a) * 0.301,
+              -0.12,
+              Math.sin(a) * 0.301,
+              Math.cos(a) * 0.297,
+              -0.03,
+              Math.sin(a) * 0.297,
+              Math.cos(a) * 0.302,
+              0.045,
+              Math.sin(a) * 0.302,
+            ]);
+          }
+          this.overlay(
+            crackGeometry(scores, 0.0025),
+            "Opposed vertical piston skirt seizure scores",
+            piston,
+            this.fracture,
+          );
+          break;
+        }
+        if (pattern.mechanism === "piston-ring-land") {
+          this.deform(
+            piston,
+            (p) => {
+              const notch =
+                smooth((p.x * dx + p.z * dz - 0.2) / 0.09) *
+                Math.exp(-(((p.y - 0.055) / 0.025) ** 2));
+              p.x -= dx * notch * 0.055 * scale;
+              p.z -= dz * notch * 0.055 * scale;
+              p.y -= notch * 0.015;
+            },
+            0x8a8171,
+          );
+          const path: number[] = [];
+          for (let j = 0; j < 5; j++) {
+            const a = pattern.azimuth - 0.32 + j * 0.16;
+            path.push(
+              Math.cos(a) * 0.303,
+              0.07 - j * 0.009,
+              Math.sin(a) * 0.303,
+            );
+          }
+          this.overlay(
+            crackGeometry([path], 0.0035),
+            "Diagonal cracked compression ring land",
+            piston,
+          );
+          const rings = piston.children.filter(
+            (o) => o instanceof T.Mesh && o.geometry.type === "TorusGeometry",
+          ) as T.Mesh[];
+          for (const ring of rings.slice(0, 2))
+            this.deform(
+              ring,
+              (p) => {
+                const notch = Math.exp(
+                  -(Math.sin(Math.atan2(p.y, p.x) - pattern.azimuth) ** 2) * 35,
+                );
+                p.z += notch * 0.012 * scale;
+              },
+              0x66594f,
+            );
+          break;
+        }
+        const cut = (p: T.Vector3) =>
+          variant
+            ? (p.x * dx + p.z * dz) * 1.4 +
+              (p.y - 0.16) * 3 -
+              (0.28 + patternNoise(pattern.seed, 3) * 0.07)
+            : p.x + p.z + (p.y - 0.16) * 3 - 0.31;
         this.chip = new T.Group();
         this.chip.name = "Detached chipped piston crown";
         this.chip.userData.damageFragment = true;
@@ -485,20 +601,27 @@ class DamageEvent {
         this.overlays.push(this.chip);
         const crush = (p: T.Vector3) => {
           const wedge =
-            smooth((p.x + p.z - 0.14) / 0.2) * smooth((p.y + 0.025) / 0.12);
-          p.y -= wedge * (0.115 + 0.018 * Math.sin(p.x * 89));
-          p.x -= wedge * 0.06;
-          p.z -= wedge * 0.035;
+            smooth(
+              ((variant ? (p.x * dx + p.z * dz) * 1.4 : p.x + p.z) - 0.14) /
+                0.2,
+            ) * smooth((p.y + 0.025) / 0.12);
+          p.y -= wedge * (0.115 + 0.018 * Math.sin(p.x * 89)) * scale;
+          p.x -= wedge * (variant ? dx * 0.07 : 0.06);
+          p.z -= wedge * (variant ? dz * 0.07 : 0.035);
         };
         for (const mesh of [piston, crown].filter(Boolean)) {
           const kept = splitBeam(mesh.geometry, false, cut);
           const removed = splitBeam(mesh.geometry, true, cut);
-          removed.translate(-0.19, -0.12, -0.12);
+          removed.translate(
+            variant ? -dx * 0.19 : -0.19,
+            -0.12,
+            variant ? -dz * 0.19 : -0.12,
+          );
           this.chip.add(new T.Mesh(removed, this.fracture));
           this.deform(mesh, crush, mesh === piston ? 0x8b8171 : 0x95856f, kept);
           kept.dispose();
         }
-        this.overlay(
+        const cracks = this.overlay(
           crackGeometry(
             [
               [
@@ -513,6 +636,7 @@ class DamageEvent {
           "Branching fractured piston crown",
           piston,
         );
+        if (variant) cracks.rotation.y = Math.PI / 4 - pattern.azimuth;
         break;
       }
       case "bearing": {
@@ -527,8 +651,22 @@ class DamageEvent {
           (p) => {
             const radial = Math.hypot(p.x, p.z);
             if (radial > 0.06) {
+              const theta = Math.atan2(p.z, p.x) - pattern.azimuth;
               const groove =
-                0.014 + 0.006 * Math.sin(p.y * 173 + Math.atan2(p.z, p.x) * 3);
+                variant && pattern.mechanism === "bearing-fatigue"
+                  ? (0.002 +
+                      0.017 *
+                        Math.max(0, Math.cos(theta)) ** 8 *
+                        (0.6 +
+                          0.4 * Math.sin(p.y * 230 + (pattern.seed % 17)))) *
+                    scale
+                  : (0.014 +
+                      0.006 *
+                        Math.sin(
+                          p.y * 173 +
+                            (variant ? theta : Math.atan2(p.z, p.x)) * 3,
+                        )) *
+                    scale;
               p.x *= 1 - groove / radial;
               p.z *= 1 - groove / radial;
             }
@@ -536,8 +674,16 @@ class DamageEvent {
           0x564e46,
         );
         const grooves: T.BufferGeometry[] = [];
-        for (let j = 0; j < 9; j++) {
-          const g = new T.TorusGeometry(0.112 - (j % 3) * 0.002, 0.003, 5, 48);
+        const fatigue = pattern.mechanism === "bearing-fatigue";
+        for (let j = 0; j < (fatigue ? 5 : 9); j++) {
+          const g = new T.TorusGeometry(
+            0.112 - (j % 3) * 0.002,
+            0.003 * scale,
+            5,
+            48,
+            fatigue ? Math.PI * 0.55 : Math.PI * 2,
+          );
+          if (variant) g.rotateZ(pattern.azimuth + j * 0.05);
           g.rotateX(Math.PI / 2);
           g.translate(0, -0.14 + j * 0.034, 0);
           grooves.push(g);
@@ -562,39 +708,68 @@ class DamageEvent {
         break;
       }
       case "valve": {
-        for (const index of [i * 4 + 2]) {
+        for (const index of [i * 4 + pattern.valve]) {
           const valve = r.valves[index];
+          const face = valve.children.find(
+            (o) => o instanceof T.Mesh && o.position.y < -0.19,
+          ) as T.Mesh;
+          if (pattern.mechanism === "valve-burn") {
+            if (face) {
+              const cut = (p: T.Vector3) =>
+                p.x * dx +
+                p.z * dz -
+                (0.065 - 0.01 * scale) +
+                Math.sin(p.y * 190 + (pattern.seed % 17)) * 0.003;
+              const kept = splitBeam(face.geometry, false, cut, "x");
+              this.deform(face, () => {}, 0x735341, kept);
+              kept.dispose();
+            }
+            continue;
+          }
           this.deform(
             valve,
             (p) => {
               // The guide end stays coaxial. The bend develops below the
               // guide, rather than rotating the entire valve sideways.
               const t = smooth((0.045 - p.y) / 0.235);
-              p.x += t * 0.032;
-              p.z -= t * 0.012;
+              p.x += t * (variant ? dx * 0.04 * scale : 0.032);
+              p.z += t * (variant ? dz * 0.04 * scale : -0.012);
             },
             0x8a7975,
           );
-          const face = valve.children.find(
-            (o) => o instanceof T.Mesh && o.position.y < -0.19,
-          ) as T.Mesh;
           if (face)
             this.deform(
               face,
               (p) => {
-                p.y += p.x * 0.16;
-                p.x += 0.032;
-                p.z -= 0.012;
+                p.y += (variant ? p.x * dx + p.z * dz : p.x) * 0.16 * scale;
+                p.x += variant ? dx * 0.04 * scale : 0.032;
+                p.z += variant ? dz * 0.04 * scale : -0.012;
               },
               0x73635d,
             );
+          if (pattern.mechanism === "valve-head-break" && face) {
+            this.chip = new T.Group();
+            this.chip.name =
+              "Detached valve head trapped in combustion chamber";
+            this.chip.userData.valveHead = true;
+            this.chip.userData.damageFragment = true;
+            this.chip.add(new T.Mesh(face.geometry.clone(), this.fracture));
+            this.group.add(this.chip);
+            this.overlays.push(this.chip);
+            const part = this.parts.find((p) => p.mesh === face)!;
+            part.end.fill(0);
+            part.deformed = true;
+          }
         }
+        if (pattern.mechanism === "valve-burn") break;
         const piston = r.pistons[i];
+        const contactX = variant ? ((pattern.valve % 2) - 0.5) * 0.22 : -0.07;
+        const contactZ = variant ? (pattern.valve < 2 ? -0.24 : 0.24) : 0.19;
         const contact = (p: T.Vector3) => {
           if (p.y < 0.11) return;
           const distance =
-            ((p.x + 0.07) / 0.083) ** 2 + ((p.z - 0.19) / 0.083) ** 2;
-          p.y -= Math.exp(-distance * 1.8) * 0.021;
+            ((p.x - contactX) / 0.083) ** 2 + ((p.z - contactZ) / 0.083) ** 2;
+          p.y -= Math.exp(-distance * 1.8) * 0.021 * scale;
         };
         this.deform(piston, contact);
         const crown = piston.children.find(
@@ -602,12 +777,21 @@ class DamageEvent {
         ) as T.Mesh;
         if (crown) this.deform(crown, contact);
         const mark = this.overlay(
-          new T.TorusGeometry(0.068, 0.0025, 5, 48),
+          new T.TorusGeometry(
+            variant ? 0.05 : 0.068,
+            0.0025,
+            5,
+            48,
+            variant ? Math.PI * 1.1 : Math.PI * 2,
+          ),
           "Exhaust valve contact witness on piston crown",
           piston,
         );
         mark.rotation.x = Math.PI / 2;
-        mark.position.set(-0.07, 0.153, 0.19);
+        if (variant)
+          mark.rotation.z =
+            Math.atan2(contactZ, contactX) + Math.PI - Math.PI * 0.55;
+        mark.position.set(contactX, 0.153, contactZ);
         break;
       }
       case "gasket": {
@@ -616,6 +800,21 @@ class DamageEvent {
         ) as T.Mesh;
         const x = cylinderX(i);
         const lift = (p: T.Vector3) => {
+          if (variant) {
+            const radial = Math.hypot(p.x - x, p.z);
+            const angle = Math.atan2(
+              Math.sin(Math.atan2(p.z, p.x - x) - pattern.azimuth),
+              Math.cos(Math.atan2(p.z, p.x - x) - pattern.azimuth),
+            );
+            const local =
+              Math.exp(-(((radial - 0.31) / 0.17) ** 2)) *
+              Math.exp(-angle * angle * 1.5);
+            p.y +=
+              local *
+              (pattern.mechanism === "gasket-warp" ? 0.016 : 0.025) *
+              scale;
+            return;
+          }
           const lift =
             Math.exp(-(((p.x - x) / 0.62) ** 2)) * smooth((p.z + 0.35) / 0.7);
           p.y += lift * 0.17;
@@ -626,7 +825,7 @@ class DamageEvent {
           "Gasket combustion fire rings",
         ) as T.Mesh;
         if (rings) this.deform(rings, lift, 0x9a8253);
-        this.overlay(
+        const burnt = this.overlay(
           crackGeometry(
             [
               [
@@ -649,18 +848,49 @@ class DamageEvent {
           "Burnt lifted gasket fire-ring edge",
           r.head,
         );
+        if (variant) {
+          const path: number[] = [];
+          for (let j = 0; j < 5; j++) {
+            const a = pattern.azimuth - 0.35 + j * 0.175;
+            path.push(
+              x + Math.cos(a) * 0.32,
+              2.292 + 0.01 * Math.sin(j * 0.8) * scale,
+              Math.sin(a) * 0.32,
+            );
+          }
+          burnt.geometry.dispose();
+          burnt.geometry = crackGeometry([path], 0.0035);
+        }
         break;
       }
       case "turbo": {
         const blades = r.turboRotor.children.filter(
           (o) => o instanceof T.Mesh && o.geometry.type === "ExtrudeGeometry",
         ) as T.Mesh[];
-        for (const j of [0, 1, 4, 7]) {
+        const start =
+          ((Math.floor((pattern.azimuth / (Math.PI * 2)) * blades.length) %
+            blades.length) +
+            blades.length) %
+          blades.length;
+        const rub = pattern.mechanism === "turbo-bearing-rub";
+        const chosen = variant
+          ? Array.from(
+              { length: rub ? 2 : 3 + (scale > 1.15 ? 1 : 0) },
+              (_, k) => (start + k) % blades.length,
+            )
+          : [0, 1, 4, 7];
+        for (const j of chosen) {
           const blade = blades[j];
           if (!blade) continue;
-          const chip = j === 1 || j === 7;
+          const chip =
+            !rub &&
+            (variant
+              ? j === chosen[1] || (scale > 1.2 && j === chosen.at(-1))
+              : j === 1 || j === 7);
           const cut = (p: T.Vector3) =>
-            p.x - 0.145 - Math.sin(p.y * 230) * 0.006;
+            p.x -
+            (variant ? 0.14 + patternNoise(pattern.seed, j) * 0.025 : 0.145) -
+            Math.sin(p.y * 230) * 0.006;
           const kept = chip
             ? splitBeam(blade.geometry, false, cut, "x")
             : undefined;
@@ -681,8 +911,9 @@ class DamageEvent {
             blade,
             (p) => {
               const tip = smooth((p.x - 0.085) / 0.12);
-              p.z += tip * (j % 2 ? -0.085 : 0.07);
-              p.y -= tip * 0.043;
+              p.z += tip * (rub ? 0.012 : j % 2 ? -0.085 : 0.07) * scale;
+              p.y -= tip * (rub ? 0.014 : 0.043) * scale;
+              if (rub) p.x -= tip * 0.012 * scale;
               if (chip) p.x -= tip * 0.016;
             },
             0x87918e,
@@ -762,7 +993,7 @@ class DamageEvent {
       }
       return false;
     }
-    const signature = `${f.type}:${f.cylinder}:${f.time}:${f.rpm}`;
+    const signature = `${f.type}:${f.cylinder}:${f.time}:${f.rpm}:${JSON.stringify(f.damage)}`;
     if (signature !== this.signature) {
       this.reset();
       this.signature = signature;
@@ -809,8 +1040,9 @@ class DamageEvent {
         )
       ) {
         damagedMaterial.emissive.setHex(0xb80b03);
-        damagedMaterial.emissiveIntensity =
-          0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.time * Math.PI * 4));
+        damagedMaterial.emissiveIntensity = f.damage
+          ? 0
+          : 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.time * Math.PI * 4));
       }
       if (
         part.tint &&
@@ -840,8 +1072,9 @@ class DamageEvent {
     for (const overlay of this.overlays)
       overlay.visible = age >= (overlay.userData.appearsAt ?? 0.12);
     this.fracture.emissive.setHex(0x8e0802);
-    this.fracture.emissiveIntensity =
-      0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.time * Math.PI * 4));
+    this.fracture.emissiveIntensity = f.damage
+      ? 0
+      : 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.time * Math.PI * 4));
     this.castFracture.emissive.copy(this.fracture.emissive);
     this.castFracture.emissiveIntensity = this.fracture.emissiveIntensity;
     const i = T.MathUtils.clamp(f.cylinder, 0, 3);
@@ -859,8 +1092,13 @@ class DamageEvent {
       this.lower.quaternion.copy(rod.quaternion);
       const swing = smooth(t / 0.22),
         settle = Math.max(0, t - 0.22);
-      this.lower.position.x += slip * 0.17;
-      this.lower.position.z += swing * 0.64 + settle * 0.18;
+      const pattern = failurePattern(f),
+        breach = opensCrankcase(f);
+      this.lower.position.x +=
+        slip * 0.17 * (f.damage ? Math.cos(pattern.azimuth) : 1);
+      this.lower.position.z += breach
+        ? swing * 0.64 + settle * 0.18
+        : Math.sin(pattern.azimuth) * swing * 0.22;
       this.lower.position.y = Math.max(
         0.75,
         rod.position.y - settle * settle * 1.6,
@@ -883,10 +1121,22 @@ class DamageEvent {
       const piston = this.rig.pistons[i],
         t = T.MathUtils.clamp(age - 0.16, 0, 0.85);
       this.chip.position.copy(piston.position);
-      this.chip.position.x += 0.19 + t * 0.27;
-      this.chip.position.z += 0.12 + t * 0.46;
+      const pattern = failurePattern(f),
+        head = !!this.chip.userData.valveHead;
+      this.chip.position.x += head
+        ? ((pattern.valve % 2) - 0.5) * 0.16
+        : f.damage
+          ? Math.cos(pattern.azimuth) * 0.18
+          : 0.19 + t * 0.27;
+      this.chip.position.z += head
+        ? pattern.valve < 2
+          ? -0.13
+          : 0.13
+        : f.damage
+          ? Math.sin(pattern.azimuth) * 0.18
+          : 0.12 + t * 0.46;
       this.chip.position.y = Math.max(
-        0.8,
+        head ? piston.position.y + 0.13 : 0.8,
         piston.position.y + 0.12 + t * 0.4 - 2.2 * t * t,
       );
       this.chip.rotation.set(t * 3, t * 1.7, t * 2.4);
@@ -897,6 +1147,19 @@ class DamageEvent {
       for (const tip of this.bladeTips) {
         const t = T.MathUtils.clamp(age - 0.14, 0, 0.7),
           j = tip.userData.bladeIndex as number;
+        if (f.damage && this.rig.turboRotor.parent) {
+          const theta = failurePattern(f).azimuth + (j * Math.PI * 2) / 11;
+          this.vector.set(
+            Math.cos(theta) * 0.14,
+            Math.max(-0.14, Math.sin(theta) * 0.14 - t * t * 0.35),
+            0.025 + t * 0.015,
+          );
+          this.rig.turboRotor.parent.localToWorld(this.vector);
+          this.group.worldToLocal(this.vector);
+          tip.position.copy(this.vector);
+          tip.rotation.set(t * 2, theta, t);
+          continue;
+        }
         this.vector
           .set(0.14, 0.04, 0)
           .applyAxisAngle(rotorAxis, (j * Math.PI * 2) / 11);
@@ -948,7 +1211,10 @@ export class ComponentDamage {
     const unique = new Map<string, Failure>();
     for (const fault of faults)
       if (fault.time <= s.time)
-        unique.set(`${fault.type}:${fault.cylinder}`, fault);
+        unique.set(
+          `${fault.type}:${fault.cylinder}:${fault.type === "valve" ? failurePattern(fault).valve : ""}`,
+          fault,
+        );
     return [...unique.values()].sort((a, b) => a.time - b.time);
   }
   angle(s: EngineState) {
@@ -956,12 +1222,7 @@ export class ComponentDamage {
     if (!extended.seized && s.status !== "FAILED") return s.angle;
     const faults = this.history(s);
     const f =
-      [...faults]
-        .reverse()
-        .find(
-          (f) =>
-            f.type === "rod" || f.type === "bearing" || f.type === "piston",
-        ) ?? faults.at(-1);
+      [...faults].reverse().find((f) => failureSeizes(f)) ?? faults.at(-1);
     if (!f) return s.angle;
     const age = Math.min(0.24, Math.max(0, s.time - f.time));
     const speed = (Math.min(f.rpm, 8500) * Math.PI) / 30;
@@ -971,16 +1232,23 @@ export class ComponentDamage {
     );
   }
   valveStuck(cylinder: number, valve: number, s: EngineState) {
-    if (valve !== 2) return false;
     const faults = s.faults?.length ? s.faults : s.failure ? [s.failure] : [];
     return faults.some(
-      (f) => f.time <= s.time && f.type === "valve" && f.cylinder === cylinder,
+      (f) =>
+        f.time <= s.time &&
+        f.type === "valve" &&
+        f.cylinder === cylinder &&
+        failurePattern(f).mechanism !== "valve-burn" &&
+        failurePattern(f).valve === valve,
     );
   }
   update(s: EngineState, view: View) {
     const faults = this.history(s);
     const signature = faults
-      .map((f) => `${f.type}:${f.cylinder}:${f.time}:${f.rpm}:${f.angle}`)
+      .map(
+        (f) =>
+          `${f.type}:${f.cylinder}:${f.time}:${f.rpm}:${f.angle}:${JSON.stringify(f.damage)}`,
+      )
       .join("|");
     let dirty = signature !== this.signature;
     if (dirty) {

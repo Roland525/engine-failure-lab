@@ -7,6 +7,7 @@ import type {
 } from "../core/types";
 import { lowOilPressure, weakestEnginePart } from "../core/engine-readings";
 import { driveCoupling } from "../simulation/drive-coupling";
+import { mechanismNames } from "../simulation/failure-pattern";
 import { layout } from "./layout";
 import { failures } from "../data/catalog";
 import { boundedInput } from "./numeric-controls";
@@ -706,10 +707,13 @@ export class LabUI {
   showFailure(s: EngineState) {
     if (!s.failure) return;
     const f = failures[s.failure.type];
-    this.text("failure-title", f.title);
+    this.text(
+      "failure-title",
+      s.failure.damage ? mechanismNames[s.failure.damage.mechanism] : f.title,
+    );
     this.text(
       "failure-cause",
-      `Цилиндр ${s.failure.cylinder + 1} · ${Math.round(s.failure.rpm)} RPM. ${s.failure.cause} ${s.seized ? "Механизм заблокирован." : s.status === "RUNNING" ? "Мотор работает с повреждением." : "Можно попробовать запустить снова; повреждение остаётся."}`,
+      `${s.failure.damage ? `Цилиндр ${s.failure.cylinder + 1}.` : `Цилиндр ${s.failure.cylinder + 1} · ${Math.round(s.failure.rpm)} RPM.`} ${s.failure.cause} ${s.seized ? "Механизм заблокирован." : s.status === "RUNNING" ? "Мотор работает с повреждением." : "Можно попробовать запустить снова; повреждение остаётся."}`,
     );
     this.el("failure-chain").innerHTML = s.failure.chain
       .map((x) => `<li>${escape(x)}</li>`)

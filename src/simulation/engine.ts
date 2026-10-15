@@ -10,6 +10,13 @@ import { clamp, approach } from "../core/math";
 import { defaultSetup, oilGrades, factor, failures } from "../data/catalog";
 import { stepDrivetrain } from "./drivetrain";
 import { driveCoupling } from "./drive-coupling";
+import {
+  captureFailurePattern,
+  failureSeizes,
+  mechanismNames,
+  mechanismChains,
+  opensCrankcase,
+} from "./failure-pattern";
 import { stepElectrical } from "./electrical";
 import {
   freshTransmission,
@@ -266,13 +273,14 @@ export class Engine {
     if (this.events.length > 60) this.events.shift();
   }
   forceFailure(type: FailureType = "rod") {
-    this.fail(type, 0);
+    this.fail(type, 0, undefined, true);
   }
   strike(strike: Strike) {
     const result = applyStrike(this.state, strike);
     if (!result) return false;
     const previousFaultCount = this.state.faults.length;
-    if (result.failure) this.fail(result.failure, Math.max(0, strike.cylinder));
+    if (result.failure)
+      this.fail(result.failure, Math.max(0, strike.cylinder), strike);
     if (this.state.faults.length > previousFaultCount && this.state.failure) {
       this.state.failure.cause = `Удар молотком: ${impactNames[strike.target]}, ${strike.energy.toFixed(0)} J`;
       this.state.failure.chain = [
@@ -287,30 +295,69 @@ export class Engine {
     );
     return true;
   }
-  private fail(type: FailureType, cylinder: number) {
+  private fail(
+    type: FailureType,
+    cylinder: number,
+    contact?: Strike,
+    forced = false,
+  ) {
     const s = this.state;
-    if (s.faults.some((f) => f.type === type && f.cylinder === cylinder))
+    const damage = captureFailurePattern(s, type, cylinder, this.seed, contact);
+    // This debug/service command has always meant a complete thrown-rod
+    // rupture. Naturally accumulated rod faults retain situational variants.
+    if (forced && type === "rod") {
+      damage.mechanism = "rod-fracture";
+      damage.breach = true;
+    }
+    const previous = [...s.faults]
+      .reverse()
+      .find((f) => f.type === type && f.cylinder === cylinder);
+    const secondarySeizure =
+      !previous ||
+      (!failureSeizes(previous) &&
+        (damage.mechanism === "valve-head-break" ||
+          damage.mechanism === "piston-scuff" ||
+          (!!contact && failureSeizes({ ...previous, damage }))));
+    if (
+      previous &&
+      !(
+        contact?.valve !== undefined &&
+        type === "valve" &&
+        previous.damage?.valve !== damage.valve
+      ) &&
+      !secondarySeizure &&
+      !(
+        previous.damage?.mechanism === "valve-burn" &&
+        damage.mechanism === "valve-bend" &&
+        (contact || s.rpm > 8500 * factor(this.setup, "springs"))
+      )
+    )
       return;
     const failure = {
+      damage,
       angle: s.angle,
       type,
       time: s.time,
       cylinder,
       rpm: s.rpm,
-      cause: failures[type].cause,
-      chain: [...failures[type].chain],
+      cause: `${mechanismNames[damage.mechanism]}. ${Math.round(s.rpm)} RPM · цилиндр ${Math.round(s.cylinders[cylinder].temp)}°C · масло ${s.oilPressure.toFixed(1)} bar`,
+      chain: mechanismChains[damage.mechanism] ?? [
+        mechanismNames[damage.mechanism],
+        ...failures[type].chain,
+      ],
     };
     s.faults.push(failure);
     s.failure = failure;
     const x = s.cylinders[cylinder];
     // In this sandbox a broken reciprocating part jams the crankcase; an
     // isolated bent valve, leaking gasket or turbo shaft can be restarted.
-    if (type === "bearing" || type === "rod" || type === "piston")
-      s.seized = true;
+    if (failureSeizes(failure)) s.seized = true;
     if (type === "bearing") x.bearing = Math.min(x.bearing, 0.1);
     if (type === "rod") x.rod = Math.min(x.rod, 0.1);
     if (type === "piston") x.piston = Math.min(x.piston, 0.1);
     if (type === "valve") x.valve = Math.min(x.valve, 0.1);
+    if (damage.mechanism === "valve-head-break")
+      x.piston = Math.min(x.piston, 0.1);
     if (type === "gasket")
       s.health.headGasket = Math.min(s.health.headGasket, 0.1);
     if (type === "turbo") s.health.turbo = Math.min(s.health.turbo, 0.1);
@@ -322,7 +369,7 @@ export class Engine {
     }
     // A local valve, gasket or turbo fault reduces the next combustion/torque
     // calculation. Only the actual RPM/combustion balance may stall the engine.
-    if ((type === "rod" || type === "piston") && s.oilLevel > 0) {
+    if (opensCrankcase(failure) && s.oilLevel > 0) {
       if (s.oilLeakTime < 0) s.oilLeakTime = s.time;
       s.oilLeak = 1;
       s.oilSpray = clamp(s.oilLevel / 2) * clamp(s.rpm / 4000);
@@ -337,10 +384,20 @@ export class Engine {
     const s = this.state;
     for (let i = 0; i < s.cylinders.length; i++) {
       const x = s.cylinders[i];
-      const bent = s.faults.some((f) => f.type === "valve" && f.cylinder === i);
+      const valve = [...s.faults]
+        .reverse()
+        .find((f) => f.type === "valve" && f.cylinder === i);
+      const ringLand = s.faults.some(
+        (f) => f.cylinder === i && f.damage?.mechanism === "piston-ring-land",
+      );
       x.compression = clamp(
         Math.min(1, 0.5 + x.piston, 0.7 + x.valve) *
-          (bent ? 0.12 : 1) *
+          (valve
+            ? valve.damage?.mechanism === "valve-burn"
+              ? 0.42
+              : 0.12
+            : 1) *
+          (ringLand ? 0.38 : 1) *
           (s.health.headGasket < 0.15 ? 0.62 : 1),
         0.05,
         1,
@@ -555,8 +612,7 @@ export class Engine {
       3,
       dt,
     );
-    const rupturedBlock =
-      s.failure && (s.failure.type === "rod" || s.failure.type === "piston");
+    const rupturedBlock = s.failure && opensCrankcase(s.failure);
     const burstAge = rupturedBlock ? s.time - s.failure!.time : Infinity;
     const burst =
       burstAge < 3
@@ -777,9 +833,13 @@ export class Engine {
         );
         x.valve = clamp(
           x.valve -
-            Math.max(0, s.rpm - 8500 * factor(c, "springs")) *
+            (Math.max(0, s.rpm - 8500 * factor(c, "springs")) *
               0.000035 *
-              asym *
+              asym +
+              Math.max(0, s.exhaustTemp - 950) *
+                Math.max(0, x.temp - 170) *
+                clamp((s.afr - 13) / 5) *
+                0.00000012) *
               dt,
         );
         if (x.bearing < 0.12) this.fail("bearing", i);
