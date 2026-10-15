@@ -103,6 +103,40 @@ function fixture() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("coordinator lifecycle and diagnostic integrity", () => {
+  it("switches engines as a new saved experiment with no stale inputs or replay frames", () => {
+    const { lab } = fixture();
+    lab.action("starter", "pointer");
+    lab.action("gas-hold", "pointer");
+    lab.engine.step(1 / 120);
+    lab.action("engine", "bmw-s85");
+    expect(lab.engine.setup.engineId).toBe("bmw-s85");
+    expect(lab.engine.state.cylinders).toHaveLength(10);
+    expect(lab.engine.ignition).toBe(false);
+    expect(lab.engine.starter).toBe(false);
+    expect(lab.engine.throttle).toBe(0);
+    expect(lab.gasSources.size).toBe(0);
+    expect(lab.history.frames).toHaveLength(1);
+    expect(lab.history.at(0).cylinders).toHaveLength(10);
+    expect(lab.save.setup.engineId).toBe("bmw-s85");
+    lab.action("experiment", "healthy");
+    expect(lab.engine.setup.engineId).toBe("bmw-s85");
+    expect(lab.engine.setup.boost).toBe(0);
+    expect(lab.engine.state.cylinders).toHaveLength(10);
+    lab.action("engine", "i4-turbo");
+    expect(lab.engine.state.cylinders).toHaveLength(4);
+    expect(lab.engine.setup.oil).toBe(4.5);
+  });
+  it("ignores invalid engines and rejects upgrades during replay", () => {
+    const { lab } = fixture();
+    const engine = lab.engine;
+    lab.action("engine", "not-an-engine");
+    expect(lab.engine).toBe(engine);
+    lab.replay = true;
+    lab.action("engine", "bmw-s85");
+    lab.action("equip", "forged-pistons");
+    expect(lab.engine).toBe(engine);
+    expect(lab.engine.setup.parts.pistons).toBe("stock");
+  });
   it("experiments reset transmission tuning and keep the removed manual load disabled", () => {
     const { lab } = fixture();
     lab.engine.configure({ load: .9, gearboxRating: 750, clutchRating: 850, finalDrive: 3.6 });

@@ -9,7 +9,8 @@ import { lowOilPressure, weakestEnginePart } from "../core/engine-readings";
 import { driveCoupling } from "../simulation/drive-coupling";
 import { mechanismNames } from "../simulation/failure-pattern";
 import { layout } from "./layout";
-import { failures } from "../data/catalog";
+import { failures, parts } from "../data/catalog";
+import { getEngineSpec } from "../data/engines";
 import { boundedInput } from "./numeric-controls";
 import { diagnoseCylinder } from "./diagnosis";
 import { warningLabels } from "./labels";
@@ -68,6 +69,7 @@ export class LabUI {
   private lever: GearLever;
   private needles = new NeedleDynamics();
   private tachMaximum = 8000;
+  private cylinderCount = 4;
   constructor(private action: (a: string, v?: string) => void) {
     document.getElementById("app")!.innerHTML = layout;
     this.root = this.el("lab");
@@ -153,6 +155,19 @@ export class LabUI {
   }
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
+    const profile = getEngineSpec(setup.engineId);
+    (this.el("engine-choice") as HTMLSelectElement).value = profile.id;
+    this.text("engine-specification", `${profile.name} · ${profile.displacementLiters.toFixed(1)} л · ${profile.cylinderCount} цилиндров · ${profile.redline} RPM`);
+    this.syncCylinders(profile.cylinderCount);
+    for (const id of ["boost", "turboOilLeak", "part-turbo"]) {
+      const input = this.el(id) as HTMLInputElement;
+      input.disabled = profile.naturallyAspirated;
+      input.closest<HTMLElement>(".setting")!.hidden = profile.naturallyAspirated;
+    }
+    for (const id of ["boost", "turbo", "oilTurbo"]) {
+      const button = this.root.querySelector<HTMLElement>(`[data-action="experiment"][data-value="${id}"]`);
+      if (button) button.hidden = profile.naturallyAspirated;
+    }
     const scale = tachometerScale(setup);
     this.tachMaximum = scale.maximum;
     this.el("tach-needle")
@@ -209,8 +224,10 @@ export class LabUI {
           { gearboxRating: 320, clutchRating: 450, finalDrive: 4.1 }[id],
       );
     }
-    for (const [slot, id] of Object.entries(setup.parts))
+    for (const [slot, id] of Object.entries(setup.parts)) {
       (this.el("part-" + slot) as HTMLSelectElement).value = id;
+      this.text("part-note-" + slot, parts.find((p) => p.id === id && p.slot === slot)?.description ?? "Заводская геометрия и прочность");
+    }
     for (const action of ["tune", "gearbox-tune"] as const) {
       const catalog = action === "tune" ? tunes : gearboxTunes;
       this.root
@@ -325,12 +342,21 @@ export class LabUI {
     );
   }
   selectCylinder(index: number) {
-    this.selectedCylinder = index;
+    this.selectedCylinder = Math.max(0, Math.min(this.cylinderCount - 1, index));
     this.root
       .querySelectorAll<HTMLElement>("[data-cylinder]")
       .forEach((x) =>
-        x.classList.toggle("active", Number(x.dataset.cylinder) === index),
+        x.classList.toggle("active", Number(x.dataset.cylinder) === this.selectedCylinder),
       );
+  }
+  private syncCylinders(count: number) {
+    if (count !== this.cylinderCount) {
+      this.cylinderCount = count;
+      this.el("cylinder-tabs").innerHTML = Array.from({ length: count }, (_, i) =>
+        `<button data-cylinder="${i}">${count === 10 ? `${i < 5 ? "A" : "B"}${i % 5 + 1}` : `Цилиндр ${i + 1}`}</button>`
+      ).join("");
+    }
+    this.selectCylinder(this.selectedCylinder);
   }
   telemetryTab(tab: string) {
     for (const name of ["graph", "events", "cylinder"])
@@ -351,6 +377,8 @@ export class LabUI {
     paused: boolean,
     replay: boolean,
   ) {
+    if (s.cylinders.length !== this.cylinderCount) this.syncCylinders(s.cylinders.length);
+    (this.el("engine-choice") as HTMLSelectElement).disabled = replay;
     const values = this.needles.update(s, dt, paused);
     this.el("tach-needle").setAttribute(
       "transform",
@@ -384,7 +412,7 @@ export class LabUI {
         : paused
           ? "Пауза"
           : s.status === "RUNNING" && s.faults?.length
-            ? `Работает с повреждением · ${s.activeCylinders}/4`
+            ? `Работает с повреждением · ${s.activeCylinders}/${s.cylinders.length}`
             : statuses[s.status],
     );
     this.el("status").dataset.state = s.status;
@@ -555,7 +583,7 @@ export class LabUI {
       faults.length > 0,
     );
     const lubrication =
-      s.cylinders.reduce((sum, c) => sum + c.lubrication, 0) / 4;
+      s.cylinders.reduce((sum, c) => sum + c.lubrication, 0) / Math.max(1, s.cylinders.length);
     this.text(
       "lubrication-value",
       s.rpm > 20 ? `${Math.round(lubrication * 100)}%` : "нет потока",

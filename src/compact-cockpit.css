@@ -818,6 +818,53 @@
   }
 }
 /* Failure reports must leave the inspection/hammer toolbar usable. */
+#lab .engine-choice select {
+  width: 164px;
+  min-height: 28px;
+  height: 28px;
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 5px;
+}
+#lab .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#lab .component-tuning .settings-grid {
+  grid-template-columns: 1fr;
+}
+#lab .component-tuning .setting {
+  flex-wrap: wrap;
+  gap: 7px;
+  border-bottom: 1px solid #465661;
+  padding: 10px 0;
+}
+#lab .component-tuning select {
+  max-width: 245px;
+}
+#lab .part-note {
+  flex-basis: 100%;
+  color: #becbd5;
+  font-size: 11px;
+  line-height: 1.5;
+}
+#lab .cylinder-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+@media (max-width: 700px) {
+  #lab .brand { gap: 6px; }
+  #lab .brand b { font-size: 13px; }
+  #lab .engine-choice select { width: 132px; font-size: 10px; }
+  #lab .topbar { gap: 5px; }
+  #lab .topbar .status { display: none; }
+}
 #lab .failure-card {
   top: 202px;
 }
