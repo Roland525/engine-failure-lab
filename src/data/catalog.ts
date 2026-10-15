@@ -64,6 +64,7 @@ export const oilGrades = {
   "5W-40": { cold: 0.4, hot: 1.2 },
   "10W-40": { cold: 0.65, hot: 1.25 },
   "20W-50": { cold: 1.15, hot: 1.5 },
+  "10W-60": { cold: 0.65, hot: 1.7 },
 };
 export interface Part {
   id: string;
@@ -74,6 +75,58 @@ export interface Part {
   description: string;
 }
 export const parts: Part[] = [
+  {
+    id: "billet-rods",
+    slot: "rods",
+    name: "Фрезерованные шатуны",
+    cost: 0,
+    factor: 2.3,
+    description: "На 130% выше запас прочности при инерционной перегрузке",
+  },
+  {
+    id: "coated-pistons",
+    slot: "pistons",
+    name: "Поршни с защитным покрытием",
+    cost: 0,
+    factor: 1.4,
+    description:
+      "На 40% выше стойкость к детонационному износу; существующий задир остаётся",
+  },
+  {
+    id: "high-flow-pump",
+    slot: "pump",
+    name: "Насос повышенной подачи",
+    cost: 0,
+    factor: 1.65,
+    description: "На 65% больше подача масла при сохранённом его запасе",
+  },
+  {
+    id: "triple-core-radiator",
+    slot: "radiator",
+    name: "Трёхрядный радиатор",
+    cost: 0,
+    factor: 1.85,
+    description:
+      "На 85% эффективнее отдаёт тепло при наличии жидкости и циркуляции",
+  },
+  {
+    id: "hybrid-turbo",
+    slot: "turbo",
+    name: "Гибридная турбина",
+    cost: 0,
+    factor: 1.9,
+    description:
+      "На 90% выше тепловая стойкость турбины I4; для атмосферного S85 не применяется",
+  },
+  {
+    id: "titanium-springs",
+    slot: "springs",
+    name: "Пружины с титановыми тарелками",
+    cost: 0,
+    factor: 1.5,
+    description:
+      "На 50% выше порог всплытия клапанов; погнутые клапаны не восстанавливаются",
+  },
   {
     id: "forged-rods",
     slot: "rods",

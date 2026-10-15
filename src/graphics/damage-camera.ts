@@ -1,6 +1,6 @@
 import * as T from "three";
 import type { EngineState, FailureType } from "../core/types";
-import type { EngineModel } from "./engine-model";
+import type { Zone } from "./geometry";
 
 export interface DamageFocus {
   type: FailureType | "gearbox";
@@ -143,7 +143,7 @@ export class DamageCamera {
   setEnvironment(environment: T.Texture) {
     this.scene.environment = environment;
   }
-  update(s: EngineState, model: EngineModel) {
+  update(s: EngineState, model: { group: T.Group; zones: Zone[] }) {
     if (s.time < this.lastTime) this.dismissed = "";
     this.lastTime = s.time;
     this.focus = damageFocus(s);
@@ -253,7 +253,7 @@ export class DamageCamera {
       copy.visible = true;
     });
     const x = -1.26 + Math.max(0, f.cylinder) * 0.84;
-    const target =
+    let target =
       f.type === "gearbox"
         ? new T.Vector3(3.55, 1.1, -0.25)
         : f.type === "turbo"
@@ -263,6 +263,12 @@ export class DamageCamera {
               f.type === "bearing" ? 1.19 : f.type === "valve" ? 2.35 : 1.75,
               0,
             );
+    const actual = new T.Box3();
+    for (const copy of this.copies.values()) if(copy.visible) {
+      copy.geometry.computeBoundingBox();
+      if(copy.geometry.boundingBox) actual.union(copy.geometry.boundingBox.clone().applyMatrix4(copy.matrix));
+    }
+    if (!actual.isEmpty()) target = actual.getCenter(new T.Vector3());
     const offset =
       f.type === "gearbox"
         ? new T.Vector3(1.6, 1.05, 3)

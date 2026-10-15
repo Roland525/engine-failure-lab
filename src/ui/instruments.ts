@@ -14,10 +14,13 @@ export function tachometerScale(setup: Setup) {
     setup.limiter > 0
       ? Math.max(8000, Math.ceil(setup.limiter / 1000) * 1000 + 1000)
       : 12000;
-  const mechanicalLimit = 8500 * factor(setup, "springs");
+  const s85 = setup.engineId === "bmw-s85";
+  const mechanicalLimit = (s85 ? 9000 : 8500) * factor(setup, "springs");
   return {
     maximum,
-    redline: Math.min(setup.limiter || mechanicalLimit, mechanicalLimit) - 500,
+    redline:
+      Math.min(setup.limiter || mechanicalLimit, mechanicalLimit) -
+      (s85 ? 0 : 500),
   };
 }
 
