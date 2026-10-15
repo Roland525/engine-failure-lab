@@ -16,6 +16,12 @@ import {
   s85CamCoverGeometry,
   s85TimingCoverGeometry,
 } from "./s85-reference-shapes";
+import {
+  addS85BankDetail,
+  addS85CollectorDetail,
+  addS85DriveDetail,
+  s85IntakeBellows,
+} from "./s85-machined-detail";
 export const s85CrankThrow = (0.56 * (75.2 / 92)) / 2;
 
 /** BMW S85 bank numbering: 1–5 and 6–10. Five shared crankpins, 90° banks
@@ -382,7 +388,7 @@ export class S85EngineModel {
       black,
       "head",
       cover,
-      "plastic",
+      "painted",
       true,
       -1,
       false,
@@ -625,7 +631,7 @@ export class S85EngineModel {
           0.012,
         ).name = "S85 cylinder jacket stiffener";
     }
-    b.bolts(bolts, cover, "head", true, [0, 0, 0], 0.027);
+    addS85BankDetail(b, body, head, cover, bank);
     for (const z of [-0.22, 0.22]) {
       const pivot = new T.Group();
       pivot.position.copy(
@@ -711,10 +717,10 @@ export class S85EngineModel {
     b.mesh(
       b.geometry("s85-contoured-timing-chest", s85TimingCoverGeometry),
       [0, 0, 0],
-      0x242c2e,
+      0x9aa6a8,
       "block",
       body,
-      "plastic",
+      "cast",
       true,
       -1,
       false,
@@ -761,7 +767,7 @@ export class S85EngineModel {
           [-2.15, 1.35, z * 1.5],
         ],
         0.022,
-        0x444e4f,
+        0x8d999b,
         "block",
         body,
         "cast",
@@ -832,6 +838,7 @@ export class S85EngineModel {
       plenum.userData.impactTarget = "intake";
       plenum.userData.temperatureSystem = "intake";
       plenum.scale.z = sign;
+      addS85CollectorDetail(b, this.cover, bank);
       this.coverBadge(this.cover, bank);
       b.pipe(
         [
@@ -860,11 +867,15 @@ export class S85EngineModel {
       for (let c = 0; c < 5; c++) {
         const i = bank * 5 + c,
           x = s85CylinderX(i),
-          end = s85CylinderPoint(i, 1.43);
+          end = new T.Vector3(x, 1.31, -sign * 0.46).applyAxisAngle(
+            new T.Vector3(1, 0, 0),
+            s85BankAngle(i),
+          );
+        end.y += 1.04;
         const throat = b.cylinder(
           0.115,
           0.18,
-          [x, 2.25, sign * 0.63],
+          [x, 2.37, sign * 0.54],
           0xaab3b1,
           "other",
           this.cover,
@@ -872,7 +883,7 @@ export class S85EngineModel {
           true,
           i,
         );
-        throat.rotation.x = sign * 0.48;
+        throat.rotation.x = -sign * 0.38;
         throat.name = `S85 individual throttle body ${i + 1}`;
         throat.userData.impactTarget = "intake";
         const butterfly = b.cylinder(
@@ -890,9 +901,9 @@ export class S85EngineModel {
         this.throttles.push(butterfly);
         b.pipe(
           [
-            [x, 2.5, sign * 0.7],
-            [x, 2.3, sign * 0.56],
-            [x, 2.12, sign * 0.77],
+            [x, 2.5, sign * 0.58],
+            [x, 2.42, sign * 0.52],
+            [x, 2.34, sign * 0.55],
             [end.x, end.y, end.z],
           ],
           0.105,
@@ -906,7 +917,7 @@ export class S85EngineModel {
         const injector = b.cylinder(
           0.027,
           0.16,
-          [x + 0.12, 2.18, sign * 0.74],
+          [x + 0.12, 2.32, sign * 0.71],
           0x425945,
           "other",
           this.cover,
@@ -918,8 +929,8 @@ export class S85EngineModel {
       }
       b.pipe(
         [
-          [-1.68, 2.21, sign * 0.76],
-          [1.43, 2.21, sign * 0.76],
+          [-1.68, 2.41, sign * 0.72],
+          [1.43, 2.41, sign * 0.72],
         ],
         0.027,
         0xabb6b4,
@@ -942,12 +953,12 @@ export class S85EngineModel {
       );
       filter.name = `S85 bank ${bank + 1} air filter`;
       filter.userData.impactTarget = "intake";
-      connectedPipe(
+      const air = connectedPipe(
         b,
         `S85 filtered air bank ${bank + 1}`,
         [
           [-1.49, 2.29, sign * 1.61],
-          [-1.25, 2.43, sign * 1.58],
+          [-1.25, 2.46, sign * 1.59],
           [-1.18, 2.54, sign * 1.32],
         ],
         0.16,
@@ -956,20 +967,9 @@ export class S85EngineModel {
         "other",
         "rubber",
         0x293131,
-      ).userData.impactTarget = "intake";
-      for (let rib = 0; rib < 7; rib++) {
-        const ring = b.ring(
-          0.167,
-          0.009,
-          [-1.18, 2.54, sign * (1.34 + rib * 0.025)],
-          0x343c3d,
-          "other",
-          this.cover,
-          "rubber",
-          true,
-        );
-        ring.name = "S85 intake bellows rib";
-      }
+      );
+      air.userData.impactTarget = "intake";
+      s85IntakeBellows(b, air, bank);
     }
   }
 
@@ -1050,17 +1050,30 @@ export class S85EngineModel {
       0.083,
       6,
     ).name = "S85 oil filter cap hex";
+    const filler = new T.Group();
+    filler.position.set(-1.58, 2.01, 1.49);
+    filler.rotation.x = Math.PI / 4;
+    this.cover.add(filler);
+    b.cylinder(
+      0.088,
+      0.16,
+      [0, -0.035, 0],
+      0x273034,
+      "oil",
+      filler,
+      "plastic",
+      true,
+    ).name = "S85 oil filler neck seated in cam cover";
     const oilcap = b.cylinder(
       0.105,
       0.065,
-      [-1.25, 2.46, 1.02],
+      [0, 0.07, 0],
       0x1b252a,
       "oil",
-      this.cover,
+      filler,
       "plastic",
       true,
     );
-    oilcap.rotation.x = Math.PI / 4;
     oilcap.name = "S85 oil filler cap";
     b.pipe(
       [
@@ -1093,7 +1106,7 @@ export class S85EngineModel {
     const wp = b.cylinder(
       0.17,
       0.18,
-      [-2.12, 1.3, 0],
+      [-2.09, 1.63, 0],
       0xa3adad,
       "coolant",
       this.powertrain,
@@ -1245,7 +1258,7 @@ export class S85EngineModel {
         [-2.63, 0.52, -0.9],
         [-2.28, 0.49, -1.12],
         [-2.13, 0.94, -0.55],
-        [-2.12, 1.3, 0],
+        [-2.08, 1.63, -0.15],
       ],
       0.064,
       "S85 aluminum radiator",
@@ -1370,9 +1383,12 @@ export class S85EngineModel {
     b.pipe(
       [
         [-2.72, 0.82, -1.4],
-        [-2.3, 0.8, -1.12],
-        [-1.6, 0.57, -0.8],
-        [1.45, 0.75, 0.7],
+        [-2.25, 0.52, -1.12],
+        [-2.3, 0.36, -0.65],
+        [-2.3, 0.36, 0.65],
+        [-1.68, 0.61, 0.7],
+        [1.22, 0.61, 0.7],
+        [1.46, 1.1, 0.81],
       ],
       0.018,
       0x873a28,
@@ -1381,6 +1397,7 @@ export class S85EngineModel {
       "rubber",
       true,
     ).name = "S85 starter power cable";
+    addS85DriveDetail(b, this.powertrain);
   }
 
   private buildExhaust(b: AssemblyBuilder) {
@@ -1388,15 +1405,24 @@ export class S85EngineModel {
       const sign = bank ? -1 : 1;
       for (let c = 0; c < 5; c++) {
         const i = bank * 5 + c,
-          p = s85CylinderPoint(i, 1.35),
+          p = new T.Vector3(s85CylinderX(i), 1.32, sign * 0.46).applyAxisAngle(
+            new T.Vector3(1, 0, 0),
+            s85BankAngle(i),
+          ),
           x = p.x;
+        p.y += 1.04;
+        const laneY = 0.72 + c * 0.17,
+          mergeY = 0.86 + c * 0.12,
+          mergeZ = [1.26, 1.43, 1.5, 1.4, 1.22][c];
         const header = b.pipe(
           [
-            [x, p.y, p.z + sign * 0.28],
-            [x + 0.08, p.y - 0.12, sign * 1.39],
-            [x + 0.23, 1.27, sign * (1.43 + (c % 2) * 0.045)],
-            [x + 0.42, 1.04, sign * 1.37],
-            [1.98, 0.78, sign * 1.2],
+            [x, p.y, p.z],
+            [x + 0.08, p.y - 0.1, sign * 1.52],
+            [x + 0.24, laneY, sign * 1.7],
+            [x + 0.46, laneY, sign * 1.7],
+            [1.98, laneY, sign * 1.7],
+            [2.4, mergeY, sign * mergeZ],
+            [2.45, mergeY, sign * mergeZ],
           ],
           0.063,
           0x858c89,
@@ -1409,7 +1435,7 @@ export class S85EngineModel {
         header.name = `S85 bank ${bank + 1} primary header cylinder ${i + 1}`;
         const flange = b.box(
           [0.23, 0.18, 0.035],
-          [x, p.y, p.z + sign * 0.28],
+          [x, p.y, p.z],
           0x979b8e,
           "exhaust",
           this.powertrain,
@@ -1419,16 +1445,64 @@ export class S85EngineModel {
           0.015,
         );
         flange.name = "S85 exhaust port flange";
+        flange.rotation.x = s85BankAngle(i);
+        const weld = b.ring(
+          0.066,
+          0.004,
+          [x + 0.012, p.y - 0.012, p.z + sign * 0.022],
+          0x687173,
+          "exhaust",
+          this.powertrain,
+          "steel",
+          true,
+          i,
+        );
+        weld.rotation.x = s85BankAngle(i);
+        weld.name = `S85 primary flange weld ${i + 1}`;
       }
+      const mergeCone = b.mesh(
+        b.geometry("s85-five-into-one-merge-shell", () => {
+          const g = new T.LatheGeometry(
+            [
+              [0.104, 0.26],
+              [0.116, 0.26],
+              [0.327, -0.26],
+              [0.315, -0.26],
+              [0.104, 0.26],
+            ].map(([r, y]) => new T.Vector2(r, y)),
+            48,
+          );
+          g.rotateZ(-Math.PI / 2);
+          return g;
+        }),
+        [2.69, 1.1, sign * 1.27],
+        0x7f8786,
+        "exhaust",
+        this.powertrain,
+        "steel",
+        true,
+      );
+      mergeCone.name = `S85 bank ${bank + 1} tapered five-primary merge housing`;
       connectedPipe(
         b,
         `S85 bank ${bank + 1} five-into-one collector`,
-        [
-          [1.92, 0.78, sign * 1.2],
-          [2.3, 0.68, sign * 1.22],
-          [2.75, 0.63, sign * 1.13],
-          [3.18, 0.87, 1.18],
-        ],
+        bank
+          ? [
+              [2.95, 1.1, -1.27],
+              [3.16, 0.66, -1.28],
+              [3.18, 0.39, -0.9],
+              [3.18, 0.39, -0.5],
+              [3.18, 0.39, 0],
+              [3.18, 0.39, 0.5],
+              [3.18, 0.39, 0.8],
+              [3.18, 0.6, 1.18],
+              [3.18, 0.87, 1.18],
+            ]
+          : [
+              [2.95, 1.1, 1.27],
+              [3.07, 0.98, 1.22],
+              [3.18, 0.87, 1.18],
+            ],
         0.104,
         `S85 header bank ${bank + 1}`,
         "Test-cell exhaust silencer",
