@@ -714,6 +714,14 @@
 #lab .impact-tools {
   top: 148px;
 }
+@media (min-width: 701px) and (max-height: 540px) {
+  #lab .impact-tools {
+    width: auto;
+  }
+  #lab .impact-tools #hammer-settings {
+    flex: 0 0 183px;
+  }
+}
 #lab .physical-shifter .gear-gate {
   background: transparent;
   border-color: transparent;
