@@ -141,7 +141,7 @@ export class SceneRenderer {
         depthPhi: 2,
         normalPhi: 4,
       });
-      this.ao.blendIntensity = 0.7;
+      this.ao.blendIntensity = 0.4;
       this.composer.addPass(this.ao);
       this.composer.addPass(new OutputPass());
       this.resize(this.width, this.height);

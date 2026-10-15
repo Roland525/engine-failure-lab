@@ -110,11 +110,11 @@ export class LabScene {
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.info.autoReset = false;
-    this.renderer.setClearColor(0x232526);
-    this.scene.background = new T.Color(0x232526);
+    this.renderer.setClearColor(0x626b70);
+    this.scene.background = new T.Color(0x626b70);
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.3;
     host.append(this.renderer.domElement);
     // Procedural studio softboxes create broad reflections on machined surfaces.
     const pmrem = new T.PMREMGenerator(this.renderer);
@@ -128,11 +128,11 @@ export class LabScene {
       }
     });
     pmrem.dispose();
-    this.scene.environmentIntensity = 0.85;
-    this.scene.fog = new T.Fog(0x232526, 13, 30);
+    this.scene.environmentIntensity = 1.05;
+    this.scene.fog = new T.Fog(0x626b70, 17, 38);
     // A raking warm key reveals casting relief; cooler fill preserves dark-side detail.
     // Keep ambient below the key so metal reflects softboxes instead of turning chalk white.
-    this.scene.add(new T.HemisphereLight(0xe2e5e2, 0x252627, 0.24));
+    this.scene.add(new T.HemisphereLight(0xf0f4f7, 0x74736d, 0.8));
     const sun = new T.DirectionalLight(0xfff0dc, 2.1);
     sun.position.set(-3.5, 5.5, 4.5);
     sun.castShadow = true;
@@ -146,7 +146,7 @@ export class LabScene {
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.015;
     this.scene.add(sun);
-    const fill = new T.DirectionalLight(0xd8e2f0, 0.45);
+    const fill = new T.DirectionalLight(0xe2ebf5, 1.3);
     fill.position.set(5, 3.8, 2);
     this.scene.add(fill);
     const rim = new T.DirectionalLight(0xe3e7e7, 1.5);

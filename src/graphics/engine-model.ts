@@ -89,7 +89,7 @@ export class EngineModel implements EngineRig {
     for (const o of this.group.children) {
       if (beforeSystems.has(o)) continue;
       if (
-        /Air filter|Filter retaining|fuel injector|injector connector|injection rail|Injector control|ignition main harness|Thermostat outlet|Coolant pump|Engine control|Harness retaining|coil wiring/i.test(
+        /Air filter|Filter retaining|fuel injector|injector connector|injector upper seal|injection rail|Injector control|ignition main harness|Thermostat outlet|Coolant pump|Engine control|Harness retaining|coil wiring/i.test(
           o.name,
         ) ||
         o === this.systems.thermostat

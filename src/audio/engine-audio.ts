@@ -423,9 +423,9 @@ function createEngineSynth(sampleRate: number) {
     turbo: [1700, 6000, 0.05, 0.28, 0.18, 0.5, 0.8],
     gear: [380, 2700, 0.07, 0.28, 1.1, 0.7, 0.55],
     selector: [900, 3200, 0.048, 0.24, 0.3, 0.55, 0.65],
-    "hammer-sheet": [190, 950, 0.1, 0.28, 1.6, 0.8, 0.2],
-    "hammer-cast": [420, 1750, 0.045, 0.24, 0.8, 0.55, 0.45],
-    "hammer-steel": [1000, 4600, 0.06, 0.27, 0.2, 1, 0.16],
+    "hammer-sheet": [190, 950, 0.075, 0.25, 1.4, 0.65, 0.12],
+    "hammer-cast": [420, 1750, 0.028, 0.19, 0.9, 0.5, 0.28],
+    "hammer-steel": [1000, 4600, 0.045, 0.23, 0.35, 0.8, 0.1],
   };
   const damageVoices: { age: number; strength: number; profile: number[] }[] =
     [];
@@ -651,7 +651,7 @@ function createEngineSynth(sampleRate: number) {
                 variation *
                 Math.min(1.2, Math.sqrt(2800 / Math.max(700, rpm)))
               : running && (frame.overrun || frame.combustionCut)
-                ? 0.14 *
+                ? (0.3 + Math.min(0.14, rpm / 40000)) *
                   (frame.cylinderCompression?.[cylinder] ?? 1) *
                   variation
                 : cranking
@@ -706,8 +706,8 @@ function createEngineSynth(sampleRate: number) {
             0;
         ringIndex = (ringIndex + 1) & mask;
         const shaftNoise = rotating
-          ? (noiseBody * (frame.overrun ? 0.045 : 0.012) +
-              noiseRasp * (frame.overrun ? 0.035 : 0.01)) *
+          ? (noiseBody * (frame.overrun ? 0.055 : 0.025) +
+              noiseRasp * (frame.overrun ? 0.04 : 0.018)) *
               (0.5 + phase * 0.5) +
             (noiseRasp - noiseBody) *
               (frame.wear * 0.12 + frame.dry * 0.05) *
@@ -818,9 +818,7 @@ function createEngineSynth(sampleRate: number) {
             (envelope + bounce) *
             (noiseBody * body +
               Math.sin(2 * Math.PI * bodyHz * t) * body * 0.12 +
-              Math.sin(2 * Math.PI * metalHz * t * (1 - 0.7 * t)) *
-                metal *
-                0.27 +
+              Math.sin(2 * Math.PI * metalHz * t) * metal * 0.27 +
               (noiseRasp - noiseBody + highNoise * 0.16) * scrape);
           voice.age += dt;
         }
