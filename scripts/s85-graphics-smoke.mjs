@@ -238,6 +238,7 @@ try {
   }
   await page.evaluate(() => {
     auditLab.scene.setHammer(false);
+    auditLab.scene.selectCylinder(-1);
     auditLab.scene.setView("Normal");
   });
   const exhaustChecks = [];
@@ -283,6 +284,28 @@ try {
     exhaustChecks.push({ scenario, composition });
     if (scenario === "wetGasket") assert(composition.steam > 0.02);
   }
+  const rupture = await page.evaluate(async () => {
+    const { Engine } = await import("/src/simulation/engine.ts"),
+      { engineSetup } = await import("/src/data/engines.ts");
+    const e = (auditLab.engine = new Engine(engineSetup("bmw-s85")));
+    e.state.rpm = 7200;
+    e.state.oilPressure = 4.5;
+    e.fail("rod", 8, undefined, true);
+    for (let i = 0; i < 48; i++) e.step(1 / 120);
+    auditLab.scene.selectCylinder(-1);
+    auditLab.scene.setView("Normal");
+    auditLab.scene.update(e.state, 0);
+    return {
+      spill: e.state.oilSpilled,
+      spray: e.state.oilSpray,
+      puddle: auditLab.scene.model.oilSystem.puddle.visible,
+      origin: auditLab.scene.model.oilSystem.puddle.position.toArray(),
+    };
+  });
+  assert(rupture.spill > 0 && rupture.spray > 0 && rupture.puddle);
+  assert(rupture.origin[2] < 0);
+  await pose([0.58, 1.08, -0.79], [2.2, 1.4, -3.5]);
+  await page.screenshot({ path: `${dir}/s85-bank2-casting-rupture-oil.png` });
   const resources = [];
   for (let i = 0; i < 6; i++) {
     await page.evaluate(async (i) => {
@@ -321,6 +344,7 @@ try {
     bankHits,
     exhaustChecks,
     resources,
+    rupture,
     errors,
   };
   await fs.writeFile(`${dir}/metrics.json`, JSON.stringify(result, null, 2));

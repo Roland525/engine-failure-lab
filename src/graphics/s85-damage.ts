@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { EngineState, Failure, View } from "../core/types";
-import { failurePattern } from "../simulation/failure-pattern";
+import { failurePattern, opensCrankcase } from "../simulation/failure-pattern";
+import { s85RupturedWall } from "./s85-casting-fracture";
 
 interface DamageRig {
   group: T.Group;
@@ -37,6 +38,13 @@ function latestFault(s: EngineState, match: (f: Failure) => boolean) {
  * Wear and final failures use the recorded cylinder health and failure pattern. */
 export class S85Damage {
   private parts: Part[] = [];
+  private castings: {
+    mesh: T.Mesh;
+    base: T.BufferGeometry;
+    geometry?: T.BufferGeometry;
+    bank: number;
+    signature: string;
+  }[] = [];
   private gaskets: {
     mesh: T.Mesh;
     base: T.BufferGeometry;
@@ -67,6 +75,15 @@ export class S85Damage {
       );
     }
     for (let bank = 0; bank < 2; bank++) {
+      const casting = rig.group.getObjectByName(
+        `S85 bored bank ${bank + 1} water jacket`,
+      ) as T.Mesh;
+      this.castings.push({
+        mesh: casting,
+        base: casting.geometry,
+        bank,
+        signature: "",
+      });
       const mesh = rig.group.getObjectByName(
         `S85 multilayer gasket bank ${bank + 1}`,
       ) as T.Mesh;
@@ -93,6 +110,36 @@ export class S85Damage {
   }
   update(s: EngineState, _view: View) {
     let changed = false;
+    for (const part of this.castings) {
+      const f = latestFault(
+          s,
+          (f) => opensCrankcase(f) && Math.floor(f.cylinder / 5) === part.bank,
+        ),
+        active = f && s.time - f.time > 0.08,
+        signature = active
+          ? `${f.time}:${f.cylinder}:${JSON.stringify(f.damage)}`
+          : "";
+      if (signature === part.signature) {
+        if (part.geometry) part.mesh.geometry = part.geometry;
+        continue;
+      }
+      part.signature = signature;
+      changed = true;
+      if (part.geometry) {
+        part.mesh.geometry = part.base;
+        part.geometry.dispose();
+        part.geometry = undefined;
+      }
+      if (active) {
+        part.geometry = s85RupturedWall(
+          part.base,
+          -1.48 + (f.cylinder % 5) * 0.67,
+          part.bank ? -1 : 1,
+          failurePattern(f).seed,
+        );
+        part.mesh.geometry = part.geometry;
+      }
+    }
     for (const part of this.gaskets) {
       const f = latestFault(
           s,
@@ -261,6 +308,10 @@ export class S85Damage {
     return changed;
   }
   dispose() {
+    for (const part of this.castings) {
+      part.mesh.geometry = part.base;
+      part.geometry?.dispose();
+    }
     for (const part of [...this.parts, ...this.gaskets]) {
       if (part.mesh.geometry === part.geometry) part.mesh.geometry = part.base;
       part.geometry.dispose();

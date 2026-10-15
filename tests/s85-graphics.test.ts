@@ -199,6 +199,48 @@ describe("S85 mechanical assembly", () => {
     expect(model.oilSystem.puddle.visible).toBe(false);
     model.dispose();
   });
+  it("opens the failed bank's casting wall and restores its intact wall on rewind", () => {
+    const model = new S85EngineModel(),
+      state = new Engine(engineSetup("bmw-s85")).state;
+    const wall = model.group.getObjectByName(
+      "S85 bored bank 2 water jacket",
+    ) as T.Mesh;
+    const cast = new T.Mesh(wall.geometry, new T.MeshBasicMaterial()),
+      ray = new T.Raycaster(
+        new T.Vector3(-1.48 + 3 * 0.67, 0.72, -0.7),
+        new T.Vector3(0, 0, 1),
+      );
+    cast.updateMatrixWorld(true);
+    expect(ray.intersectObject(cast)[0].distance).toBeCloseTo(0.27, 4);
+    state.time = 1;
+    state.cylinders[8].rod = 0.01;
+    state.failure = {
+      type: "rod",
+      cylinder: 8,
+      time: 0,
+      rpm: 7000,
+      cause: "rupture",
+      chain: [],
+      damage: {
+        mechanism: "rod-fracture",
+        seed: 31,
+        azimuth: 0,
+        severity: 1,
+        valve: 0,
+        breach: true,
+      },
+    };
+    model.update(state, 0);
+    cast.geometry = wall.geometry;
+    expect(ray.intersectObject(cast)[0].distance).toBeGreaterThan(0.8);
+    state.time = 0;
+    delete state.failure;
+    state.cylinders[8].rod = 1;
+    model.update(state, 0);
+    cast.geometry = wall.geometry;
+    expect(ray.intersectObject(cast)[0].distance).toBeCloseTo(0.27, 4);
+    model.dispose();
+  });
 });
 
 it("exhaust has opaque inner walls, correct back-facing normals, and stitched rims", () => {
