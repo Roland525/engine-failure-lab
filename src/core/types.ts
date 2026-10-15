@@ -1,5 +1,6 @@
 export type Status = "OFF" | "CRANKING" | "RUNNING" | "STALLED" | "FAILED";
-export type OilGrade = "0W-20" | "5W-30" | "5W-40" | "10W-40" | "20W-50";
+export type OilGrade =
+  "0W-20" | "5W-30" | "5W-40" | "10W-40" | "20W-50" | "10W-60";
 export type View = "Normal" | "X-Ray" | "Thermal" | "Stress" | "Fluids";
 export type PartSlot =
   "rods" | "pistons" | "pump" | "radiator" | "turbo" | "springs";

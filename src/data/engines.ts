@@ -82,6 +82,7 @@ export function engineSetup(id?: string): Setup {
           limiter: spec.redline,
           boost: 0,
           oil: spec.oilCapacity,
+          oilGrade: "10W-60",
           gearboxRating: 650,
           clutchRating: 750,
           afr: 12.8,

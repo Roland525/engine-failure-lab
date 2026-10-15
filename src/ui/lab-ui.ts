@@ -156,17 +156,25 @@ export class LabUI {
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
     const profile = getEngineSpec(setup.engineId);
-    (this.el("oil") as HTMLInputElement).max = profile.naturallyAspirated ? "12" : "8";
+    (this.el("oil") as HTMLInputElement).max = profile.naturallyAspirated
+      ? "12"
+      : "8";
     (this.el("engine-choice") as HTMLSelectElement).value = profile.id;
-    this.text("engine-specification", `${profile.name} · ${profile.displacementLiters.toFixed(1)} л · ${profile.cylinderCount} цилиндров · ${profile.redline} RPM`);
+    this.text(
+      "engine-specification",
+      `${profile.name} · ${profile.displacementLiters.toFixed(1)} л · ${profile.cylinderCount} цилиндров · ${profile.redline} RPM · ${Math.round(profile.peakPowerKw / 0.73549875)} л.с. при ${profile.peakPowerRpm} · ${profile.maxTorque} Н·м при ${profile.peakTorqueRpm}. Стендовая 5-МКПП.`,
+    );
     this.syncCylinders(profile.cylinderCount);
     for (const id of ["boost", "turboOilLeak", "part-turbo"]) {
       const input = this.el(id) as HTMLInputElement;
       input.disabled = profile.naturallyAspirated;
-      input.closest<HTMLElement>(".setting")!.hidden = profile.naturallyAspirated;
+      input.closest<HTMLElement>(".setting")!.hidden =
+        profile.naturallyAspirated;
     }
     for (const id of ["boost", "turbo", "oilTurbo"]) {
-      const button = this.root.querySelector<HTMLElement>(`[data-action="experiment"][data-value="${id}"]`);
+      const button = this.root.querySelector<HTMLElement>(
+        `[data-action="experiment"][data-value="${id}"]`,
+      );
       if (button) button.hidden = profile.naturallyAspirated;
     }
     const scale = tachometerScale(setup);
@@ -227,7 +235,11 @@ export class LabUI {
     }
     for (const [slot, id] of Object.entries(setup.parts)) {
       (this.el("part-" + slot) as HTMLSelectElement).value = id;
-      this.text("part-note-" + slot, parts.find((p) => p.id === id && p.slot === slot)?.description ?? "Заводская геометрия и прочность");
+      this.text(
+        "part-note-" + slot,
+        parts.find((p) => p.id === id && p.slot === slot)?.description ??
+          "Заводская геометрия и прочность",
+      );
     }
     for (const action of ["tune", "gearbox-tune"] as const) {
       const catalog = action === "tune" ? tunes : gearboxTunes;
@@ -343,18 +355,26 @@ export class LabUI {
     );
   }
   selectCylinder(index: number) {
-    this.selectedCylinder = Math.max(0, Math.min(this.cylinderCount - 1, index));
+    this.selectedCylinder = Math.max(
+      0,
+      Math.min(this.cylinderCount - 1, index),
+    );
     this.root
       .querySelectorAll<HTMLElement>("[data-cylinder]")
       .forEach((x) =>
-        x.classList.toggle("active", Number(x.dataset.cylinder) === this.selectedCylinder),
+        x.classList.toggle(
+          "active",
+          Number(x.dataset.cylinder) === this.selectedCylinder,
+        ),
       );
   }
   private syncCylinders(count: number) {
     if (count !== this.cylinderCount) {
       this.cylinderCount = count;
-      this.el("cylinder-tabs").innerHTML = Array.from({ length: count }, (_, i) =>
-        `<button data-cylinder="${i}">${count === 10 ? `${i < 5 ? "A" : "B"}${i % 5 + 1}` : `Цилиндр ${i + 1}`}</button>`
+      this.el("cylinder-tabs").innerHTML = Array.from(
+        { length: count },
+        (_, i) =>
+          `<button data-cylinder="${i}">${count === 10 ? `${i < 5 ? "A" : "B"}${(i % 5) + 1}` : `Цилиндр ${i + 1}`}</button>`,
       ).join("");
     }
     this.selectCylinder(this.selectedCylinder);
@@ -378,7 +398,8 @@ export class LabUI {
     paused: boolean,
     replay: boolean,
   ) {
-    if (s.cylinders.length !== this.cylinderCount) this.syncCylinders(s.cylinders.length);
+    if (s.cylinders.length !== this.cylinderCount)
+      this.syncCylinders(s.cylinders.length);
     (this.el("engine-choice") as HTMLSelectElement).disabled = replay;
     const values = this.needles.update(s, dt, paused);
     this.el("tach-needle").setAttribute(
@@ -530,6 +551,11 @@ export class LabUI {
         ? `Обороты от колёс: ${Math.round(coupling.wheelShaftRpm)} об/мин. Разница на сцеплении: ${Math.round(coupling.slipRpm)} об/мин. ${coupling.rpmPerKph.toFixed(2)} об/мин на 1 км/ч.`
         : "Нейтраль: двигатель не связан с колёсами.";
     this.text("drive-torque", Math.round(s.driveTorque ?? 0).toString());
+    this.text("crank-torque", Math.round(s.torque).toString());
+    this.text(
+      "engine-power",
+      Math.round(Math.max(0, s.power) / 0.73549875).toString(),
+    );
     (this.el("gear") as HTMLSelectElement).value = String(s.gear ?? 0);
     this.setPedalHeld("clutch", s.clutch > 0.5);
     this.setPedalHeld("brake", s.brake > 0.5);
@@ -584,7 +610,8 @@ export class LabUI {
       faults.length > 0,
     );
     const lubrication =
-      s.cylinders.reduce((sum, c) => sum + c.lubrication, 0) / Math.max(1, s.cylinders.length);
+      s.cylinders.reduce((sum, c) => sum + c.lubrication, 0) /
+      Math.max(1, s.cylinders.length);
     this.text(
       "lubrication-value",
       s.rpm > 20 ? `${Math.round(lubrication * 100)}%` : "нет потока",
@@ -673,7 +700,11 @@ export class LabUI {
     );
     const warning = s.warnings
       .slice(0, 2)
-      .map((x) => x === "BOOST LEAK" && s.engineId === "bmw-s85" ? "Впуск повреждён — потеря наполнения" : warningLabels[x] ?? x)
+      .map((x) =>
+        x === "BOOST LEAK" && s.engineId === "bmw-s85"
+          ? "Впуск повреждён — потеря наполнения"
+          : (warningLabels[x] ?? x),
+      )
       .join(" · ");
     this.el("warning").hidden = !warning || s.seized;
     this.text("warning", warning);

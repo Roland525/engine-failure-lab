@@ -64,6 +64,7 @@ export const oilGrades = {
   "5W-40": { cold: 0.4, hot: 1.2 },
   "10W-40": { cold: 0.65, hot: 1.25 },
   "20W-50": { cold: 1.15, hot: 1.5 },
+  "10W-60": { cold: 0.65, hot: 1.7 },
 };
 export interface Part {
   id: string;

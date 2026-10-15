@@ -35,6 +35,7 @@ try {
     const { Engine } = await import("/src/simulation/engine.ts"),
       { engineSetup } = await import("/src/data/engines.ts");
     auditLab.engine = new Engine(engineSetup("bmw-s85"));
+    auditLab.ui.syncSetup(auditLab.engine.setup);
     auditLab.scene.update(auditLab.engine.state, 0);
     auditLab.scene.controls.enableDamping = false;
     auditLab.scene.selectCylinder(-1);
