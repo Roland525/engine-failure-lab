@@ -1,4 +1,5 @@
 import type { EngineState, Impact, Strike, FailureType } from "../core/types";
+import { getEngineSpec } from "../data/engines";
 import { clamp } from "../core/math";
 
 export const impactNames: Record<Strike["target"], string> = {
@@ -30,12 +31,14 @@ export function applyStrike(
 ): { impact: Impact; failure?: FailureType } | undefined {
   if (
     !Object.hasOwn(impactNames, strike.target) ||
+    (strike.target === "turbo" &&
+      getEngineSpec(s.engineId).naturallyAspirated) ||
     !Number.isInteger(strike.mesh) ||
     strike.mesh < 0 ||
     strike.mesh > 10000 ||
     !Number.isInteger(strike.cylinder) ||
     strike.cylinder < -1 ||
-    strike.cylinder > 3 ||
+    strike.cylinder >= s.cylinders.length ||
     !Number.isFinite(strike.energy) ||
     strike.energy < 1 ||
     strike.energy > 200 ||

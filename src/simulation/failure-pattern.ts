@@ -6,6 +6,7 @@ import type {
   FailureType,
   Strike,
 } from "../core/types";
+import { getEngineSpec } from "../data/engines";
 import { clamp } from "../core/math";
 
 export const mechanismNames: Record<FailureMechanism, string> = {
@@ -148,7 +149,7 @@ export function captureFailurePattern(
       break;
   }
   const cycle =
-    (((s.angle - [0, Math.PI * 3, Math.PI, Math.PI * 2][cylinder]) %
+    (((s.angle - getEngineSpec(s.engineId).firingAngles[cylinder]) %
       (Math.PI * 4)) +
       Math.PI * 4) %
     (Math.PI * 4);
