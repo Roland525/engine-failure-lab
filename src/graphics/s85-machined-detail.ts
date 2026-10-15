@@ -1,3 +1,4 @@
+import { s85LocalX, s85WorldX, s85ShellX } from "./s85-layout";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -82,7 +83,7 @@ class DetailBatch {
     const path = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
     const g = new T.TubeGeometry(
         path,
-      Math.max(8, Math.min(128, points.length * 2)),
+        Math.max(8, Math.min(128, points.length * 2)),
         radius,
         8,
         false,
@@ -125,7 +126,7 @@ export function addS85BankDetail(
 ) {
   const lid = new DetailBatch(b, cover, "head", `cam-cover bank ${bank + 1}`);
   // A gasket and a narrow rolled mounting land, rather than a broad silver
-  // stripe across the coated magnesium crown.
+  // stripe across the coated cast aluminum crown.
   const perimeter: Point[] = [
     [-1.86, 1.573, -0.36],
     [-1.79, 1.573, -0.411],
@@ -137,6 +138,7 @@ export function addS85BankDetail(
     [-1.86, 1.573, 0.36],
     [-1.86, 1.573, -0.36],
   ];
+  for (const p of perimeter) p[0] = s85ShellX(p[0]);
   lid.tube(perimeter, 0.012, 0x141b1d, "rubber");
   lid.tube(
     perimeter.map(([x, y, z]) => [x, y + 0.018, z]),
@@ -145,7 +147,7 @@ export function addS85BankDetail(
     "painted",
   );
   for (let c = 0; c < 5; c++) {
-    const x = -1.48 + c * 0.67;
+    const x = s85LocalX(c);
     for (const sign of [-1, 1]) {
       // Low captive Torx heads and mounting bosses replace oversized hexagons.
       lid.cylinder(0.041, 0.025, [x, 1.625, sign * 0.365], 0x343c40, "painted");
@@ -199,7 +201,7 @@ export function addS85BankDetail(
     `water-jacket bank ${bank + 1}`,
   );
   for (let c = 0; c < 5; c++) {
-    const x = -1.48 + c * 0.67;
+    const x = s85LocalX(c);
     for (const sign of [-1, 1]) {
       cast.cylinder(0.086, 0.024, [x, 0.9, sign * 0.435], 0x9ba7aa, "cast", [
         Math.PI / 2,
@@ -224,7 +226,7 @@ export function addS85BankDetail(
   const deck = new DetailBatch(b, head, "head", `head flange bank ${bank + 1}`);
   const sign = bank ? -1 : 1;
   for (let c = 0; c < 5; c++) {
-    const x = -1.48 + c * 0.67;
+    const x = s85LocalX(c);
     // The fuel injector is in the valley face of the head, clear of the
     // central plug/coil strip. Its port boss is perpendicular to that face.
     deck.cylinder(0.13, 0.038, [x, 1.31, -sign * 0.446], 0x9ba7aa, "cast", [
@@ -339,7 +341,7 @@ export function addS85CollectorDetail(
   }
   // Injector wiring boots, fuel-rail retention saddles and crimp collars.
   for (let c = 0; c < 5; c++) {
-    const x = -1.48 + c * 0.67 + (bank ? 0.11 : 0);
+    const x = s85WorldX(bank * 5 + c);
     d.box(
       [0.075, 0.065, 0.07],
       [x + 0.12, 2.36, sign * 0.72],

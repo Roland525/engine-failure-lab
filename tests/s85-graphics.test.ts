@@ -1,3 +1,4 @@
+import { s85RodLength, s85LocalX, s85WorldX } from "../src/graphics/s85-layout";
 import { describe, expect, it } from "vitest";
 import * as T from "three";
 import {
@@ -23,10 +24,10 @@ describe("S85 mechanical assembly", () => {
     expect(s85CylinderPoint(0).z).toBeGreaterThan(0);
     expect(s85CylinderPoint(5).z).toBeLessThan(0);
     const a = s85CylinderPoint(0)
-      .sub(new T.Vector3(-1.48, 1.04, 0))
+      .sub(new T.Vector3(s85WorldX(0), 1.04, 0))
       .normalize();
     const b = s85CylinderPoint(5)
-      .sub(new T.Vector3(-1.37, 1.04, 0))
+      .sub(new T.Vector3(s85WorldX(5), 1.04, 0))
       .normalize();
     expect(a.angleTo(b)).toBeCloseTo(Math.PI / 2, 6);
     expect(s85FiringOrder).toEqual([1, 6, 5, 10, 2, 7, 3, 8, 4, 9]);
@@ -47,8 +48,8 @@ describe("S85 mechanical assembly", () => {
       model.group.updateMatrixWorld(true);
       for (let i = 0; i < 10; i++) {
         const rod = model.rods[i],
-          bigEnd = rod.localToWorld(new T.Vector3(0, -0.36, 0)),
-          smallEnd = rod.localToWorld(new T.Vector3(0, 0.36, 0));
+          bigEnd = rod.localToWorld(new T.Vector3(0, -s85RodLength / 2, 0)),
+          smallEnd = rod.localToWorld(new T.Vector3(0, s85RodLength / 2, 0));
         const journal = model.group.getObjectByName(
           `S85 shared crankpin ${(i % 5) + 1} journal ${i + 1}`,
         )!;
@@ -207,7 +208,7 @@ describe("S85 mechanical assembly", () => {
     ) as T.Mesh;
     const cast = new T.Mesh(wall.geometry, new T.MeshBasicMaterial()),
       ray = new T.Raycaster(
-        new T.Vector3(-1.48 + 3 * 0.67, 0.72, -0.7),
+        new T.Vector3(s85LocalX(3), 0.72, -0.7),
         new T.Vector3(0, 0, 1),
       );
     cast.updateMatrixWorld(true);
