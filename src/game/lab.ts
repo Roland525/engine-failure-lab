@@ -209,7 +209,7 @@ export class Lab {
           break;
         }
         if (value === (this.engine.setup.engineId ?? "i4-turbo")) break;
-        this.engine = new Engine(engineSetup(value), this.engine.seed);
+        this.engine = new Engine({ ...engineSetup(value), load: 0 }, this.engine.seed);
         this.rebuild();
         this.ui.syncSetup(this.engine.setup);
         this.persist();

@@ -839,19 +839,23 @@
   grid-template-columns: 1fr;
 }
 #lab .component-tuning .setting {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   border-bottom: 1px solid #465661;
   padding: 10px 0;
 }
 #lab .component-tuning select {
-  max-width: 245px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 #lab .part-note {
   flex-basis: 100%;
   color: #becbd5;
   font-size: 11px;
   line-height: 1.5;
+  white-space: normal;
 }
 #lab .cylinder-tabs {
   display: flex;

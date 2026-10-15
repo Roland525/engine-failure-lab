@@ -600,12 +600,12 @@ export class LabUI {
       s.seized
         ? "Механизм заклинен"
         : s.faults?.length
-          ? `${s.activeCylinders}/4 цилиндра · повреждения сохраняются`
+          ? `${s.activeCylinders}/${s.cylinders.length} цилиндров · повреждения сохраняются`
           : worn
             ? `${worn.label} · ресурс ${Math.round(worn.health * 100)}%`
             : s.rpm > 400 && lubrication < 0.4
               ? "Недостаточная подача масла"
-              : "4 цилиндра · мотор исправен",
+              : `${s.cylinders.length} цилиндров · мотор исправен`,
     );
     this.text(
       "thermal-readout",
@@ -672,7 +672,7 @@ export class LabUI {
     );
     const warning = s.warnings
       .slice(0, 2)
-      .map((x) => warningLabels[x] ?? x)
+      .map((x) => x === "BOOST LEAK" && s.engineId === "bmw-s85" ? "Впуск повреждён — потеря наполнения" : warningLabels[x] ?? x)
       .join(" · ");
     this.el("warning").hidden = !warning || s.seized;
     this.text("warning", warning);

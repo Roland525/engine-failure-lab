@@ -110,6 +110,7 @@ describe("coordinator lifecycle and diagnostic integrity", () => {
     lab.engine.step(1 / 120);
     lab.action("engine", "bmw-s85");
     expect(lab.engine.setup.engineId).toBe("bmw-s85");
+    expect(lab.engine.setup.load).toBe(0);
     expect(lab.engine.state.cylinders).toHaveLength(10);
     expect(lab.engine.ignition).toBe(false);
     expect(lab.engine.starter).toBe(false);
