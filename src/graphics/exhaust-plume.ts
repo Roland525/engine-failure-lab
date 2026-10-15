@@ -25,12 +25,20 @@ const flameMaterial = (color: number) =>
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
     fragmentShader: `varying vec2 vUv;
     uniform vec3 color;uniform float strength;uniform float time;
-    void main(){float y=vUv.y;float noise=sin(y*27.0+time*73.0)*.09+sin(y*63.0-time*91.0)*.04;
-      float width=(1.0-y)*(.64+noise);
-      float edge=1.0-smoothstep(width*.3,width,abs(vUv.x-.5)*2.0);
-      float ends=smoothstep(0.0,.06,y)*(1.0-smoothstep(.65,1.0,y));
-      vec3 tint=mix(vec3(.28,.47,1.0),color,smoothstep(.03,.5,y));
-      gl_FragColor=vec4(tint*1.8,strength*edge*ends);}`,
+    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+    void main(){float y=vUv.y;
+      vec2 p=vec2(vUv.x*7.,y*9.-time*23.);
+      float turbulence=noise(p)*.6+noise(p*2.07)*.28+noise(p*4.1)*.12;
+      float tongue=sin(y*14.-time*41.)*.055*y+sin(y*32.+time*37.)*.025*y;
+      float radial=abs(vUv.x-.5+tongue)*2.;
+      float width=pow(1.-y,.72)*(.52+turbulence*.35);
+      float edge=1.-smoothstep(width*.23,width,radial);
+      float broken=smoothstep(.12,.43,turbulence+(1.-y)*.45);
+      float ends=smoothstep(0.,.035,y)*(1.-smoothstep(.58,1.,y));
+      vec3 tint=mix(vec3(.17,.31,1.),color,smoothstep(.04,.32,y));
+      tint=mix(tint,vec3(1.,.83,.48),pow(edge,5.)*turbulence*.65);
+      gl_FragColor=vec4(tint*(1.1+edge),strength*edge*ends*broken);}`,
   });
 
 /** Fixed sprite budget, driven entirely by captured composition and event time. */
@@ -108,11 +116,12 @@ export class ExhaustPlume {
       puff.visible = intensity > 0.004;
       if (!puff.visible) continue;
       const age = (((s.time / lifetime + i / this.puffs.length) % 1) + 1) % 1;
+      const birth = s.time - age * lifetime;
       const scatter = 0.008 + age * age * 0.65;
       puff.position.set(
-        Math.sin(i * 17.3 + s.time * 0.7) * scatter,
-        0.015 + age * (1.3 + flow * 3.4),
-        Math.cos(i * 13.7 + s.time * 0.9) * scatter,
+        Math.sin(i * 17.3 + birth * .7 + age * 3.1) * scatter,
+        0.015 + (1 - Math.exp(-age * 2)) * (1.5 + flow * 3.5),
+        Math.cos(i * 13.7 + birth * .9 + age * 2.3) * scatter,
       );
       puff.position.addScaledVector(this.up, age * age * 1.25);
       puff.scale.setScalar(0.17 + age * (0.65 + intensity * 1.6));
@@ -121,6 +130,7 @@ export class ExhaustPlume {
       material.rotation = i * 2.39 + age * 0.55;
       material.opacity =
         intensity *
+        (.82 + .18 * Math.sin(i * 7.3 + birth * 11)) *
         (1 - Math.pow(age, 0.7)) *
         Math.min(1, age * 35 + 0.3) *
         (x.soot > water + x.oil ? 0.78 : 0.66);

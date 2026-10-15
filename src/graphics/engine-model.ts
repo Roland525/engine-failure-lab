@@ -14,6 +14,8 @@ import { EnginePresence, refineCastings } from "./presence";
 import { AutomotiveSystems } from "./automotive-systems";
 import { remasterHardware } from "./remaster-hardware";
 import { buildExhaustDestination } from "./assembly-connections";
+import { TuningVisuals } from "./tuning-visuals";
+import { disposeModelResources } from "./s85-engine-model";
 import {
   buildCastings,
   buildInternals,
@@ -29,6 +31,8 @@ const firingAngles = [0, 3 * Math.PI, Math.PI, 2 * Math.PI];
 const valveDuration = (220 / 180) * Math.PI;
 
 export class EngineModel implements EngineRig {
+  readonly engineId = "i4-turbo";
+  readonly cylinderCount = 4;
   readonly group = new T.Group();
   readonly powertrain = new T.Group();
   readonly oilSystem = new OilSystem();
@@ -53,6 +57,7 @@ export class EngineModel implements EngineRig {
   readonly electrical: ElectricalHardware;
   readonly bearingWear: BearingWear;
   readonly systems: AutomotiveSystems;
+  readonly tuning: TuningVisuals;
   damageChanged = false;
   private explodedTarget = 0;
   private explodedAmount = 0;
@@ -167,6 +172,7 @@ export class EngineModel implements EngineRig {
       if (/Intake plenum|intake runner|Electronic throttle|Compressor outlet to|Intercooler outlet to|charge-air intercooler|Intercooler .*tank|reservoir mould/i.test(z.mesh.name)) z.mesh.userData.impactTarget = "intake";
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
     }
+    this.tuning = new TuningVisuals(b, this);
     this.impacts = new ImpactDamage(this.zones);
     this.impactLeaks = new ImpactLeaks(this.zones);
     this.group.add(this.impactLeaks.group);
@@ -213,6 +219,8 @@ export class EngineModel implements EngineRig {
   get selected() {
     return this.selectedCylinder;
   }
+  cylinderPosition(index: number) { return new T.Vector3(cylinderX(index), 1.85, 0); }
+  nearestCylinder(point: T.Vector3) { return T.MathUtils.clamp(Math.round((point.x + 1.26) / .84), 0, 3); }
   private positionSelection() {
     if (this.selectedCylinder < 0) return;
     const piston = this.pistons[this.selectedCylinder];
@@ -254,6 +262,8 @@ export class EngineModel implements EngineRig {
       this.colorZones(this.latestState);
       this.bearingWear.update(this.latestState, this.view);
     }
+    this.tuning.invalidate();
+    if (this.latestState) this.tuning.update(this.latestState);
   }
 
   private colorZones(s: EngineState) {
@@ -358,6 +368,7 @@ export class EngineModel implements EngineRig {
 
   update(s: EngineState, dt = 1 / 60) {
     this.latestState = s;
+    this.tuning.update(s);
     const factor = 1 - Math.exp(-Math.max(0, Math.min(dt, 0.1)) * 7);
     this.explodedAmount += (this.explodedTarget - this.explodedAmount) * factor;
     if (Math.abs(this.explodedTarget - this.explodedAmount) < 0.001)
@@ -434,5 +445,9 @@ export class EngineModel implements EngineRig {
       const puddle = this.group.getObjectByName("Gearbox seal oil puddle");
       if (puddle) puddle.visible = false;
     }
+  }
+  dispose() {
+    this.damage.dispose(); this.impacts.dispose(); this.impactLeaks.dispose();
+    disposeModelResources(this.group);
   }
 }
