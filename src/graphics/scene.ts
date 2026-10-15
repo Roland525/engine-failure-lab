@@ -249,6 +249,8 @@ export class LabScene {
       .sub(this.controls.target)
       .multiplyScalar(fitRatio)
       .add(this.controls.target);
+    if (this.targetPosition && this.targetLook)
+      this.targetPosition.sub(this.targetLook).multiplyScalar(fitRatio).add(this.targetLook);
     this.camera.aspect = w / h;
     // Preserve the assembly's horizontal framing in portrait without resetting orbit.
     this.camera.fov = 42;

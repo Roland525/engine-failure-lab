@@ -28,7 +28,10 @@ const read = () => page.evaluate(() => ({
   memory: auditLab.scene.renderer.info.memory,
 }));
 try {
-  await page.goto(process.env.DASHBOARD_URL || "http://127.0.0.1:5174/", { waitUntil: "networkidle" });
+  // Check the initialized game directly; network-idle bookkeeping can remain
+  // pending even after every observed request has finished in this WebGL app.
+  await page.goto(process.env.DASHBOARD_URL || "http://127.0.0.1:5174/", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!globalThis.auditLab?.scene?.model);
   await page.screenshot({ path: `${dir}/after-i4-desktop.png` });
   await page.locator("#engine-choice").selectOption("bmw-s85");
   await page.waitForFunction(() => auditLab.engine.state.cylinders.length === 10);
@@ -62,7 +65,8 @@ try {
   await page.evaluate(() => auditLab.action("experiment", "healthy"));
   assert.equal((await read()).cylinders, 10);
   assert.equal((await read()).boost, 0);
-  await page.reload({ waitUntil: "networkidle" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!globalThis.auditLab?.scene?.model);
   assert.equal((await read()).engine, "bmw-s85");
   assert.equal((await read()).cylinders, 10);
   for (const engine of ["i4-turbo", "bmw-s85", "i4-turbo", "bmw-s85"]) {
