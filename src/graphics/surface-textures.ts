@@ -19,7 +19,7 @@ const profile: Record<
   steel: { seed: 37, repeat: 8, strength: 0.065 },
   bronze: { seed: 41, repeat: 6, strength: 0.055 },
   rubber: { seed: 53, repeat: 4, strength: 0.065 },
-  plastic: { seed: 67, repeat: 4, strength: 0.045 },
+  plastic: { seed: 67, repeat: 3.4, strength: 0.1 },
   painted: { seed: 79, repeat: 6, strength: 0.05 },
 };
 
@@ -117,7 +117,13 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       heights[y * size + x] =
         0.5 +
         (height - 0.5) *
-          (finish === "cast" ? 0.38 : finish === "rubber" ? 0.3 : 0.22);
+          (finish === "cast"
+            ? 0.38
+            : finish === "plastic"
+              ? 0.45
+              : finish === "rubber"
+                ? 0.3
+                : 0.22);
     }
   const at = (x: number, y: number) =>
     heights[((y + size) % size) * size + ((x + size) % size)];
@@ -143,7 +149,13 @@ export function surfaceTextures(finish: Finish): SurfaceTextures {
       // Keep this modulation close to unity so broad highlights retain the chosen physical finish.
       // Polishing variation changes the highlight independently of pore depth.
       // Attenuating physical relief must not flatten every roughness finish.
-      const value = Math.round(235 + finishVariation[y * size + x] * 20);
+      // Moulded air collectors have a fine pebbled highlight, unlike polished
+      // steel. Give this finish enough roughness variation to survive mipmaps.
+      const value = Math.round(
+        finish === "plastic"
+          ? 218 + finishVariation[y * size + x] * 37
+          : 235 + finishVariation[y * size + x] * 20,
+      );
       roughness[p] = roughness[p + 1] = roughness[p + 2] = value;
       roughness[p + 3] = 255;
     }

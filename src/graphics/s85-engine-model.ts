@@ -395,6 +395,14 @@ export class S85EngineModel {
     );
     lid.name = `S85 magnesium cam cover bank ${bank + 1}`;
     lid.userData.impactMaterial = "cast";
+    // Textured coating on magnesium is matte, rather than the glossy painted
+    // finish used for body panels. Preserve it when diagnostics restore PBR.
+    const coating = lid.material as T.MeshPhysicalMaterial;
+    coating.roughness = 0.68;
+    coating.clearcoat = 0.03;
+    coating.clearcoatRoughness = 0.7;
+    coating.userData.baseClearcoat = coating.clearcoat;
+    b.zones.find((zone) => zone.mesh === lid)!.roughness = coating.roughness;
     b.pipe(
       [
         [-1.68, 1.75, 0.27],
