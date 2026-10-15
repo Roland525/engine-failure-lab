@@ -449,6 +449,8 @@ function createEngineSynth(sampleRate: number) {
   while (ringLength < grainLength * 2) ringLength *= 2;
   const mask = ringLength - 1;
   const exhaustRing = new Float32Array(ringLength);
+  const bankARing = new Float32Array(ringLength);
+  const bankBRing = new Float32Array(ringLength);
   const intakeRing = new Float32Array(ringLength);
   const damageRing = new Float32Array(ringLength);
   // Short, independently decaying structural modes; never persistent oscillators.
@@ -501,6 +503,81 @@ function createEngineSynth(sampleRate: number) {
     intakeGrains.push(intake);
   }
   const runtimeSeed = seed;
+  // The S85 has its own finite impulse response. The I4 grain bank and its
+  // random sequence above remain unchanged, including for old replay frames.
+  const s85Grains: Float32Array[] = [];
+  const s85Edges: Float32Array[] = [];
+  const s85Intakes: Float32Array[] = [];
+  let s85Seed = 0x85b500;
+  for (let variant = 0; variant < 16; variant++) {
+    const bank = Math.floor(variant / 8),
+      color = variant % 8;
+    const grain = new Float32Array(grainLength);
+    const edge = new Float32Array(grainLength);
+    const intake = new Float32Array(grainLength);
+    let grainSum = 0,
+      edgeSum = 0,
+      intakeSum = 0,
+      windowSum = 0;
+    for (let j = 0; j < grainLength; j++) {
+      const t = j * dt;
+      const attack = 1 - Math.exp(-t / 0.00012);
+      const end = Math.min(1, (grainLength - 1 - j) / (sampleRate * 0.002));
+      const envelope = attack * end;
+      // A narrow signed front retains engine orders without the old long
+      // positive bass step. Damped header/airbox modes end with each grain.
+      const width = 0.00048 + color * 0.000004 + bank * 0.000012;
+      const x = (t - width * 2) / width;
+      const front = (1 - 2 * x * x) * Math.exp(-x * x);
+      const header =
+        Math.sin(t * 2 * Math.PI * (480 + bank * 18 + color * 2)) *
+        Math.exp(-t / 0.0055);
+      const metal =
+        Math.sin(t * 2 * Math.PI * (1450 + bank * 45 + color * 4)) *
+        Math.exp(-t / 0.0035);
+      const upper =
+        Math.sin(t * 2 * Math.PI * (2800 + bank * 55)) * Math.exp(-t / 0.0021);
+      s85Seed ^= s85Seed << 13;
+      s85Seed ^= s85Seed >>> 17;
+      s85Seed ^= s85Seed << 5;
+      const texture = (s85Seed >>> 0) / 2147483648 - 1;
+      grain[j] =
+        envelope *
+        (front * 0.95 +
+          header * 0.32 +
+          metal * 0.11 +
+          texture * 0.025 * Math.exp(-t / 0.003));
+      edge[j] = envelope * (front * 0.5 + metal * 0.55 + upper * 0.2);
+      intake[j] =
+        envelope *
+        (Math.sin(t * 2 * Math.PI * (600 + color * 3 + bank * 15)) *
+          Math.exp(-t / 0.007) *
+          0.38 +
+          Math.sin(t * 2 * Math.PI * (1480 + color * 5 + bank * 25)) *
+            Math.exp(-t / 0.0045) *
+            0.2);
+      grainSum += grain[j];
+      edgeSum += edge[j];
+      intakeSum += intake[j];
+      windowSum += envelope * Math.exp(-t / 0.004);
+    }
+    // Remove the finite integral with a smooth window, rather than a constant
+    // which would click at the end. This prevents accumulated low-RPM thumps.
+    for (let j = 0; j < grainLength; j++) {
+      const t = j * dt;
+      const window =
+        ((1 - Math.exp(-t / 0.00012)) *
+          Math.min(1, (grainLength - 1 - j) / (sampleRate * 0.002)) *
+          Math.exp(-t / 0.004)) /
+        windowSum;
+      grain[j] -= grainSum * window;
+      edge[j] -= edgeSum * window;
+      intake[j] -= intakeSum * window;
+    }
+    s85Grains.push(grain);
+    s85Edges.push(edge);
+    s85Intakes.push(intake);
+  }
   let engineKey = "",
     s85 = false,
     cylinderCount = 4;
@@ -561,6 +638,8 @@ function createEngineSynth(sampleRate: number) {
 
   function clearSound() {
     exhaustRing.fill(0);
+    bankARing.fill(0);
+    bankBRing.fill(0);
     intakeRing.fill(0);
     damageRing.fill(0);
     damageVoices.length = 0;
@@ -698,7 +777,9 @@ function createEngineSynth(sampleRate: number) {
         const highNoise = n - noiseRasp;
         const idleFlutter =
           rpm < 1200
-            ? 1 + 0.014 * Math.sin(clock * 15.1) + 0.006 * noiseBody
+            ? s85
+              ? 1 + 0.002 * Math.sin(clock * 13.1) + 0.001 * noiseBody
+              : 1 + 0.014 * Math.sin(clock * 15.1) + 0.006 * noiseBody
             : 1;
         if (rotating) phase += ((rpm * cylinderCount) / 120) * dt * idleFlutter;
         limiterPhase = (limiterPhase + 12.5 * dt) % 1;
@@ -719,13 +800,16 @@ function createEngineSynth(sampleRate: number) {
           // a dead cylinder is always absent in its own 720-degree slot.
           const spark =
             power > 0.12 && (power >= 0.75 || noise() < power * 2 - 0.5);
-          const variation = 0.94 + noise() * 0.11 + (cylinder % 5) * 0.018;
+          const cycleNoise = noise();
+          const variation = s85
+            ? 0.99 + cycleNoise * 0.02 + (cylinder % 5) * 0.002
+            : 0.94 + cycleNoise * 0.11 + (cylinder % 5) * 0.018;
           const starterStrength = Math.min(
             1.1,
             (frame.batteryVoltage ?? 10.8) / 10.8,
           );
           const amplitude =
-            (s85 ? 0.64 : 1) *
+            (s85 ? 0.52 : 1) *
             (running && gate && spark
               ? (0.34 + throttle * 0.93 + load * 0.13) *
                 power *
@@ -739,10 +823,15 @@ function createEngineSynth(sampleRate: number) {
                   ? 0.1 * power * starterStrength
                   : 0);
           const variant = cylinder * 8 + Math.floor((noise() + 1) * 3.999);
-          const grain = grains[variant],
-            intake = intakeGrains[variant];
+          const bank = cylinder < 5 ? 0 : 1;
+          const s85Variant = bank * 8 + (variant % 8);
+          const grain = s85 ? s85Grains[s85Variant] : grains[variant],
+            intake = s85 ? s85Intakes[s85Variant] : intakeGrains[variant];
           const breath = running
-            ? amplitude * (s85 ? 0.4 + throttle * 1.1 : 0.22 + throttle * 0.48)
+            ? amplitude *
+              (s85
+                ? 0.35 + throttle * throttle * 0.85 + load * 0.25
+                : 0.22 + throttle * 0.48)
             : 0;
           const bearing = frame.bearingKnock?.[cylinder] ?? 0;
           const valve = frame.valveTick?.[cylinder] ?? 0;
@@ -770,12 +859,30 @@ function createEngineSynth(sampleRate: number) {
           }
           // Gas velocity shortens the pressure pulse as RPM rises. Low speed
           // keeps separate chuffs; high speed gains crisp pressure fronts.
-          const stride =
-            (s85 ? 1.05 : 0.82) + Math.min(1.2, rpm / 8000) + load * 0.18;
+          const stride = s85
+            ? 0.94 + Math.min(1, rpm / 11000) + load * 0.16
+            : 0.82 + Math.min(1.2, rpm / 8000) + load * 0.18;
+          const travel = Math.round(
+            sampleRate * (bank === 0 ? 0.00135 : 0.00185),
+          );
+          const headerReturn = Math.round(
+            sampleRate * (bank === 0 ? 0.0043 : 0.0049),
+          );
+          const brightness =
+            Math.max(throttle * throttle, load) * Math.min(1, rpm / 4500) * 0.7;
           for (let j = 0; j * stride < grainLength; j++) {
             const index = (ringIndex + j) & mask;
             const source = Math.floor(j * stride);
-            exhaustRing[index] += grain[source] * amplitude;
+            if (s85) {
+              const path = bank === 0 ? bankARing : bankBRing;
+              const pressure =
+                (grain[source] + s85Edges[s85Variant][source] * brightness) *
+                amplitude;
+              path[(index + travel) & mask] += pressure;
+              path[(index + travel + headerReturn) & mask] -= pressure * 0.18;
+              path[(index + travel + headerReturn * 2) & mask] +=
+                pressure * 0.07;
+            } else exhaustRing[index] += grain[source] * amplitude;
             intakeRing[index] += intake[source] * breath;
           }
           exhaustFlow += amplitude * (0.15 + throttle * 0.3 + load * 0.4);
@@ -783,13 +890,16 @@ function createEngineSynth(sampleRate: number) {
           firingStep = s85 ? (firing % 2 === 0 ? 0.75 : 1.25) : 1;
         }
         const pulsePhase = Math.min(1, phase / firingStep);
-        const exhaust = exhaustRing[ringIndex],
+        const bankA = bankARing[ringIndex],
+          bankB = bankBRing[ringIndex];
+        const exhaust = s85 ? bankA + bankB : exhaustRing[ringIndex],
           intake = intakeRing[ringIndex],
           mechanicalDamage = damageRing[ringIndex];
         exhaustRing[ringIndex] =
           intakeRing[ringIndex] =
           damageRing[ringIndex] =
             0;
+        bankARing[ringIndex] = bankBRing[ringIndex] = 0;
         ringIndex = (ringIndex + 1) & mask;
         const shaftNoise = rotating
           ? (noiseBody * (frame.overrun ? 0.055 : 0.025) +
@@ -841,7 +951,7 @@ function createEngineSynth(sampleRate: number) {
           rotating && frame.status === "RUNNING"
             ? (noiseRasp - noiseBody) *
               (s85
-                ? 0.025 + throttle * throttle * 0.28
+                ? 0.008 + throttle * throttle * 0.025
                 : 0.018 + throttle * throttle * 0.09) *
               (1 + Math.sqrt(boost) * 0.45) *
               (0.3 + pulsePhase * 0.7)
@@ -875,7 +985,8 @@ function createEngineSynth(sampleRate: number) {
           rotating && frame.status === "RUNNING"
             ? (noiseRasp - noiseBody + highNoise * (0.25 + load * 0.75)) *
               Math.min(1, exhaustFlow) *
-              (0.12 + load * 0.3)
+              (0.12 + load * 0.3) *
+              (s85 ? 0.3 : 1)
             : 0;
         const knock =
           rotating && frame.status === "RUNNING"
@@ -1008,16 +1119,21 @@ function createEngineSynth(sampleRate: number) {
         structureBody +=
           (structural - structureBody) *
           (1 - Math.exp(-2 * Math.PI * 6200 * dt));
-        const common = exhaustVoice + shaftNoise + crank + knock + pop;
+        const common =
+          exhaustVoice + shaftNoise * (s85 ? 0.6 : 1) + crank + knock + pop;
+        const bankSide = s85
+          ? (bankA - bankB) * 0.38 * (1 - exhaustRestriction * 0.45)
+          : 0;
         const reflected = reflection[reflectionIndex];
         reflection[reflectionIndex] = common;
         reflectionIndex = (reflectionIndex + 1) % reflection.length;
         const rawLeft =
           common +
+          bankSide +
           gas +
           mouth +
           leak +
-          intake * (s85 ? 1.8 : 1.2) +
+          intake * 1.2 +
           induction +
           turbo +
           burst +
@@ -1026,7 +1142,8 @@ function createEngineSynth(sampleRate: number) {
           reflected * 0.11;
         const rawRight =
           common * 0.97 +
-          intake * (s85 ? 1.1 : 0.67) +
+          -bankSide +
+          intake * (s85 ? 1.15 : 0.67) +
           induction * 0.65 +
           turbo * 0.8 +
           gas * 0.9 +
@@ -1043,10 +1160,15 @@ function createEngineSynth(sampleRate: number) {
           Math.exp(
             -2 *
               Math.PI *
-              (1400 +
-                throttle * 1400 +
-                load * 2600 +
-                Math.min(1400, rpm * 0.13)) *
+              (s85
+                ? 2600 +
+                  Math.min(1800, rpm * 0.22) +
+                  throttle * 600 +
+                  load * 1200
+                : 1400 +
+                  throttle * 1400 +
+                  load * 2600 +
+                  Math.min(1400, rpm * 0.13)) *
               dt,
           );
         outputLeft += (rawLeft - dcLeft - outputLeft) * muffler;
@@ -1055,12 +1177,20 @@ function createEngineSynth(sampleRate: number) {
         // tail before enforcing exact silence (no hard discontinuity at 300ms).
         const tailFade = rotating ? 1 : Math.min(1, tailRemaining / 0.02);
         left[i] =
-          Math.tanh((outputLeft + structureBody) * 2.5) *
+          Math.tanh(
+            s85
+              ? outputLeft + structureBody * 2.5
+              : (outputLeft + structureBody) * 2.5,
+          ) *
           0.86 *
           gain *
           tailFade;
         right[i] =
-          Math.tanh((outputRight + structureBody * 0.94) * 2.5) *
+          Math.tanh(
+            s85
+              ? outputRight + structureBody * 2.35
+              : (outputRight + structureBody * 0.94) * 2.5,
+          ) *
           0.86 *
           gain *
           tailFade;
