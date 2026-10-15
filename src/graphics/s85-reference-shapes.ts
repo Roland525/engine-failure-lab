@@ -1,5 +1,20 @@
 import * as T from "three";
 
+/** Shared plan perimeter used by the shell, its rolled seam and retaining
+ * clips. In model units; positive-Z collector, mirrored by its assembly. */
+export function s85CollectorPoint(u: number, v: number) {
+  const front = -1.88 + 0.62 * v * v + 0.06 * Math.exp(-v * 20),
+    back = 1.7 - 0.24 * v * v,
+    edge = Math.exp(-u * 35) + Math.exp(-(1 - u) * 35),
+    inner = 0.045 + 0.045 * edge,
+    outer = 1.23 + 0.13 * Math.sin(u * Math.PI) - 0.055 * edge;
+  return new T.Vector3(
+    front + u * (back - front),
+    0,
+    inner + (outer - inner) * v,
+  );
+}
+
 /** Procedural interpretation of BMW P0015115 and the factory S85 engine-bay
  * photograph. Two broad clamshells meet at a narrow straight valley seam;
  * their outer shoulders and end corners are sculpted, rather than tubular. */
@@ -14,14 +29,15 @@ export function s85AirCollectorGeometry() {
       for (let j = 0; j <= nz; j++) {
         const u = i / nx,
           v = j / nz,
-          x = -1.88 + u * 3.58 + (1 - u) * 0.62 * v * v - u * 0.24 * v * v;
-        const inner = 0.045,
-          outer = 1.23 + 0.13 * Math.sin(u * Math.PI),
-          z = inner + (outer - inner) * v;
+          plan = s85CollectorPoint(u, v),
+          x = plan.x,
+          z = plan.z;
         const dome =
             0.19 +
             0.075 * Math.sin(v * Math.PI) +
-            0.045 * Math.sin(u * Math.PI),
+            0.045 * Math.sin(u * Math.PI) -
+            0.045 * (Math.exp(-u * 45) + Math.exp(-(1 - u) * 45)) -
+            0.055 * Math.pow(v, 16),
           y = top ? dome : 0.015;
         positions.push(x, y, z);
         uv.push(u * 3.58, v * 1.2);
@@ -46,10 +62,34 @@ export function s85AirCollectorGeometry() {
   for (let j = 1; j <= nz; j++) perimeter.push(nx * (nz + 1) + j);
   for (let i = nx - 1; i >= 0; i--) perimeter.push(i * (nz + 1) + nz);
   for (let j = nz - 1; j > 0; j--) perimeter.push(j);
+  let edgeLength = 0;
   for (let k = 0; k < perimeter.length; k++) {
     const a = perimeter[k],
       b = perimeter[(k + 1) % perimeter.length];
-    indices.push(a, b, b + layer, a, b + layer, a + layer);
+    // Duplicate the side vertices: broad dome normals must not smear across
+    // the mould parting edge into the vertical lower clamshell.
+    const start = positions.length / 3;
+    for (const vertex of [a, b, b + layer, a + layer]) {
+      positions.push(...positions.slice(vertex * 3, vertex * 3 + 3));
+    }
+    const nextLength =
+      edgeLength +
+      Math.hypot(
+        positions[a * 3] - positions[b * 3],
+        positions[a * 3 + 2] - positions[b * 3 + 2],
+      );
+    uv.push(
+      edgeLength,
+      positions[a * 3 + 1],
+      nextLength,
+      positions[b * 3 + 1],
+      nextLength,
+      0.015,
+      edgeLength,
+      0.015,
+    );
+    edgeLength = nextLength;
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
@@ -61,22 +101,17 @@ export function s85AirCollectorGeometry() {
 
 /** A low twin-cam crown with a recessed central coil strip. */
 export function s85CamCoverGeometry() {
-  const contour = [
-    [-0.39, -0.055],
-    [-0.4, 0.015],
-    [-0.34, 0.09],
-    [-0.24, 0.14],
-    [-0.13, 0.12],
-    [-0.08, 0.072],
-    [0.08, 0.072],
-    [0.13, 0.12],
-    [0.24, 0.14],
-    [0.34, 0.09],
-    [0.4, 0.015],
-    [0.39, -0.055],
-  ];
   const shape = new T.Shape();
-  contour.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
+  shape.moveTo(-0.39, -0.055);
+  shape.lineTo(-0.397, 0.012);
+  shape.quadraticCurveTo(-0.37, 0.093, -0.28, 0.125);
+  shape.quadraticCurveTo(-0.19, 0.163, -0.13, 0.112);
+  shape.lineTo(-0.08, 0.072);
+  shape.lineTo(0.08, 0.072);
+  shape.lineTo(0.13, 0.112);
+  shape.quadraticCurveTo(0.19, 0.163, 0.28, 0.125);
+  shape.quadraticCurveTo(0.37, 0.093, 0.397, 0.012);
+  shape.lineTo(0.39, -0.055);
   shape.closePath();
   const g = new T.ExtrudeGeometry(shape, {
     depth: 3.64,
