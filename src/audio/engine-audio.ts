@@ -1,5 +1,6 @@
 import type { EngineState, Status, FailureType, Failure } from "../core/types";
 import { revMatchTarget } from "../simulation/transmission";
+import { accessoryCondition } from "../simulation/electrical";
 export type DamageSound =
   | FailureType
   | "gear"
@@ -13,6 +14,12 @@ export interface DamageSoundEvent {
 }
 
 export interface AudioFrame {
+  /** Legacy frames default to I4; ten-cylinder arrays also identify the S85. */
+  engineId?: "i4-turbo" | "bmw-s85";
+  /** 0…1 escaped flow, from simulation exhaust.outletFraction; default 0. */
+  exhaustLeak?: number;
+  /** 0…1 dent restriction from recorded impacts, same as simulation; default 0. */
+  exhaustRestriction?: number;
   rpm: number;
   throttle: number;
   status: Status;
@@ -60,6 +67,7 @@ export interface AudioFrame {
 
 /** Events belong to forward simulation time, rather than render frames. */
 export class AudioTimeline {
+  private engineKey = "";
   private highWater = -1;
   private failures = new Set<string>();
   private throttle = 0;
@@ -74,6 +82,7 @@ export class AudioTimeline {
   private afterfireHighWater = 0;
 
   reset() {
+    this.engineKey = "";
     this.highWater = -1;
     this.failures.clear();
     this.throttle = this.boost = 0;
@@ -93,6 +102,11 @@ export class AudioTimeline {
     paused: boolean,
     volume: number,
   ): AudioFrame {
+    const engineId =
+      (s as EngineState & { engineId?: AudioFrame["engineId"] }).engineId ??
+      (s.cylinders.length === 10 ? "bmw-s85" : "i4-turbo");
+    if (this.engineKey && this.engineKey !== engineId) this.reset();
+    this.engineKey = engineId;
     // A rewind may include OFF/time=0; only an explicit rebuild starts a new
     // event timeline (EngineAudio.reset is called by the coordinator).
     const forward = s.time > this.highWater;
@@ -249,6 +263,7 @@ export class AudioTimeline {
       !paused &&
       (rotating || (s.time >= this.highWater && s.time < this.eventUntil));
     const blowoff =
+      engineId === "i4-turbo" &&
       forward &&
       audible &&
       volume > 0 &&
@@ -286,6 +301,9 @@ export class AudioTimeline {
       (s.pendingGear ?? 0) > s.gear &&
       s.gear > 0;
     return {
+      engineId,
+      exhaustLeak: 1 - Math.max(0, Math.min(1, s.exhaust?.outletFraction ?? 1)),
+      exhaustRestriction: 1 - accessoryCondition(s, "exhaust"),
       rpm: Math.max(0, Math.min(20000, s.rpm)),
       throttle: Math.max(
         0,
@@ -297,7 +315,7 @@ export class AudioTimeline {
         ),
       ),
       status: s.status,
-      boost: Math.max(0, Math.min(4, s.boost)),
+      boost: engineId === "bmw-s85" ? 0 : Math.max(0, Math.min(4, s.boost)),
       wear: Math.max(0, Math.min(1, s.wear)),
       knock: Math.max(0, ...s.cylinders.map((c) => c.knock)),
       dry:
@@ -349,7 +367,8 @@ export class AudioTimeline {
             350,
         ),
       ),
-      turboHealth: Math.max(0, Math.min(1, s.health.turbo)),
+      turboHealth:
+        engineId === "bmw-s85" ? 1 : Math.max(0, Math.min(1, s.health.turbo)),
       gasketLeak: 1 - Math.max(0, Math.min(1, s.health.headGasket)),
       batteryVoltage: voltage,
       starterCurrent: Math.max(
@@ -442,15 +461,15 @@ function createEngineSynth(sampleRate: number) {
     turbo: [1700, 6000, 0.05, 0.28, 0.18, 0.5, 0.8],
     gear: [380, 2700, 0.07, 0.28, 1.1, 0.7, 0.55],
     selector: [900, 3200, 0.048, 0.24, 0.3, 0.55, 0.65],
-    "hammer-sheet": [190, 950, 0.075, 0.25, 1.4, 0.65, 0.12],
-    "hammer-cast": [420, 1750, 0.028, 0.19, 0.9, 0.5, 0.28],
-    "hammer-steel": [1000, 4600, 0.045, 0.23, 0.35, 0.8, 0.1],
+    "hammer-sheet": [190, 1230, 0.061, 0.25, 1.2, 0.8, 0.18],
+    "hammer-cast": [390, 1630, 0.032, 0.19, 1.1, 0.45, 0.35],
+    "hammer-steel": [760, 3480, 0.053, 0.26, 0.55, 0.9, 0.15],
   };
   const damageVoices: { age: number; strength: number; profile: number[] }[] =
     [];
   const grains: Float32Array[] = [];
   const intakeGrains: Float32Array[] = [];
-  for (let variant = 0; variant < 32; variant++) {
+  for (let variant = 0; variant < 80; variant++) {
     const grain = new Float32Array(grainLength);
     const intake = new Float32Array(grainLength);
     let body = 0,
@@ -481,6 +500,14 @@ function createEngineSynth(sampleRate: number) {
     grains.push(grain);
     intakeGrains.push(intake);
   }
+  const runtimeSeed = seed;
+  let engineKey = "",
+    s85 = false,
+    cylinderCount = 4;
+  // BMW Aftersales Training, M3 Complete Vehicle: S85 order and 90/54°
+  // alternating ignition spacing. Physical numbering is 1–5 / 6–10.
+  const i4Order = [0, 2, 3, 1];
+  const s85Order = [0, 5, 4, 9, 1, 6, 2, 7, 3, 8];
   let ringIndex = 0,
     rpm = 0,
     throttle = 0,
@@ -503,7 +530,6 @@ function createEngineSynth(sampleRate: number) {
     damageAge = 1,
     damageType: FailureType = "rod";
   let blowoff = 0,
-    backfire = 0,
     starterClunk = 0,
     tailRemaining = 0;
   let shiftClunk = 0,
@@ -512,9 +538,16 @@ function createEngineSynth(sampleRate: number) {
     gearBand = 0,
     gearLow = 0;
   let gearPhase = 0;
-  let wasRotating = false,
-    lastGate = true;
+  let wasRotating = false;
   let exhaustFlow = 0;
+  let exhaustBody = 0,
+    structureBody = 0,
+    exhaustLeak = 0,
+    exhaustRestriction = 0,
+    afterfireAge = 1,
+    afterfireStrength = 0;
+  const pipeReflection = new Float32Array(Math.ceil(sampleRate * 0.022));
+  let pipeIndex = 0;
   const reflection = new Float32Array(Math.ceil(sampleRate * 0.009));
   let reflectionIndex = 0;
   const rpmSmooth = 1 - Math.exp(-dt / 0.026);
@@ -524,7 +557,6 @@ function createEngineSynth(sampleRate: number) {
   const noiseRaspSmooth = 1 - Math.exp(-2 * Math.PI * 2800 * dt);
   const dcSmooth = 1 - Math.exp(-2 * Math.PI * 22 * dt);
   const blowDecay = Math.exp(-dt / 0.07);
-  const popDecay = Math.exp(-dt / 0.009);
   const clunkDecay = Math.exp(-dt / 0.012);
 
   function clearSound() {
@@ -533,22 +565,43 @@ function createEngineSynth(sampleRate: number) {
     damageRing.fill(0);
     damageVoices.length = 0;
     reflection.fill(0);
+    pipeReflection.fill(0);
     outputLeft = outputRight = dcLeft = dcRight = 0;
     noiseBody = noiseRasp = motorBody = 0;
     exhaustFlow = 0;
-    impact = blowoff = backfire = starterClunk = shiftClunk = 0;
+    exhaustBody = structureBody = 0;
+    afterfireAge = 1;
+    afterfireStrength = 0;
+    impact = blowoff = starterClunk = shiftClunk = 0;
     gearBand = gearLow = gearLoad = clutchSlip = 0;
     damageAge = 1;
   }
 
   return {
     setFrame(next: AudioFrame) {
+      const nextS85 =
+        next.engineId === "bmw-s85" ||
+        (next.engineId === undefined && next.cylinderPower?.length === 10);
+      const nextKey = nextS85 ? "bmw-s85" : "i4-turbo";
+      if (engineKey && nextKey !== engineKey) {
+        clearSound();
+        seed = runtimeSeed;
+        ringIndex = reflectionIndex = pipeIndex = 0;
+        rpm = throttle = boost = gain = load = 0;
+        phase = firing = clock = limiterPhase = motorPhase = gearPhase = 0;
+        exhaustLeak = exhaustRestriction = tailRemaining = 0;
+        wasRotating = false;
+      }
+      s85 = nextS85;
+      cylinderCount = s85 ? 10 : 4;
+      engineKey = nextKey;
       frame = next;
       if (!next.audible || next.volume <= 0) {
         // Pausing/rewinding never stores a transient for a later resume.
-        impact = blowoff = backfire = starterClunk = shiftClunk = 0;
+        impact = blowoff = starterClunk = shiftClunk = 0;
         damageAge = 1;
         damageVoices.length = 0;
+        afterfireStrength = 0;
       } else {
         if (next.damageEvents?.length) {
           for (const event of next.damageEvents) {
@@ -579,13 +632,14 @@ function createEngineSynth(sampleRate: number) {
             Math.min(1, (next.batteryVoltage ?? 10.8) / 10.8) ** 2;
           tailRemaining = 0.3;
         }
-        if (next.blowoff > 0) {
+        if (next.blowoff > 0 && !s85) {
           blowoff = Math.max(blowoff, next.blowoff);
           tailRemaining = 0.3;
         }
         if (next.shift) shiftClunk = next.shift;
         if (next.afterfire && next.afterfire > 0) {
-          backfire = Math.max(backfire, next.afterfire * 1.4);
+          afterfireStrength = Math.min(1.5, next.afterfire);
+          afterfireAge = 0;
           tailRemaining = 0.3;
         }
       }
@@ -628,8 +682,11 @@ function createEngineSynth(sampleRate: number) {
         }
         rpm += ((rotating ? frame.rpm : 0) - rpm) * rpmSmooth;
         throttle += (frame.throttle - throttle) * loadSmooth;
-        boost += (frame.boost - boost) * loadSmooth;
+        boost += ((s85 ? 0 : frame.boost) - boost) * loadSmooth;
         load += ((frame.load ?? 0) - load) * loadSmooth;
+        exhaustLeak += ((frame.exhaustLeak ?? 0) - exhaustLeak) * loadSmooth;
+        exhaustRestriction +=
+          ((frame.exhaustRestriction ?? 0) - exhaustRestriction) * loadSmooth;
         gearLoad +=
           ((rotating ? (frame.gearLoad ?? 0) : 0) - gearLoad) * loadSmooth;
         clutchSlip +=
@@ -643,18 +700,18 @@ function createEngineSynth(sampleRate: number) {
           rpm < 1200
             ? 1 + 0.014 * Math.sin(clock * 15.1) + 0.006 * noiseBody
             : 1;
-        if (rotating) phase += (rpm / 30) * dt * idleFlutter;
+        if (rotating) phase += ((rpm * cylinderCount) / 120) * dt * idleFlutter;
         limiterPhase = (limiterPhase + 12.5 * dt) % 1;
         const gate =
           frame.combustionCut === undefined
             ? !frame.limiter || limiterPhase < 0.43
             : !frame.combustionCut;
-        if (frame.combustionCut === undefined && lastGate && !gate && rotating)
-          backfire = 0.3 + throttle * 0.3;
-        lastGate = gate;
-        while (phase >= 1) {
-          phase -= 1;
-          const cylinder = [0, 2, 3, 1][firing & 3];
+        // Phase is measured in average firing slots. For S85 the slot before
+        // cylinder 1 is 54°, then 90°, 54°…; ten firings occupy exactly 720°.
+        let firingStep = s85 ? (firing % 2 === 0 ? 0.75 : 1.25) : 1;
+        while (phase >= firingStep) {
+          phase -= firingStep;
+          const cylinder = (s85 ? s85Order : i4Order)[firing % cylinderCount];
           const power = frame.cylinderPower?.[cylinder] ?? 1;
           const cranking = frame.starterEngaged ?? frame.status === "CRANKING";
           const running = frame.status === "RUNNING";
@@ -662,13 +719,14 @@ function createEngineSynth(sampleRate: number) {
           // a dead cylinder is always absent in its own 720-degree slot.
           const spark =
             power > 0.12 && (power >= 0.75 || noise() < power * 2 - 0.5);
-          const variation = 0.94 + noise() * 0.11 + cylinder * 0.025;
+          const variation = 0.94 + noise() * 0.11 + (cylinder % 5) * 0.018;
           const starterStrength = Math.min(
             1.1,
             (frame.batteryVoltage ?? 10.8) / 10.8,
           );
           const amplitude =
-            running && gate && spark
+            (s85 ? 0.64 : 1) *
+            (running && gate && spark
               ? (0.34 + throttle * 0.93 + load * 0.13) *
                 power *
                 variation *
@@ -679,11 +737,13 @@ function createEngineSynth(sampleRate: number) {
                   variation
                 : cranking
                   ? 0.1 * power * starterStrength
-                  : 0;
+                  : 0);
           const variant = cylinder * 8 + Math.floor((noise() + 1) * 3.999);
           const grain = grains[variant],
             intake = intakeGrains[variant];
-          const breath = running ? amplitude * (0.22 + throttle * 0.48) : 0;
+          const breath = running
+            ? amplitude * (s85 ? 0.4 + throttle * 1.1 : 0.22 + throttle * 0.48)
+            : 0;
           const bearing = frame.bearingKnock?.[cylinder] ?? 0;
           const valve = frame.valveTick?.[cylinder] ?? 0;
           const piston = frame.pistonSlap?.[cylinder] ?? 0;
@@ -710,7 +770,8 @@ function createEngineSynth(sampleRate: number) {
           }
           // Gas velocity shortens the pressure pulse as RPM rises. Low speed
           // keeps separate chuffs; high speed gains crisp pressure fronts.
-          const stride = 0.82 + Math.min(1.2, rpm / 8000) + load * 0.18;
+          const stride =
+            (s85 ? 1.05 : 0.82) + Math.min(1.2, rpm / 8000) + load * 0.18;
           for (let j = 0; j * stride < grainLength; j++) {
             const index = (ringIndex + j) & mask;
             const source = Math.floor(j * stride);
@@ -719,7 +780,9 @@ function createEngineSynth(sampleRate: number) {
           }
           exhaustFlow += amplitude * (0.15 + throttle * 0.3 + load * 0.4);
           firing++;
+          firingStep = s85 ? (firing % 2 === 0 ? 0.75 : 1.25) : 1;
         }
+        const pulsePhase = Math.min(1, phase / firingStep);
         const exhaust = exhaustRing[ringIndex],
           intake = intakeRing[ringIndex],
           mechanicalDamage = damageRing[ringIndex];
@@ -731,10 +794,10 @@ function createEngineSynth(sampleRate: number) {
         const shaftNoise = rotating
           ? (noiseBody * (frame.overrun ? 0.055 : 0.025) +
               noiseRasp * (frame.overrun ? 0.04 : 0.018)) *
-              (0.5 + phase * 0.5) +
+              (0.5 + pulsePhase * 0.5) +
             (noiseRasp - noiseBody) *
               (frame.wear * 0.12 + frame.dry * 0.05) *
-              (0.25 + Math.pow(1 - phase, 5))
+              (0.25 + Math.pow(1 - pulsePhase, 5))
           : 0;
         // A narrow compression-load band punctuates the brushed starter gear.
         const starting =
@@ -746,7 +809,7 @@ function createEngineSynth(sampleRate: number) {
         const crank = starting
           ? motorBody *
             0.18 *
-            (0.35 + Math.pow(1 - phase, 5) * 1.4) *
+            (0.35 + Math.pow(1 - pulsePhase, 5) * 1.4) *
             Math.min(1.1, (frame.batteryVoltage ?? 10.8) / 10.8) *
             (0.5 + 0.5 * Math.min(1.5, (frame.starterCurrent ?? 190) / 190))
           : 0;
@@ -777,14 +840,16 @@ function createEngineSynth(sampleRate: number) {
         const induction =
           rotating && frame.status === "RUNNING"
             ? (noiseRasp - noiseBody) *
-              (0.018 + throttle * throttle * 0.09) *
+              (s85
+                ? 0.025 + throttle * throttle * 0.28
+                : 0.018 + throttle * throttle * 0.09) *
               (1 + Math.sqrt(boost) * 0.45) *
-              (0.3 + phase * 0.7)
+              (0.3 + pulsePhase * 0.7)
             : 0;
         // Turbo air is turbulent rather than an unvarying whistle oscillator.
         const turbineDamage = 1 - (frame.turboHealth ?? 1);
         const turbo =
-          rotating && frame.status === "RUNNING"
+          rotating && frame.status === "RUNNING" && !s85
             ? throttle *
               (highNoise *
                 (Math.sqrt(boost) * 0.012 +
@@ -794,7 +859,7 @@ function createEngineSynth(sampleRate: number) {
                 (noiseRasp - noiseBody) *
                   turbineDamage *
                   0.2 *
-                  (0.3 + phase * 0.7))
+                  (0.3 + pulsePhase * 0.7))
             : 0;
         // Escaping cylinder pressure remains audible after restarting with a
         // failed gasket. Its pulse follows compression, rather than a fault timer.
@@ -803,7 +868,7 @@ function createEngineSynth(sampleRate: number) {
             ? highNoise *
               (frame.gasketLeak ?? 0) *
               (0.08 + throttle * 0.36) *
-              (0.45 + Math.pow(1 - phase, 3))
+              (0.45 + Math.pow(1 - pulsePhase, 3))
             : 0;
         exhaustFlow *= Math.exp(-dt / 0.004);
         const gas =
@@ -814,7 +879,10 @@ function createEngineSynth(sampleRate: number) {
             : 0;
         const knock =
           rotating && frame.status === "RUNNING"
-            ? highNoise * frame.knock * Math.pow(1 - phase, 18) * 0.26
+            ? (noiseRasp - noiseBody + highNoise * 0.12) *
+              frame.knock *
+              Math.pow(1 - pulsePhase, 18) *
+              0.4
             : 0;
         damageAge += dt;
         const eventEnvelope =
@@ -879,7 +947,33 @@ function createEngineSynth(sampleRate: number) {
         if (!eventEnvelope) impact = 0;
         const solenoid = starterClunk * (noiseBody * 2.8 + noiseRasp * 0.6);
         const burst = (noiseRasp - noiseBody) * blowoff * 0.4;
-        const pop = backfire * (noiseBody * 1.8 + highNoise * 0.12);
+        const popDuration = 0.23;
+        // A recorded afterfire has a finite pressure front, delayed pipe return
+        // and turbulent tail. It never schedules additional combustion events.
+        const popTime = afterfireAge;
+        const popEnvelope =
+          popTime < popDuration
+            ? Math.min(1, (popDuration - popTime) / 0.025)
+            : 0;
+        const front =
+          (1 - Math.exp(-popTime / 0.00035)) *
+          (Math.exp(-popTime / 0.004) - 0.17 * Math.exp(-popTime / 0.034));
+        const returnTime = Math.max(0, popTime - 0.009);
+        const pipeReturn =
+          popTime > 0.009
+            ? Math.sin(
+                returnTime * Math.PI * 2 * (115 - afterfireStrength * 20),
+              ) *
+              (1 - Math.exp(-returnTime / 0.001)) *
+              Math.exp(-returnTime / 0.043)
+            : 0;
+        const pop =
+          afterfireStrength *
+          popEnvelope *
+          (front * 1.7 +
+            pipeReturn * 0.65 +
+            (noiseRasp - noiseBody) * Math.exp(-popTime / 0.037) * 0.6);
+        afterfireAge += dt;
         const spray =
           rotating && frame.status === "RUNNING"
             ? (noiseRasp - noiseBody) * frame.spray * 0.035
@@ -887,25 +981,43 @@ function createEngineSynth(sampleRate: number) {
         starterClunk *= clunkDecay;
         shiftClunk *= Math.exp(-dt / 0.018);
         blowoff *= blowDecay;
-        backfire *= popDecay;
-        const common =
-          exhaust +
-          shaftNoise +
-          mechanicalDamage +
-          crank +
-          knock +
-          fracture +
-          solenoid +
-          pop +
-          engagement;
+        // The dent uses the simulation's accumulated restriction, while the
+        // open-mouth bypass uses its escaped-flow fraction. Metal strikes do
+        // not pass through the gas muffler and remain audible on a stopped pipe.
+        exhaustBody +=
+          (exhaust - exhaustBody) *
+          (1 -
+            Math.exp(-2 * Math.PI * (1900 - exhaustRestriction * 1250) * dt));
+        const pipeEcho = pipeReflection[pipeIndex];
+        pipeReflection[pipeIndex] =
+          exhaust + pipeEcho * (0.18 + exhaustRestriction * 0.17);
+        pipeIndex = (pipeIndex + 1) % pipeReflection.length;
+        const exhaustVoice =
+          exhaust * (1 - exhaustRestriction * 0.75 + exhaustLeak * 0.28) +
+          exhaustBody * exhaustRestriction * 0.35 +
+          (exhaust - exhaustBody) * exhaustLeak * 0.55 +
+          pipeEcho * (exhaustRestriction * 0.42 + exhaustLeak * 0.17);
+        const mouth =
+          rotating && frame.status === "RUNNING"
+            ? (noiseRasp - noiseBody + highNoise * 0.15) *
+              exhaustLeak *
+              Math.min(1, exhaustFlow) *
+              (0.14 + throttle * 0.24 + load * 0.4)
+            : 0;
+        const structural = mechanicalDamage + fracture + solenoid + engagement;
+        structureBody +=
+          (structural - structureBody) *
+          (1 - Math.exp(-2 * Math.PI * 6200 * dt));
+        const common = exhaustVoice + shaftNoise + crank + knock + pop;
         const reflected = reflection[reflectionIndex];
         reflection[reflectionIndex] = common;
         reflectionIndex = (reflectionIndex + 1) % reflection.length;
         const rawLeft =
           common +
           gas +
+          mouth +
           leak +
-          intake * 1.2 +
+          intake * (s85 ? 1.8 : 1.2) +
           induction +
           turbo +
           burst +
@@ -914,10 +1026,11 @@ function createEngineSynth(sampleRate: number) {
           reflected * 0.11;
         const rawRight =
           common * 0.97 +
-          intake * 0.67 +
+          intake * (s85 ? 1.1 : 0.67) +
           induction * 0.65 +
           turbo * 0.8 +
           gas * 0.9 +
+          mouth * 0.78 +
           leak * 0.73 +
           burst * 0.76 +
           spray * 0.8 +
@@ -941,8 +1054,16 @@ function createEngineSynth(sampleRate: number) {
         // Finite envelopes finish naturally; fade the final 20ms of any stopped
         // tail before enforcing exact silence (no hard discontinuity at 300ms).
         const tailFade = rotating ? 1 : Math.min(1, tailRemaining / 0.02);
-        left[i] = Math.tanh(outputLeft * 2.5) * 0.86 * gain * tailFade;
-        right[i] = Math.tanh(outputRight * 2.5) * 0.86 * gain * tailFade;
+        left[i] =
+          Math.tanh((outputLeft + structureBody) * 2.5) *
+          0.86 *
+          gain *
+          tailFade;
+        right[i] =
+          Math.tanh((outputRight + structureBody * 0.94) * 2.5) *
+          0.86 *
+          gain *
+          tailFade;
       }
     },
   };
