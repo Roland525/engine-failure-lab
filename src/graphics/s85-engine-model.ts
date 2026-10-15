@@ -166,7 +166,11 @@ export class S85EngineModel {
     this.gearbox = new Gearbox(b, this.crank);
     this.powertrain.add(this.gearbox.group);
     this.tuning = new TuningVisuals(b, this, "bmw-s85");
-    this.oilSystem = new S85OilSystem(this.powertrain, this.bearings);
+    this.oilSystem = new S85OilSystem(
+      this.powertrain,
+      this.bearings,
+      this.group,
+    );
     this.damage = new S85Damage(this);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
@@ -1429,6 +1433,7 @@ export class S85EngineModel {
     this.gearbox.update(s, a);
     this.gearbox.damage.highlight(s);
     this.impactLeaks.update(s, this.group);
+    if (this.impactLeaks.hasOilPool) this.oilSystem.puddle.visible = false;
     const firing =
       s.cylinders.reduce((sum, c) => sum + (c.combustion ?? 1), 0) /
       Math.max(1, s.cylinders.length);

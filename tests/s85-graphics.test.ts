@@ -155,6 +155,50 @@ describe("S85 mechanical assembly", () => {
     );
     model.dispose();
   });
+  it("shows recorded oil escaping the failed bank and keeps the landed pool when supply stops", () => {
+    const model = new S85EngineModel(),
+      state = new Engine(engineSetup("bmw-s85")).state;
+    state.time = 2;
+    state.oilLeakTime = 0.2;
+    state.oilSpilled = 0.3;
+    state.oilSpray = 0.8;
+    state.failure = {
+      type: "rod",
+      cylinder: 8,
+      time: 0.2,
+      rpm: 7200,
+      cause: "rupture",
+      chain: [],
+      damage: {
+        mechanism: "rod-fracture",
+        seed: 1,
+        azimuth: 1,
+        severity: 1,
+        valve: 0,
+        breach: true,
+      },
+    };
+    model.update(state, 0);
+    expect(model.oilSystem.puddle.visible).toBe(true);
+    expect(model.oilSystem.puddle.position.z).toBeLessThan(0);
+    expect(model.oilSystem.spray.visible).toBe(true);
+    const matrices = new Float32Array(
+      model.oilSystem.spray.instanceMatrix.array,
+    );
+    model.update(structuredClone(state), 0);
+    expect(model.oilSystem.spray.instanceMatrix.array).toEqual(matrices);
+    state.oilLevel = 0;
+    state.oilSpray = 0;
+    model.update(state, 0);
+    expect(model.oilSystem.spray.visible).toBe(false);
+    expect(model.oilSystem.puddle.visible).toBe(true);
+    state.time = 0;
+    state.oilSpilled = 0;
+    delete state.failure;
+    model.update(state, 0);
+    expect(model.oilSystem.puddle.visible).toBe(false);
+    model.dispose();
+  });
 });
 
 it("exhaust has opaque inner walls, correct back-facing normals, and stitched rims", () => {

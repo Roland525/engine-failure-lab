@@ -1,6 +1,11 @@
 import * as T from "three";
 import type { EngineState, View } from "../core/types";
-import { s85CylinderPoint } from "./s85-engine-model";
+import {
+  s85BankAngle,
+  s85CylinderX,
+  s85CylinderPoint,
+} from "./s85-engine-model";
+import { opensCrankcase } from "../simulation/failure-pattern";
 
 /** The V10's actual ten residual films remain visible when pump pressure drops.
  * Fixed 60 samples reconstruct oil jets from snapshot time, not a second sim. */
@@ -9,10 +14,13 @@ export class S85OilSystem {
   readonly film: T.Mesh[] = [];
   readonly sump: T.Mesh;
   readonly jets: T.InstancedMesh;
+  readonly external = new T.Group();
+  readonly puddle: T.Mesh;
+  readonly spray: T.InstancedMesh;
   private dummy = new T.Object3D();
   private start = new T.Vector3();
   private end = new T.Vector3();
-  constructor(parent: T.Group, bearings: T.Mesh[]) {
+  constructor(parent: T.Group, bearings: T.Mesh[], root = parent) {
     this.group.name = "S85 recorded lubrication";
     parent.add(this.group);
     const ring = new T.TorusGeometry(0.101, 0.006, 6, 32);
@@ -66,8 +74,108 @@ export class S85OilSystem {
     this.jets.raycast = () => {};
     this.jets.frustumCulled = false;
     this.group.add(this.jets);
+    this.external.name = "S85 recorded exterior oil loss";
+    root.add(this.external);
+    const outline = new T.Shape(
+      Array.from({ length: 49 }, (_, i) => {
+        const a = (i / 48) * Math.PI * 2,
+          r = 1 + Math.sin(a * 5) * 0.07 + Math.cos(a * 9) * 0.04;
+        return new T.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+      }),
+    );
+    this.puddle = new T.Mesh(
+      new T.ShapeGeometry(outline),
+      new T.MeshPhysicalMaterial({
+        color: 0x352411,
+        roughness: 0.14,
+        metalness: 0.05,
+        clearcoat: 1,
+        transparent: true,
+        opacity: 0.86,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    );
+    this.puddle.name = "S85 persistent oil landing pool";
+    this.puddle.rotation.x = -Math.PI / 2;
+    this.puddle.receiveShadow = true;
+    this.puddle.raycast = () => {};
+    this.puddle.visible = false;
+    this.external.add(this.puddle);
+    this.spray = new T.InstancedMesh(
+      new T.SphereGeometry(1, 6, 4),
+      new T.MeshPhysicalMaterial({
+        color: 0x9e6d25,
+        roughness: 0.2,
+        metalness: 0.02,
+        clearcoat: 1,
+      }),
+      64,
+    );
+    this.spray.name = "S85 captured oil rupture spray";
+    this.spray.raycast = () => {};
+    this.spray.frustumCulled = false;
+    this.spray.visible = false;
+    this.external.add(this.spray);
+  }
+  private updateExternal(s: EngineState) {
+    const faults = [...(s.faults ?? []), ...(s.failure ? [s.failure] : [])]
+        .filter((f) => s.time >= f.time && opensCrankcase(f))
+        .sort((a, b) => b.time - a.time),
+      failure = faults[0];
+    const birth = s.oilLeakTime >= 0 ? s.oilLeakTime : (failure?.time ?? 0),
+      elapsed = Math.max(0, s.time - birth),
+      sign = failure && failure.cylinder >= 5 ? -1 : 1;
+    const origin = failure
+      ? new T.Vector3(s85CylinderX(failure.cylinder), 0.6, sign * 0.43)
+          .applyAxisAngle(
+            new T.Vector3(1, 0, 0),
+            s85BankAngle(failure.cylinder),
+          )
+          .add(new T.Vector3(0, 1.04, 0))
+      : new T.Vector3(-1.66, 0.85, -0.68);
+    const velocity = failure
+      ? new T.Vector3(-0.12, 0.2, sign * 0.9)
+      : new T.Vector3(0, -0.12, -0.08);
+    const floor = 0.266,
+      gravity = 6,
+      flight = Math.max(
+        0.02,
+        (velocity.y +
+          Math.sqrt(
+            velocity.y ** 2 + 2 * gravity * Math.max(0, origin.y - floor),
+          )) /
+          gravity,
+      );
+    const landed = origin.clone().addScaledVector(velocity, flight);
+    landed.y = floor;
+    const spilled = Math.max(0, s.oilSpilled),
+      radius = Math.min(0.85, Math.sqrt(spilled) * 0.47);
+    this.puddle.visible = spilled > 0.0005 && s.time >= birth;
+    this.puddle.position.copy(landed);
+    this.puddle.scale.set(radius, radius * 0.67, 1);
+    const strength =
+      s.oilLevel > 0.001 ? Math.max(0, Math.min(1, s.oilSpray)) : 0;
+    this.spray.visible = strength > 0.005 && s.time >= birth;
+    this.spray.count = 0;
+    if (!this.spray.visible) return;
+    for (let i = 0; i < 64; i++) {
+      const age = ((elapsed * 2.8 + i / 64) % 1) / 2.8;
+      if (age > elapsed || age > flight) continue;
+      this.dummy.position.copy(origin).addScaledVector(velocity, age);
+      this.dummy.position.y -= (gravity * age * age) / 2;
+      this.dummy.position.x += Math.sin(i * 13.7) * age * 0.13;
+      this.dummy.position.z += Math.cos(i * 9.1) * age * 0.1;
+      const size = 0.008 + (Math.sin(i * 17.3) * 0.5 + 0.5) * 0.012 * strength;
+      this.dummy.scale.set(size, size * (1.2 + age * 4), size);
+      this.dummy.updateMatrix();
+      this.spray.setMatrixAt(this.spray.count++, this.dummy.matrix);
+    }
+    this.spray.instanceMatrix.needsUpdate = true;
   }
   update(s: EngineState, view: View, selected: boolean) {
+    this.updateExternal(s);
     const see = view === "X-Ray" || view === "Fluids" || selected;
     this.group.visible = see;
     const inventory = Math.max(0, Math.min(1, s.oilLevel / 9.3));
