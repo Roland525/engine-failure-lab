@@ -136,10 +136,12 @@
   min-height: 30px;
 }
 #shift-feedback {
+  display: block;
   min-height: 12px;
   font-size: 10px;
   line-height: 12px;
 }
+
 .pedal-box {
   height: 120px;
   gap: 12px;
@@ -695,5 +697,26 @@
   #lab .cockpit-actions button {
     font-size: 11px;
     min-height: 34px;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  :root {
+    --cockpit-height: 306px;
+  }
+  #lab .cockpit-row {
+    height: 256px;
+    grid-template-rows: 110px 102px 36px;
+  }
+  #lab .shifter-module {
+    height: 102px;
+    width: 180px;
+  }
+  #lab #shift-feedback {
+    display: block;
+    min-height: 22px;
+    margin-top: 2px;
+    font-size: 10px;
+    line-height: 11px;
+    max-width: 180px;
   }
 }

@@ -1,6 +1,7 @@
 import type { EngineState } from "../core/types";
 import { clamp } from "../core/math";
 import { gearRatios, updateTransmission } from "./transmission";
+import { engineRpmPerKph } from "./drive-coupling";
 
 /** Five forward ratios, a 4.1 final drive, 0.31m wheels and a 1400kg vehicle. */
 export function stepDrivetrain(
@@ -14,8 +15,7 @@ export function stepDrivetrain(
 ) {
   const velocity = s.speedKph / 3.6;
   const ratio = gearRatios[s.gear] * (s.transmission?.finalDrive ?? 4.1);
-  const wheelRpm = ((velocity / 0.31) * 60) / (Math.PI * 2);
-  const slipRpm = s.rpm - wheelRpm * ratio;
+  const slipRpm = s.rpm - s.speedKph * engineRpmPerKph(s);
   const shifting = (s.shiftRemaining ?? 0) > 0;
   const box = s.transmission;
   const gearHealth = s.gear > 0 ? (box?.gears[s.gear - 1] ?? 1) : 1;
@@ -48,7 +48,7 @@ export function stepDrivetrain(
   const roadForce = rolling + s.brake * 10500;
   // A seated clutch constrains both inertias. The old purely viscous coupling
   // needed permanent slip to transmit any torque, even with healthy friction.
-  const rpmPerVelocity = (ratio * 60) / (0.31 * Math.PI * 2);
+  const rpmPerVelocity = engineRpmPerKph(s) * 3.6;
   const reactionToAcceleration = (ratio * 0.92) / (0.31 * 1400);
   const holdingTorque =
     (slipRpm / Math.max(dt, 1e-5) +
