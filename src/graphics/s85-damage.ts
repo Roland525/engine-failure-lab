@@ -1,3 +1,4 @@
+import { s85LocalX, s85RodLength } from "./s85-layout";
 import * as T from "three";
 import type { EngineState, Failure, View } from "../core/types";
 import { failurePattern, opensCrankcase } from "../simulation/failure-pattern";
@@ -133,7 +134,7 @@ export class S85Damage {
       if (active) {
         part.geometry = s85RupturedWall(
           part.base,
-          -1.48 + (f.cylinder % 5) * 0.67,
+          s85LocalX(f.cylinder),
           part.bank ? -1 : 1,
           failurePattern(f).seed,
         );
@@ -166,7 +167,7 @@ export class S85Damage {
       }
       const source = part.base.attributes.position,
         target = part.geometry.attributes.position,
-        x = -1.48 + (f.cylinder % 5) * 0.67;
+        x = s85LocalX(f.cylinder);
       for (let v = 0; v < source.count; v++) {
         const px = source.getX(v),
           py = source.getY(v),
@@ -255,7 +256,7 @@ export class S85Damage {
             x += Math.sin(y * 48) * amount * 0.014 * sector;
           }
         } else if (part.kind === "rod") {
-          const mid = Math.max(0, 1 - Math.abs(y) / 0.36);
+          const mid = Math.max(0, 1 - Math.abs(y) / (s85RodLength / 2));
           x += wear * 0.012 * mid;
           if (applies && pattern?.mechanism === "rod-fracture") {
             if (y > 0) {
@@ -267,7 +268,10 @@ export class S85Damage {
             }
             if (Math.abs(y) < 0.055) x += noise * amount * 0.025;
           } else if (applies) {
-            x += Math.sin(((y + 0.36) / 0.72) * Math.PI) * amount * 0.16;
+            x +=
+              Math.sin(((y + s85RodLength / 2) / s85RodLength) * Math.PI) *
+              amount *
+              0.16;
             z += mid * amount * 0.045;
           }
         } else if (part.kind === "bearing") {

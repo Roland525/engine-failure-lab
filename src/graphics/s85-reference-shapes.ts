@@ -1,4 +1,110 @@
+import {
+  s85Shortening,
+  s85ShellX,
+  s85LocalX,
+  s85Bore,
+  s85DeckHeight,
+  s85HeadGap,
+} from "./s85-layout";
 import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+/** Casting outline follows the factory head's scalloped port flanges and
+ * narrowed end lands (BMW P0015139). Outer dimensions and shallow chambers
+ * are photo-based approximations, not factory CAD or a volume calibration. */
+export function s85HeadGeometry() {
+  const shape = new T.Shape(),
+    front = -1.93,
+    rear = 1.83 - s85Shortening;
+  shape.moveTo(front, -0.31);
+  shape.quadraticCurveTo(front, -0.43, front + 0.12, -0.43);
+  for (let c = 0; c < 5; c++) {
+    const x = s85LocalX(c);
+    shape.lineTo(x - 0.22, -0.43);
+    shape.quadraticCurveTo(x, -0.485, x + 0.22, -0.43);
+  }
+  shape.lineTo(rear - 0.14, -0.43);
+  shape.quadraticCurveTo(rear, -0.43, rear, -0.29);
+  shape.lineTo(rear, 0.29);
+  shape.quadraticCurveTo(rear, 0.43, rear - 0.14, 0.43);
+  for (let c = 4; c >= 0; c--) {
+    const x = s85LocalX(c);
+    shape.lineTo(x + 0.22, 0.43);
+    shape.quadraticCurveTo(x, 0.485, x - 0.22, 0.43);
+  }
+  shape.lineTo(front + 0.12, 0.43);
+  shape.quadraticCurveTo(front, 0.43, front, 0.31);
+  shape.closePath();
+  const upperShape = shape.clone(),
+    radius = s85Bore / 2;
+  for (let c = 0; c < 5; c++) {
+    const hole = new T.Path();
+    hole.absarc(s85LocalX(c), 0, radius, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+  }
+  const extrusion = (profile: T.Shape, depth: number, y: number) => {
+    const g = new T.ExtrudeGeometry(profile, {
+      depth,
+      bevelEnabled: false,
+      curveSegments: 32,
+    });
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, y, 0);
+    return g;
+  };
+  const parts: T.BufferGeometry[] = [
+    extrusion(shape, 0.105, s85DeckHeight),
+    extrusion(upperShape, 0.155, s85DeckHeight + 0.105),
+  ];
+  // A closed dished roof replaces the old solid slab through the piston crown.
+  // The shallow pent-roof interpretation gives a real recess visible below.
+  for (let c = 0; c < 5; c++) {
+    const bowl = new T.LatheGeometry(
+      Array.from({ length: 17 }, (_, j) => {
+        const r = (radius * j) / 16;
+        return new T.Vector2(
+          r,
+          s85DeckHeight + 0.105 * (1 - (r / radius) ** 2),
+        );
+      }),
+      48,
+    );
+    bowl.translate(s85LocalX(c), 0, 0);
+    parts.push(bowl.toNonIndexed());
+    bowl.dispose();
+  }
+  const geometry = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  geometry.translate(0, s85HeadGap, 0);
+  return geometry;
+}
+
+/** Two-depth wet-sump casting: shallow front oil-return shelf and deeper rear
+ * reservoir, with sloped transitions rather than a rounded rectangular brick. */
+export function s85SumpGeometry() {
+  const s = new T.Shape(),
+    rear = 1.52 - s85Shortening;
+  s.moveTo(-1.88, 0.68);
+  s.lineTo(rear, 0.68);
+  s.lineTo(rear, 0.36);
+  s.quadraticCurveTo(rear, 0.29, rear - 0.12, 0.28);
+  s.lineTo(-0.55, 0.28);
+  s.quadraticCurveTo(-0.72, 0.28, -0.79, 0.39);
+  s.lineTo(-0.94, 0.49);
+  s.lineTo(-1.76, 0.49);
+  s.quadraticCurveTo(-1.88, 0.49, -1.88, 0.61);
+  s.closePath();
+  const g = new T.ExtrudeGeometry(s, {
+    depth: 0.96,
+    bevelEnabled: true,
+    bevelSize: 0.018,
+    bevelThickness: 0.018,
+    bevelSegments: 2,
+    curveSegments: 12,
+  });
+  g.translate(0, 0, -0.48);
+  return g;
+}
 
 /** Shared plan perimeter used by the shell, its rolled seam and retaining
  * clips. In model units; positive-Z collector, mirrored by its assembly. */
@@ -9,7 +115,7 @@ export function s85CollectorPoint(u: number, v: number) {
     inner = 0.045 + 0.045 * edge,
     outer = 1.23 + 0.13 * Math.sin(u * Math.PI) - 0.055 * edge;
   return new T.Vector3(
-    front + u * (back - front),
+    s85ShellX(front + u * (back - front)),
     0,
     inner + (outer - inner) * v,
   );
@@ -114,7 +220,7 @@ export function s85CamCoverGeometry() {
   shape.lineTo(0.39, -0.055);
   shape.closePath();
   const g = new T.ExtrudeGeometry(shape, {
-    depth: 3.64,
+    depth: 3.64 - s85Shortening,
     steps: 1,
     bevelEnabled: true,
     bevelSize: 0.025,
@@ -134,15 +240,17 @@ export function s85TimingCoverGeometry() {
   s.moveTo(-0.19, 0.05);
   s.lineTo(0.19, 0.05);
   s.lineTo(0.235, 0.95);
-  s.lineTo(0.36, 1.4);
-  s.quadraticCurveTo(0.43, 1.62, 0.26, 1.76);
-  s.quadraticCurveTo(0.15, 1.82, 0, 1.69);
-  s.quadraticCurveTo(-0.15, 1.82, -0.26, 1.76);
-  s.quadraticCurveTo(-0.43, 1.62, -0.36, 1.4);
+  s.lineTo(0.36, 1.34);
+  s.quadraticCurveTo(0.49, 1.4, 0.49, 1.59);
+  s.quadraticCurveTo(0.49, 1.86, 0.22, 1.86);
+  s.quadraticCurveTo(0.08, 1.86, 0, 1.74);
+  s.quadraticCurveTo(-0.08, 1.86, -0.22, 1.86);
+  s.quadraticCurveTo(-0.49, 1.86, -0.49, 1.59);
+  s.quadraticCurveTo(-0.49, 1.4, -0.36, 1.34);
   s.lineTo(-0.235, 0.95);
   s.closePath();
-  const g = new T.ExtrudeGeometry(s, {
-    depth: 0.085,
+  const face = new T.ExtrudeGeometry(s, {
+    depth: 0.04,
     steps: 1,
     bevelEnabled: true,
     bevelSize: 0.018,
@@ -150,6 +258,30 @@ export function s85TimingCoverGeometry() {
     bevelSegments: 2,
     curveSegments: 16,
   });
+  const rim = s.clone(),
+    cavity = new T.Path();
+  // A deep, open-backed casting encloses the gears from the side as well as
+  // the front. The inset leaves real wall thickness and a rear seating land.
+  s.getPoints(24)
+    .reverse()
+    .forEach((p, i) => {
+      const x = p.x * 0.94,
+        y = 1 + (p.y - 1) * 0.97;
+      if (i === 0) cavity.moveTo(x, y);
+      else cavity.lineTo(x, y);
+    });
+  cavity.closePath();
+  rim.holes.push(cavity);
+  const walls = new T.ExtrudeGeometry(rim, {
+    depth: 0.2,
+    steps: 1,
+    bevelEnabled: false,
+    curveSegments: 16,
+  });
+  walls.translate(0, 0, 0.04);
+  const g = mergeGeometries([face, walls])!;
+  face.dispose();
+  walls.dispose();
   g.rotateY(Math.PI / 2);
   g.translate(-2.12, 0, 0);
   return g;

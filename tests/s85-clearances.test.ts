@@ -23,7 +23,7 @@ it("gives each collector side triangle physical, non-degenerate UVs", () => {
   g.dispose();
 });
 
-it("keeps the ten intake runners in the valley clear of the magnesium covers", () => {
+it("keeps the ten intake runners in the valley clear of the cast aluminum covers", () => {
   const model = new S85EngineModel();
   model.group.updateMatrixWorld(true);
   for (let i = 0; i < 10; i++) {
@@ -31,7 +31,7 @@ it("keeps the ten intake runners in the valley clear of the magnesium covers", (
       `S85 tuned intake runner ${i + 1}`,
     ) as T.Mesh<T.TubeGeometry>;
     const cover = model.group.getObjectByName(
-      `S85 magnesium cam cover bank ${i < 5 ? 1 : 2}`,
+      `S85 cast aluminum cam cover bank ${i < 5 ? 1 : 2}`,
     ) as T.Mesh;
     cover.geometry.computeBoundingBox();
     const bounds = cover.geometry.boundingBox!.clone().expandByScalar(0.105);
