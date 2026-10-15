@@ -7,7 +7,8 @@ import { EngineSynth } from "../src/audio/engine-audio.ts";
 const label = process.argv[2] ?? "after";
 if (!/^[a-z0-9-]+$/i.test(label)) throw new Error("Invalid capture label");
 const rate = 48000;
-const directory = "artifacts/audio-s85-reference";
+const directory =
+  process.env.S85_CAPTURE_DIRECTORY ?? "artifacts/audio-s85-reference";
 await fs.mkdir(directory, { recursive: true });
 const base = {
   engineId: "bmw-s85",
@@ -175,7 +176,7 @@ await fs.writeFile(
 if (label === "after") {
   // Equal-RMS A/B clips expose timbre changes independently of the new gain
   // staging. Both halves are our own procedural PCM, never reference media.
-  for (const name of ["3000", "7500", "rev-sweep"]) {
+  for (const name of ["idle", "3000", "7500", "rev-sweep"]) {
     try {
       const old = await fs.readFile(`${directory}/before-${name}.wav`);
       const current = await fs.readFile(`${directory}/after-${name}.wav`);
@@ -194,6 +195,17 @@ if (label === "after") {
       const a = channels(old),
         b = channels(current),
         gap = Math.round(rate * 0.35);
+      const crest = (clip) => {
+        let peak = 0;
+        for (let i = 0; i < clip.left.length; i++)
+          peak = Math.max(
+            peak,
+            Math.abs(clip.left[i]),
+            Math.abs(clip.right[i]),
+          );
+        return peak / Math.max(1e-6, clip.rms);
+      };
+      const matchedRms = Math.min(0.14, 0.94 / Math.max(crest(a), crest(b)));
       if (name === "rev-sweep") {
         for (const [clip, prefix] of [
           [a, "before"],
@@ -215,13 +227,30 @@ if (label === "after") {
           );
         }
       }
+      for (const [clip, prefix] of [
+        [a, "before"],
+        [b, "after"],
+      ]) {
+        const gain = matchedRms / Math.max(1e-6, clip.rms);
+        const left = clip.left.map((x) => x * gain),
+          right = clip.right.map((x) => x * gain);
+        if (
+          left.some((x) => Math.abs(x) > 0.98) ||
+          right.some((x) => Math.abs(x) > 0.98)
+        )
+          throw new Error("Level-matched clip would clip");
+        await fs.writeFile(
+          `${directory}/${prefix}-${name}-matched.wav`,
+          wav(left, right),
+        );
+      }
       const left = new Float32Array(a.left.length + gap + b.left.length),
         right = new Float32Array(left.length);
       for (const [clip, start] of [
         [a, 0],
         [b, a.left.length + gap],
       ]) {
-        const gain = 0.14 / Math.max(1e-6, clip.rms);
+        const gain = matchedRms / Math.max(1e-6, clip.rms);
         for (let i = 0; i < clip.left.length; i++) {
           left[start + i] = clip.left[i] * gain;
           right[start + i] = clip.right[i] * gain;

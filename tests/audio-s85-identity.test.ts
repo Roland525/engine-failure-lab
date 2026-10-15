@@ -102,3 +102,19 @@ it("opens the S85 induction spectrum with real load without relying on gain alon
   const loaded = spectrum({ ...base, rpm: 6000, throttle: 1, load: 1 });
   expect(loaded.highToLow).toBeGreaterThan(light.highToLow * 1.3);
 });
+
+it("keeps a steady healthy V10 cycle coherent instead of recoloring every firing", () => {
+  const { left, right } = pcm({ ...base, rpm: 7500, throttle: 1, load: 1 });
+  let error = 0,
+    energy = 0;
+  // 7500 RPM takes exactly 768 samples for 720 degrees at 48 kHz.
+  // Small turbulence remains; random pressure/formant changes must not smear
+  // the healthy engine's continuous pitch. This is not a BMW likeness score.
+  for (let i = 48000; i < left.length; i++) {
+    const value = (left[i] + right[i]) * 0.5;
+    const previous = (left[i - 768] + right[i - 768]) * 0.5;
+    error += (value - previous) ** 2;
+    energy += value ** 2;
+  }
+  expect(Math.sqrt(error / energy)).toBeLessThan(0.12);
+});
