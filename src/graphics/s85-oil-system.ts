@@ -134,7 +134,7 @@ export class S85OilSystem {
             s85BankAngle(failure.cylinder),
           )
           .add(new T.Vector3(0, 1.04, 0))
-      : new T.Vector3(-1.66, 0.85, -0.68);
+      : new T.Vector3(-2, 2.06, 0.92);
     const velocity = failure
       ? new T.Vector3(-0.12, 0.2, sign * 0.9)
       : new T.Vector3(0, -0.12, -0.08);
