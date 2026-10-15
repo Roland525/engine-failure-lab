@@ -37,7 +37,7 @@ export class ElectricalHardware {
       "other",
       this.group,
       "plastic",
-    );
+    ).name = "Battery case lid";
     b.box(
       [0.38, 0.18, 0.008],
       [-1.98, 0.55, 1.141],
@@ -112,6 +112,10 @@ export class ElectricalHardware {
     );
 
     this.batteryParts = [...this.group.children];
+    for (const part of this.batteryParts) {
+      if (part === this.battery || part.name === "Battery case lid")
+        part.userData.impactTarget = "battery";
+    }
     const starter = new T.Group();
     starter.name = "Cutaway electric starter motor";
     starter.position.set(1.46, 1.1, 0.79);

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="128" viewBox="0 0 512 128">
+  <rect width="512" height="128" rx="9" fill="#273132"/>
+  <rect x="10" y="10" width="492" height="108" rx="4" fill="none" stroke="#909e9d" stroke-width="2"/>
+  <text x="32" y="63" fill="#e3e8e4" font-family="Arial,sans-serif" font-size="40" font-weight="bold" letter-spacing="3">2.0 TURBO</text>
+  <text x="34" y="99" fill="#a7b7b4" font-family="Arial,sans-serif" font-size="20" letter-spacing="4">INLINE-4 / DOHC / 16V</text>
+</svg>

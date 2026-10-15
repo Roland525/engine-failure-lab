@@ -114,9 +114,9 @@ export function remasterHardware(
   pipe(
     "Compressor tangential outlet neck",
     [
-      [2.34, 1.69, 0.7],
-      [2.24, 1.55, 0.7],
-      [2.15, 1.58, 0.7],
+      [2.43, 1.76, 0.7],
+      [2.56, 1.59, 0.7],
+      [2.56, 1.42, 0.7],
     ],
     0.104,
     "turbo",
@@ -134,6 +134,16 @@ export function remasterHardware(
     true,
   );
   outlet.name = "Turbine exhaust outlet flange";
+  const reducer = b.mesh(b.geometry("turbine-outlet-reducer", () => new T.LatheGeometry([
+    [0.172, 0], [0.187, 0], [0.187, .035], [.122, .18], [.112, .18], [.157, .03], [.157, 0], [.172, 0],
+  ].map(([r,y]) => new T.Vector2(r,y)), 48)), [2.15, 1.95, 1.335], steel, "exhaust", b.root, "steel", true);
+  reducer.rotation.x = Math.PI/2;
+  reducer.name = "Turbine outlet conical reducer";
+  const inlet = b.mesh(b.geometry("compressor-inlet-neck", () => new T.LatheGeometry([
+    [.172, 0], [.18, 0], [.18, .08], [.153, .125], [.145, .125], [.164, .08], [.172, 0],
+  ].map(([r,y]) => new T.Vector2(r,y)), 48)), [2.15, 1.95, .49], aluminum, "turbo", b.root, "machined", true);
+  inlet.rotation.x = Math.PI/2;
+  inlet.name = "Compressor axial inlet neck";
   // Wastegate actuator cans have brackets reaching the cartridge.
   for (const x of [2.24]) {
     const bracket = b.box(
@@ -312,8 +322,8 @@ export function remasterHardware(
   // Cast cover raised lettering rails are attached to the cam humps.
   const plate = b.box(
     [0.68, 0.016, 0.19],
-    [0.75, 3.079, 0.4],
-    0x303933,
+    [0.75, 3.118, 0.4],
+    0xd4d3cc,
     "head",
     rig.cover,
     "painted",
@@ -322,6 +332,12 @@ export function remasterHardware(
     0.004,
   );
   plate.name = "Cam cover specification plate";
+  if (typeof document !== "undefined") {
+    const material=(plate.material as T.MeshStandardMaterial).clone();
+    const map=new T.TextureLoader().load("/assets/labels/engine-spec.svg");
+    map.colorSpace=T.SRGBColorSpace; map.anisotropy=4;
+    material.map=map; plate.material=material;
+  }
   // Rear extension houses the output bearing and seal; the exposed stub has a flange.
   const tailGeometry = b.geometry("gearbox-output-tail", () => {
     const g = new T.LatheGeometry(

@@ -29,6 +29,7 @@ export function connectedPipe(
     to: { component: to, point: points.at(-1) },
   };
   const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
+  const hot = zone === "exhaust";
   for (const [end, t] of [
     [points[0], 0],
     [points.at(-1)!, 1],
@@ -36,10 +37,14 @@ export function connectedPipe(
     const direction = curve.getTangent(t).normalize();
     const collar = b.mesh(
       b.geometry(
-        `hose-socket:${radius}`,
+        `hose-socket:${radius}:${hot}`,
         () =>
           new T.LatheGeometry(
-            [
+            (hot ? [
+              [radius + .002, -.045], [radius + .014, -.045],
+              [radius + .02, -.02], [radius + .02, .02],
+              [radius + .014, .045], [radius + .002, .045], [radius + .002, -.045],
+            ] : [
               [radius, -0.075],
               [radius + 0.014, -0.075],
               [radius + 0.02, -0.055],
@@ -47,26 +52,26 @@ export function connectedPipe(
               [radius + 0.014, 0.075],
               [radius, 0.075],
               [radius, -0.075],
-            ].map((p) => new T.Vector2(...(p as [number, number]))),
-            24,
+            ]).map((p) => new T.Vector2(...(p as [number, number]))),
+            48,
           ),
       ),
       end,
-      0x222c29,
+      hot ? 0x93978f : 0x222c29,
       zone,
       b.root,
-      "rubber",
+      hot ? "machined" : "rubber",
       true,
     );
     collar.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), direction);
     collar.name = `${name} socket ${t}`;
     collar.userData.connectionPipe = name;
     collar.userData.connectionEnd = t;
-    for (const offset of [-0.052, 0.052]) {
+    for (const offset of hot ? [0] : [-0.052, 0.052]) {
       const p = new T.Vector3(...end).addScaledVector(direction, offset);
       const band = b.ring(
-        radius + 0.021,
-        0.005,
+        radius + 0.025,
+        hot ? 0.007 : 0.005,
         p.toArray(),
         0xaab0a5,
         zone,

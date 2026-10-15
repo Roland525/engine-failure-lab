@@ -7,7 +7,9 @@ import { EngineModel } from "./engine-model";
 import { workshop } from "./workshop";
 import type { EngineState, View, Strike } from "../core/types";
 import { impactNames } from "../simulation/impacts";
-import { ExhaustPlume } from "./exhaust-plume";
+import { ExhaustPlume, ExhaustLeakPlumes } from "./exhaust-plume";
+import { ImpactFeedback, hammerOrientation } from "./impact-feedback";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
   temperatureForObject,
   visibleSurfaceHit,
@@ -46,7 +48,7 @@ export function assemblyCameraPosition(aspect: number) {
     });
   }
   const target = new T.Vector3(1, 1.6, 0),
-    direction = new T.Vector3(-3.8, 3.1, 9.2).normalize();
+    direction = new T.Vector3(-3.8, 2.2, 9.2).normalize();
   const right = new T.Vector3(0, 1, 0).cross(direction).normalize(),
     up = direction.clone().cross(right);
   const tangent = Math.tan((21 * Math.PI) / 180);
@@ -85,6 +87,9 @@ export class LabScene {
   private hoverPointer?: { x: number; y: number };
   private hoverAge = 0;
   private plume: ExhaustPlume;
+  private leakPlumes: ExhaustLeakPlumes;
+  private feedback: ImpactFeedback;
+  private disposed = false;
   private workshopGroup = new T.Group();
   private damageCamera?: DamageCamera;
   private targetPosition?: T.Vector3;
@@ -118,6 +123,20 @@ export class LabScene {
     const room = studioEnvironment();
     this.environment = pmrem.fromScene(room, 0.04);
     this.scene.environment = this.environment.texture;
+    new RGBELoader().load("/assets/lighting/studio_small_09_1k.hdr", (hdr) => {
+      if (this.disposed) { hdr.dispose(); return; }
+      const generator = new T.PMREMGenerator(this.renderer);
+      const previous = this.environment;
+      this.environment = generator.fromEquirectangular(hdr);
+      this.scene.environment = this.environment.texture;
+      this.damageCamera?.setEnvironment(this.environment.texture);
+      this.scene.environmentIntensity = .75;
+      // The inset shares the current reflection environment, too.
+      this.model.group.traverse((o) => { if (o instanceof T.Mesh) {
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true;
+      }});
+      hdr.dispose(); generator.dispose(); previous.dispose();
+    }, undefined, () => { /* Local procedural studio remains available if the asset cannot load. */ });
     room.traverse((o) => {
       if (o instanceof T.Mesh) {
         o.geometry.dispose();
@@ -152,6 +171,8 @@ export class LabScene {
     workshop(this.workshopGroup);
     this.scene.add(this.workshopGroup);
     this.scene.add(this.model.group);
+    this.feedback = new ImpactFeedback(this.model.zones);
+    this.scene.add(this.feedback.group);
     this.imageRenderer = new SceneRenderer(
       this.renderer,
       this.scene,
@@ -206,6 +227,7 @@ export class LabScene {
     this.plume = new ExhaustPlume(
       this.model.group.getObjectByName("Exhaust gas outlet")!,
     );
+    this.leakPlumes = new ExhaustLeakPlumes(this.model.zones);
     this.model.setView("Normal");
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
@@ -242,7 +264,11 @@ export class LabScene {
     this.controls.touches.ONE = active ? null : T.TOUCH.ROTATE;
     this.renderer.domElement.style.cursor = active ? "crosshair" : "grab";
     if (active) this.onTemperature?.(undefined);
-    if (!active) this.onImpactTarget?.("");
+    if (!active) {
+      this.onImpactTarget?.("");
+      this.hammerAge = 1;
+      this.hammer.visible = false;
+    }
   }
   private strikeFromHit(hit: T.Intersection): Strike | undefined {
     const object = hit.object as T.Mesh;
@@ -394,7 +420,7 @@ export class LabScene {
         const normal = new T.Vector3(...strike.normal).transformDirection(
           hit!.object.matrixWorld,
         );
-        this.hammerRest.setFromUnitVectors(new T.Vector3(0, 0, 1), normal);
+        this.hammerRest.copy(hammerOrientation(normal, new T.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion)));
         this.hammerContact.copy(hit!.point);
         this.hammerNormal.copy(normal);
         this.hammerAge = 0;
@@ -471,13 +497,13 @@ export class LabScene {
         .copy(this.hammerContact)
         .addScaledVector(
           this.hammerNormal,
-          0.065 + Math.sin((this.hammerAge / 0.42) * Math.PI) * 0.3,
+          0.15 + Math.sin((this.hammerAge / 0.42) * Math.PI) * 0.3,
         );
       this.hammer.quaternion
         .copy(this.hammerRest)
         .multiply(
           new T.Quaternion().setFromAxisAngle(
-            new T.Vector3(1, 0, 0),
+            new T.Vector3(0, 0, 1),
             -Math.sin((this.hammerAge / 0.42) * Math.PI) * 0.9,
           ),
         );
@@ -499,7 +525,9 @@ export class LabScene {
       this.shadowDirty = false;
     }
     this.damageCamera?.update(s, this.model);
-    this.plume.update(s);
+    this.plume.update(s, s.exhaust?.outletFraction ?? 1);
+    this.leakPlumes.update(s);
+    this.feedback.update(s);
     if (this.targetPosition && this.targetLook) {
       this.camera.position.lerp(this.targetPosition, 1 - Math.exp(-dt * 4));
       this.controls.target.lerp(this.targetLook, 1 - Math.exp(-dt * 4));
@@ -518,7 +546,10 @@ export class LabScene {
     this.damageCamera?.render(this.renderer, this.renderer.domElement);
   }
   dispose() {
+    this.disposed = true;
+    this.feedback.dispose();
     this.plume.dispose();
+    this.leakPlumes.dispose();
     this.imageRenderer.dispose();
     this.damageCamera?.dispose();
     this.model.damage.dispose();

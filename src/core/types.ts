@@ -100,6 +100,8 @@ export interface Failure {
   chain: string[];
 }
 export interface ExhaustState {
+  /** Fraction of total flow reaching the intact outlet; legacy snapshots assume 1. */
+  outletFraction?: number;
   flow: number;
   fuel: number;
   steam: number;
@@ -246,6 +248,10 @@ export interface TransmissionState {
   clutch?: number;
 }
 export type ImpactTarget =
+  | "starter"
+  | "battery"
+  | "intake"
+  | "exhaust"
   | "alternator"
   | "fan"
   | "oil"

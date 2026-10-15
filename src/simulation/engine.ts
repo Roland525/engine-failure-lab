@@ -17,7 +17,7 @@ import {
   mechanismChains,
   opensCrankcase,
 } from "./failure-pattern";
-import { stepElectrical } from "./electrical";
+import { stepElectrical, accessoryCondition } from "./electrical";
 import {
   freshTransmission,
   revMatchTarget,
@@ -583,7 +583,7 @@ export class Engine {
       : 0;
     const rpmRatio = s.rpm / 7000;
     const targetBoost = running
-      ? c.boost * clamp((s.rpm - 1700) / 2800) * this.throttle * s.health.turbo
+      ? c.boost * clamp((s.rpm - 1700) / 2800) * this.throttle * s.health.turbo * accessoryCondition(s, "intake")
       : 0;
     s.boost = approach(s.boost, targetBoost, 1.8, dt);
     const knock = clamp(
@@ -686,7 +686,7 @@ export class Engine {
       combustion,
       dt,
     );
-    const indicated = air.indicated * ignitionEfficiency(c);
+    const indicated = air.indicated * ignitionEfficiency(c) * (0.65 + 0.35 * accessoryCondition(s, "exhaust"));
     s.torque = running
       ? indicated - s.friction - air.pumping - air.accessory
       : 0;
@@ -908,8 +908,11 @@ export class Engine {
       if (s.transmission.faults.length) s.warnings.push("GEARBOX DAMAGE");
     }
     if (s.seized && starterEngaged) s.warnings.push("ENGINE SEIZED");
-    if (this.ignition && c.batteryConnected === false)
+    if (this.ignition && (c.batteryConnected === false || accessoryCondition(s, "battery") <= 0))
       s.warnings.push("BATTERY DISCONNECTED");
+    if (accessoryCondition(s, "starter") < .65) s.warnings.push("STARTER DAMAGE");
+    if (accessoryCondition(s, "intake") < .9) s.warnings.push("BOOST LEAK");
+    if (accessoryCondition(s, "exhaust") < .8) s.warnings.push("EXHAUST RESTRICTION");
     if (this.ignition && (s.batteryCharge ?? 100) < 25)
       s.warnings.push("LOW BATTERY");
     if (running && (s.batteryCurrent ?? 0) < -0.1)

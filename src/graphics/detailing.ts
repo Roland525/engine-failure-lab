@@ -1177,8 +1177,8 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     b.ring(0.175, 0.022, [0, 0, z], STEEL, "turbo", turbo, "machined", true);
   // Open inlet, bevel and backing plate expose the machined impeller.
   b.ring(
-    0.237,
-    0.047,
+    0.174,
+    0.015,
     [0, 0, -0.11],
     0xc6d0d3,
     "turbo",
@@ -1187,8 +1187,8 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     true,
   );
   b.ring(
-    0.27,
-    0.014,
+    0.183,
+    0.008,
     [0, 0, -0.145],
     0x829ba4,
     "turbo",
@@ -1197,7 +1197,7 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
     true,
   );
   const backing = b.cylinder(
-    0.224,
+    0.15,
     0.026,
     [0, 0, -0.065],
     0x3d535b,
@@ -1208,6 +1208,7 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
   );
   backing.rotation.x = Math.PI / 2;
   r.turboRotor.position.set(0, 0, -0.112);
+  r.turboRotor.scale.set(.69, .69, 1);
   turbo.add(r.turboRotor);
   const hub = b.cylinder(
     0.035,
@@ -1261,9 +1262,9 @@ export function buildInduction(b: AssemblyBuilder, r: EngineRig) {
   b.bolts(clampBolts, turbo, "turbo", true, [Math.PI / 2, 0, 0], 0.026);
   b.pipe(
     [
-      [2.15, 1.95, 1.34],
-      [2.15, 1.95, 1.62],
-      [2.73, 1.48, 1.4],
+      [2.15, 1.95, 1.51],
+      [2.15, 1.95, 1.83],
+      [2.73, 1.48, 1.9],
       [3.18, 0.87, 1.18],
     ],
     0.112,
@@ -1455,6 +1456,7 @@ export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
     true,
   );
   fanHub.rotation.z = Math.PI / 2;
+  fanHub.name = "Radiator fan rotating hub";
   const shape = new T.Shape();
   shape.moveTo(0.1, 0);
   shape.quadraticCurveTo(0.35, -0.17, 0.56, -0.09);
@@ -1494,6 +1496,10 @@ export function buildCooling(b: AssemblyBuilder, r: EngineRig) {
     blade.rotation.x = (i * Math.PI * 2) / 7;
     blade.name = `Cooling fan blade ${i + 1}`;
   }
+  // A contrasting tip makes the recorded phase legible even with seven similar blades.
+  const marker = b.box([.02, .047, .13], [.015, -.03, -.48], 0xc7b47a,
+    "coolant", r.fan, "painted", true, -1, .006);
+  marker.name = "Fan blade phase marker";
   b.pipe(
     [
       [-1.6, 2.38, -0.42],
