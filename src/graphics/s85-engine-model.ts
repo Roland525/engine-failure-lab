@@ -72,19 +72,19 @@ function pistonGeometry() {
       [0.23, 0.13],
       [0.25, -0.15],
       [0.277, -0.15],
-      [0.28, -0.07],
+      [0.2798, -0.07],
       [0.266, -0.07],
       [0.266, -0.05],
-      [0.28, -0.05],
-      [0.28, 0.01],
+      [0.2798, -0.05],
+      [0.2798, 0.01],
       [0.265, 0.01],
       [0.265, 0.029],
-      [0.28, 0.029],
-      [0.28, 0.065],
+      [0.2798, 0.029],
+      [0.2798, 0.065],
       [0.266, 0.065],
       [0.266, 0.083],
-      [0.28, 0.083],
-      [0.28, 0.155],
+      [0.2798, 0.083],
+      [0.2798, 0.155],
       [0.18, 0.155],
       [0.13, 0.13],
       [0, 0.13],
@@ -155,7 +155,7 @@ function bankCasting(depth = s85DeckHeight - 0.45, height = 0.45) {
   shape.closePath();
   for (let i = 0; i < 5; i++) {
     const hole = new T.Path();
-    hole.absarc(s85LocalX(i), 0, s85Bore / 2 + 0.001, 0, Math.PI * 2, true);
+    hole.absarc(s85LocalX(i), 0, s85Bore / 2, 0, Math.PI * 2, true);
     shape.holes.push(hole);
   }
   const g = new T.ExtrudeGeometry(shape, {
@@ -569,8 +569,8 @@ export class S85EngineModel {
           "s85-alusil-bore-surface",
           () =>
             new T.CylinderGeometry(
-              s85Bore / 2 + 0.001,
-              s85Bore / 2 + 0.001,
+              s85Bore / 2,
+              s85Bore / 2,
               s85DeckHeight - 0.45,
               48,
               1,
