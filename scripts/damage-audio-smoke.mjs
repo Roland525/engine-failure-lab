@@ -75,8 +75,9 @@ try {
   await page.locator('[data-action="conditions"]').click();
   await page
     .locator("#conditions-content summary")
-    .filter({ hasText: "Питание и неисправности" })
+    .filter({ hasText: "Неисправности" })
     .click();
+  await page.locator("#faults-gearbox > summary").click();
   await page.locator("#gearCondition").fill("0.05");
   await page.locator("#gearCondition").dispatchEvent("change");
   await page.waitForFunction(() =>
@@ -84,6 +85,8 @@ try {
   );
   await page.locator('[data-action="close-modal"]').click();
   await page.locator('[data-action="conditions"]').click();
+  await page.locator("#conditions-experiments > summary").click();
+  await page.locator("#experiments-gearbox > summary").click();
   await page
     .locator('[data-action="experiment"][data-value="gearboxBroken"]')
     .click();

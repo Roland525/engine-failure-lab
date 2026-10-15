@@ -1,26 +1,31 @@
 import { shifterMarkup } from "./shifter";
 import { dial, pedal, warningLamps } from "./instruments";
 
-export const faultControls = `<details class="advanced"><summary>Питание и неисправности</summary><div class="settings-grid">${[
-  ["batteryCharge", "Заряд аккумулятора", 100, 1, "%"],
-  ["spark", "Исправность зажигания", 100, 1, "%"],
-  ["coolantLeak", "Течь охлаждения", 1, 0.05, ""],
-  ["oilLeakRate", "Течь масла", 1, 0.05, ""],
-  ["airFilterRestriction", "Засор воздушного фильтра", 1, 0.05, ""],
-  ["gearboxOil", "Масло коробки", 3, 0.1, "л"],
-  ["gearboxLeak", "Течь коробки", 1, 0.05, ""],
-  ["damagedGear", "Передача для дефекта", 5, 1, ""],
-  ["gearCondition", "Состояние зубьев", 1, 0.05, ""],
-  ["gearboxBearingCondition", "Подшипники коробки", 1, 0.05, ""],
-  ["synchronizerCondition", "Механизм выбора", 1, 0.05, ""],
-]
-  .map(
-    ([id, label, max, step, unit]) =>
-      `<label class="setting"><span>${label}<small>${unit}</small></span><input id="${id}" data-setting="${id}" type="number" min="${id === "damagedGear" ? 1 : 0}" max="${max}" step="${step}"></label>`,
-  )
-  .join(
-    "",
-  )}<label class="setting"><span>Термостат</span><select id="thermostat" data-setting="thermostat"><option value="0">Исправен</option><option value="1">Заклинил открытым</option><option value="2">Заклинил закрытым</option></select></label><label class="setting toggle"><input id="batteryConnected" data-setting="batteryConnected" type="checkbox">Аккумулятор подключён</label><label class="setting toggle"><input id="alternator" data-setting="alternator" type="checkbox">Генератор работает</label></div><p class="footnote">Меняй условия на работающем моторе. Давление, плёнка, нагрев и износ реагируют со временем.</p></details>`;
+const faultInputs = (fields: [string, string, number, number, string][]) =>
+  fields
+    .map(
+      ([id, label, max, step, unit]) =>
+        `<label class="setting"><span>${label}<small>${unit}</small></span><input id="${id}" data-setting="${id}" type="number" min="${id === "damagedGear" ? 1 : 0}" max="${max}" step="${step}"></label>`,
+    )
+    .join("");
+export const faultControls = `<details id="conditions-faults" class="conditions-group" name="conditions-groups"><summary><span>Неисправности<small>Течи, питание и износ коробки</small></span></summary><div class="conditions-body"><details id="faults-engine" class="experiment-group" name="fault-groups"><summary>Питание и двигатель</summary><div class="settings-grid">${faultInputs(
+  [
+    ["batteryCharge", "Заряд аккумулятора", 100, 1, "%"],
+    ["spark", "Исправность зажигания", 100, 1, "%"],
+    ["coolantLeak", "Течь охлаждения", 1, 0.05, ""],
+    ["oilLeakRate", "Течь масла", 1, 0.05, ""],
+    ["airFilterRestriction", "Засор воздушного фильтра", 1, 0.05, ""],
+  ],
+)}<label class="setting"><span>Термостат</span><select id="thermostat" data-setting="thermostat"><option value="0">Исправен</option><option value="1">Заклинил открытым</option><option value="2">Заклинил закрытым</option></select></label><label class="setting toggle"><input id="batteryConnected" data-setting="batteryConnected" type="checkbox">Аккумулятор подключён</label><label class="setting toggle"><input id="alternator" data-setting="alternator" type="checkbox">Генератор работает</label></div></details><details id="faults-gearbox" class="experiment-group" name="fault-groups"><summary>Коробка передач</summary><div class="settings-grid">${faultInputs(
+  [
+    ["gearboxOil", "Масло коробки", 3, 0.1, "л"],
+    ["gearboxLeak", "Течь коробки", 1, 0.05, ""],
+    ["damagedGear", "Передача для дефекта", 5, 1, ""],
+    ["gearCondition", "Состояние зубьев", 1, 0.05, ""],
+    ["gearboxBearingCondition", "Подшипники коробки", 1, 0.05, ""],
+    ["synchronizerCondition", "Механизм выбора", 1, 0.05, ""],
+  ],
+)}</div></details><p class="footnote">Давление, смазка, нагрев и износ реагируют со временем.</p></div></details>`;
 
 export const cockpit = `<footer class="control-deck cockpit">
   <div class="cockpit-row">
