@@ -20,6 +20,8 @@ const read = () => page.evaluate(() => ({
   engine: auditLab.engine.setup.engineId ?? "i4-turbo",
   cylinders: auditLab.engine.state.cylinders.length,
   status: auditLab.engine.state.status,
+  renderedPistons: auditLab.scene.model.pistons.length,
+  renderedValves: auditLab.scene.model.valves.length,
   boost: auditLab.engine.state.boost,
   frames: auditLab.history.frames.length,
   parts: auditLab.engine.state.parts,
@@ -31,6 +33,8 @@ try {
   await page.locator("#engine-choice").selectOption("bmw-s85");
   await page.waitForFunction(() => auditLab.engine.state.cylinders.length === 10);
   assert.equal((await read()).engine, "bmw-s85");
+  assert.equal((await read()).renderedPistons, 10);
+  assert.equal((await read()).renderedValves, 40);
   assert.equal(await page.locator("[data-cylinder]").count(), 10);
   assert.equal(await page.locator("#part-turbo").isVisible(), false);
   await page.screenshot({ path: `${dir}/after-v10-desktop.png` });
@@ -49,6 +53,8 @@ try {
     await page.locator(`#part-${slot}`).selectOption(id);
     assert.equal((await read()).parts[slot], id);
   }
+  const notes = await page.locator(".part-note:visible").evaluateAll((nodes) => nodes.map((node) => ({ text: node.textContent, width: node.getBoundingClientRect().width, scroll: node.scrollWidth })));
+  assert(notes.every((note) => note.text && note.scroll <= note.width + 1), "Component descriptions must wrap inside drawer");
   await page.screenshot({ path: `${dir}/after-component-tuning.png` });
   await page.locator('[data-action="inspect-parts"]').click();
   await page.screenshot({ path: `${dir}/after-v10-internals.png` });
