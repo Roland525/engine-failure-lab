@@ -26,6 +26,7 @@ import {
 import { stepAirManagement } from "./air-management";
 import { stepThermalManagement } from "./thermal-management";
 import { lowOilPressure } from "../core/engine-readings";
+import { freshExhaust, ignitionEfficiency, stepExhaust } from "./exhaust";
 // Constant engine inertia in every gear; drivetrain reaction is a separate torque.
 const rpmPerTorqueSecond = 42;
 
@@ -113,7 +114,9 @@ export class Engine {
       headTemp: t,
       exhaustTemp: t,
       exhaustGasTemp: t,
+      exhaust: freshExhaust(),
       coolantLevel: this.setup.coolant,
+      coolantSpilled: 0,
       turboTemp: t,
       friction: 0,
       vibration: 0,
@@ -143,7 +146,7 @@ export class Engine {
       cylinders: Array.from({ length: 4 }, () => ({
         compression: 1,
         temp: t,
-        piston: 1,
+        piston: this.setup.pistonCondition ?? 1,
         rod: 1,
         bearing: 1,
         valve: 1,
@@ -153,7 +156,13 @@ export class Engine {
         bearingTemp: t,
         combustion: 0,
       })),
-      health: { crank: 1, turbo: 1, oilPump: 1, cooling: 1, headGasket: 1 },
+      health: {
+        crank: 1,
+        turbo: 1,
+        oilPump: 1,
+        cooling: 1,
+        headGasket: this.setup.gasketCondition ?? 1,
+      },
       warnings: [],
       faults: [],
     };
@@ -192,6 +201,12 @@ export class Engine {
       this.state.coolantLevel = clamp(patch.coolant, 0, 100);
     if (patch.batteryCharge !== undefined)
       this.state.batteryCharge = clamp(patch.batteryCharge, 0, 100);
+    if (patch.gasketCondition !== undefined)
+      this.state.health.headGasket = clamp(patch.gasketCondition);
+    if (patch.pistonCondition !== undefined)
+      this.state.cylinders.forEach((c) => {
+        c.piston = clamp(patch.pistonCondition!);
+      });
     if (
       patch.ambient !== undefined &&
       this.state.rpm === 0 &&
@@ -527,12 +542,15 @@ export class Engine {
     if (running) s.runningTime += dt;
     const oilSupply = clamp(s.oilLevel / 3.5),
       pump = c.oilPump ? factor(c, "pump") * s.health.oilPump : 0;
+    const previousCoolant = s.coolantLevel ?? c.coolant;
     s.coolantLevel = clamp(
       (s.coolantLevel ?? c.coolant) -
         clamp((c.coolantLeak ?? 0) + (s.impactLeaks?.coolant ?? 0)) * 0.7 * dt,
       0,
       100,
     );
+    s.coolantSpilled =
+      (s.coolantSpilled ?? 0) + previousCoolant - s.coolantLevel;
     const coolant = s.coolantLevel;
     const viscosity = clamp(
       oil.hot * Math.exp((85 - s.oilTemp) * 0.018),
@@ -570,11 +588,13 @@ export class Engine {
     s.boost = approach(s.boost, targetBoost, 1.8, dt);
     const knock = clamp(
       (s.boost - 1.1) * 0.42 +
+        Math.max(0, (c.ignitionTiming ?? 12) - 22) / 55 +
         Math.max(0, c.afr - 13.5) * 0.1 +
         Math.max(0, s.headTemp - 115) / 90,
     );
     s.overrunCut =
       running &&
+      !c.overrunFuel &&
       this.throttle < 0.015 &&
       s.rpm > (s.idleTargetRpm ?? 1200) + 450;
     const shiftTargetRpm = revMatchTarget(s);
@@ -666,7 +686,7 @@ export class Engine {
       combustion,
       dt,
     );
-    const indicated = air.indicated;
+    const indicated = air.indicated * ignitionEfficiency(c);
     s.torque = running
       ? indicated - s.friction - air.pumping - air.accessory
       : 0;
@@ -702,6 +722,7 @@ export class Engine {
           driveReaction * rpmPerTorqueSecond * dt,
       );
     s.peakRpm = Math.max(s.peakRpm, s.rpm);
+    const previousCycle = s.crankCycles ?? 0;
     const phase = s.angle + (s.rpm / 60) * Math.PI * 2 * dt;
     s.crankCycles = (s.crankCycles ?? 0) + Math.floor(phase / (Math.PI * 4));
     s.angle = phase % (Math.PI * 4);
@@ -726,6 +747,7 @@ export class Engine {
               this.throttle * 380 +
               s.boost * 90 +
               (c.afr - 12.8) * 20 -
+              Math.min(0, (c.ignitionTiming ?? 12) - 12) * 8 -
               c.ambient) *
               combustion
         : c.ambient,
@@ -747,6 +769,15 @@ export class Engine {
       0.1,
       dt,
     );
+    const previousAfterfire = s.exhaust?.afterfireSequence ?? 0;
+    stepExhaust(s, c, this.ignition, previousCycle, this.seed, dt);
+    if (
+      s.exhaust!.afterfireSequence > previousAfterfire &&
+      s.time - (this.warningTimes.get("EXHAUST EVENT") ?? -100) > 3
+    ) {
+      this.log("Прострел в выпуске: догорает несгоревшее топливо", "warning");
+      this.warningTimes.set("EXHAUST EVENT", s.time);
+    }
     s.oilQuality = clamp(
       s.oilQuality - Math.max(0, s.oilTemp - 125) * 0.00006 * dt,
       0.1,
@@ -884,6 +915,11 @@ export class Engine {
     if (running && (s.batteryCurrent ?? 0) < -0.1)
       s.warnings.push("CHARGING FAULT");
     if (running && (c.spark ?? 100) < 85) s.warnings.push("IGNITION MISFIRE");
+    if (running && (s.exhaust?.oil ?? 0) > 0.1) s.warnings.push("OIL BURNING");
+    if (running && (s.exhaust?.steam ?? 0) > 0.1)
+      s.warnings.push("COOLANT IN CYLINDERS");
+    if (running && (s.exhaust?.soot ?? 0) > 0.1)
+      s.warnings.push("RICH MIXTURE");
     if ((c.coolantLeak ?? 0) + (s.impactLeaks?.coolant ?? 0) > 0.05)
       s.warnings.push("COOLANT LEAK");
     if (running && driveCoupling(s).kind === "slipping")

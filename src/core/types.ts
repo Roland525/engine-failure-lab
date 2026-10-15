@@ -19,6 +19,14 @@ export interface Setup {
   batteryConnected?: boolean;
   alternator?: boolean;
   spark?: number;
+  /** Degrees BTDC; negative values fire after TDC. Legacy default: 12. */
+  ignitionTiming?: number;
+  /** Keep injection on lift-off for tuning experiments; default false. */
+  overrunFuel?: boolean;
+  gasketCondition?: number;
+  pistonCondition?: number;
+  /** Normalized internal turbo oil leakage, separate from external oil leaks. */
+  turboOilLeak?: number;
   coolantLeak?: number;
   oilLeakRate?: number;
   clutchHealth?: number;
@@ -91,7 +99,22 @@ export interface Failure {
   cause: string;
   chain: string[];
 }
+export interface ExhaustState {
+  flow: number;
+  fuel: number;
+  steam: number;
+  oil: number;
+  soot: number;
+  condensation: number;
+  oilBurned: number;
+  coolantBurned: number;
+  afterfireSequence: number;
+  afterfireTime: number;
+  afterfireStrength: number;
+}
 export interface EngineState {
+  /** Recorded gas composition, inventories and discrete exhaust combustion. */
+  exhaust?: ExhaustState;
   time: number;
   runningTime: number;
   tick: number;
@@ -153,6 +176,8 @@ export interface EngineState {
   exhaustGasTemp?: number;
   /** Runtime coolant inventory (%), separate from the configured fill. */
   coolantLevel?: number;
+  /** External coolant lost (%); excludes coolant consumed inside cylinders. */
+  coolantSpilled?: number;
   turboTemp: number;
   friction: number;
   vibration: number;

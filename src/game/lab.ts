@@ -393,7 +393,12 @@ export class Lab {
         this.ui.setView(value as View);
         break;
       case "camera":
-        if (value === "Starter" || value === "Transmission")
+        if (
+          value === "Starter" ||
+          value === "Transmission" ||
+          value === "Exhaust" ||
+          value === "Cooling"
+        )
           this.ui.closeModal();
         this.scene.preset(value!);
         break;

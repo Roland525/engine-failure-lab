@@ -207,27 +207,49 @@ export function buildExhaustDestination(b: AssemblyBuilder) {
   );
   outlet.rotation.z = Math.PI / 2;
   outlet.name = "Silencer outlet socket";
-  b.box(
-    [0.32, 0.065, 0.32],
-    [5.18, 0.2925, 1.18],
-    0x49534c,
-    "other",
+  const tip = b.mesh(
+    b.geometry(
+      "hollow-exhaust-tailpipe",
+      () =>
+        new T.LatheGeometry(
+          [
+            new T.Vector2(0.105, -0.14),
+            new T.Vector2(0.105, 0.12),
+            new T.Vector2(0.094, 0.12),
+            new T.Vector2(0.094, -0.14),
+            new T.Vector2(0.105, -0.14),
+          ],
+          32,
+        ),
+    ),
+    [4.88, 0.72, 2.32],
+    0x999d93,
+    "exhaust",
     b.root,
-    "painted",
+    "machined",
     true,
-  ).name = "Underfloor exhaust extraction flange";
+  );
+  tip.name = "Open exhaust tailpipe";
+  tip.quaternion.setFromUnitVectors(
+    new T.Vector3(0, 1, 0),
+    new T.Vector3(-0.4, 0.05, 0.915).normalize(),
+  );
+  const mouth = new T.Object3D();
+  mouth.name = "Exhaust gas outlet";
+  mouth.position.y = 0.12;
+  tip.add(mouth);
   connectedPipe(
     b,
-    "Silencer to underfloor extraction",
+    "Silencer to open tailpipe",
     [
       [4.82, 0.66, 1.18],
-      [5.05, 0.63, 1.18],
-      [5.18, 0.48, 1.18],
-      [5.18, 0.3, 1.18],
+      [5.12, 0.66, 1.35],
+      [5.08, 0.69, 1.87],
+      [4.93, 0.714, 2.2],
     ],
     0.093,
     "Silencer outlet socket",
-    "Underfloor exhaust extraction flange",
+    "Open exhaust tailpipe",
     "exhaust",
     "steel",
     0x545e55,

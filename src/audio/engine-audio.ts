@@ -54,6 +54,8 @@ export interface AudioFrame {
   pistonSlap?: number[];
   gearboxBearingDamage?: number;
   gearRotationHz?: number;
+  /** One simulation-owned exhaust combustion event; zero means no event. */
+  afterfire?: number;
 }
 
 /** Events belong to forward simulation time, rather than render frames. */
@@ -69,6 +71,7 @@ export class AudioTimeline {
   private hammerHighWater = 0;
   private boxFaults = new Set<string>();
   private rejectHighWater = -1;
+  private afterfireHighWater = 0;
 
   reset() {
     this.highWater = -1;
@@ -81,6 +84,7 @@ export class AudioTimeline {
     this.hammerHighWater = 0;
     this.boxFaults.clear();
     this.rejectHighWater = -1;
+    this.afterfireHighWater = 0;
   }
 
   update(
@@ -121,6 +125,18 @@ export class AudioTimeline {
     let shift = 0;
     const damageEvents: DamageSoundEvent[] = [];
     const canEmit = forward && this.highWater >= 0 && !paused && volume > 0;
+    const afterfireSequence = s.exhaust?.afterfireSequence ?? 0;
+    const afterfire =
+      canEmit &&
+      afterfireSequence > this.afterfireHighWater &&
+      s.time - (s.exhaust?.afterfireTime ?? -10) < 0.25
+        ? (s.exhaust?.afterfireStrength ?? 0)
+        : 0;
+    if (forward)
+      this.afterfireHighWater = Math.max(
+        this.afterfireHighWater,
+        afterfireSequence,
+      );
     if (forward) {
       const faults = s.transmission?.faults ?? [];
       for (const fault of faults) {
@@ -224,6 +240,8 @@ export class AudioTimeline {
       this.hammerHighWater = hit.id;
     }
     if (impact > 0 || damageEvents.length) this.eventUntil = s.time + 0.3;
+    if (afterfire > 0)
+      this.eventUntil = Math.max(this.eventUntil, s.time + 0.3);
     if (starterEdge) this.eventUntil = Math.max(this.eventUntil, s.time + 0.15);
     const rotating =
       s.rpm > 0 && !mechanical.seized && (s.status !== "CRANKING" || starter);
@@ -346,6 +364,7 @@ export class AudioTimeline {
       clutchSlip,
       shift,
       damageEvents: damageEvents.slice(-8),
+      afterfire,
       bearingKnock: s.cylinders.map((c) =>
         Math.max(0, Math.min(1, 1 - c.bearing)),
       ),
@@ -565,6 +584,10 @@ function createEngineSynth(sampleRate: number) {
           tailRemaining = 0.3;
         }
         if (next.shift) shiftClunk = next.shift;
+        if (next.afterfire && next.afterfire > 0) {
+          backfire = Math.max(backfire, next.afterfire * 1.4);
+          tailRemaining = 0.3;
+        }
       }
     },
     render(left: Float32Array, right: Float32Array) {
