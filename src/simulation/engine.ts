@@ -482,8 +482,7 @@ export class Engine {
     const ignitionPower =
       this.ignition &&
       c.batteryConnected !== false &&
-      ((c.alternator !== false && s.status === "RUNNING") ||
-        (s.batteryCharge ?? 100) > 0.3);
+      (s.batteryVoltage ?? 0) > 8;
     if (starterEngaged && !this.starterWasEngaged && s.status !== "RUNNING")
       s.startAttempts++;
     this.starterWasEngaged = starterEngaged;
@@ -882,7 +881,8 @@ export class Engine {
       s.warnings.push("BATTERY DISCONNECTED");
     if (this.ignition && (s.batteryCharge ?? 100) < 25)
       s.warnings.push("LOW BATTERY");
-    if (running && c.alternator === false) s.warnings.push("CHARGING FAULT");
+    if (running && (s.batteryCurrent ?? 0) < -0.1)
+      s.warnings.push("CHARGING FAULT");
     if (running && (c.spark ?? 100) < 85) s.warnings.push("IGNITION MISFIRE");
     if ((c.coolantLeak ?? 0) + (s.impactLeaks?.coolant ?? 0) > 0.05)
       s.warnings.push("COOLANT LEAK");

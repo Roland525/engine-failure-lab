@@ -2,6 +2,7 @@ import type { EngineState, Impact, Strike, FailureType } from "../core/types";
 import { clamp } from "../core/math";
 
 export const impactNames: Record<Strike["target"], string> = {
+  alternator: "Генератор",
   fan: "Вентилятор радиатора",
   oil: "Картер",
   coolant: "Радиатор / охлаждение",
@@ -59,7 +60,9 @@ export function applyStrike(
     strike.material ??
     (["oil", "coolant"].includes(strike.target)
       ? "thin"
-      : ["block", "head", "turbo", "gearbox"].includes(strike.target)
+      : ["block", "head", "turbo", "gearbox", "alternator"].includes(
+            strike.target,
+          )
         ? "cast"
         : "steel");
   const thin = material === "thin",

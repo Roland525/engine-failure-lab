@@ -946,6 +946,11 @@ export function buildTimingAndAccessories(b: AssemblyBuilder, r: EngineRig) {
   }
   gear(b, r, [-2.06, 1.04, 0], 0.231, 1, "bearing");
   gear(b, r, [-2.06, 1.27, -0.99], 0.11, 2.1);
+  const alternatorPulley = r.gears.at(-1)!.group;
+  alternatorPulley.name = "Alternator drive pulley";
+  alternatorPulley.traverse((part) => {
+    if (part instanceof T.Mesh) part.userData.impactTarget = "alternator";
+  });
   r.belts.push(
     new BeltDrive(
       b,

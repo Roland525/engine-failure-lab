@@ -52,6 +52,9 @@ export function refineMechanicalForms(b: AssemblyBuilder) {
   );
   if (alternator) {
     alternator.name = "Ventilated alternator assembly";
+    alternator.traverse((part) => {
+      if (part instanceof T.Mesh) part.userData.impactTarget = "alternator";
+    });
     const parts = alternator.children as T.Mesh[];
     const body = parts[0];
     body.rotation.set(0, 0, 0);

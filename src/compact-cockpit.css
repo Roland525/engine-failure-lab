@@ -38,6 +38,29 @@
   bottom: 6px;
   font-size: 10px;
 }
+.battery-flow {
+  position: absolute;
+  left: 132px;
+  right: 4px;
+  top: 19px;
+  font-size: 10px;
+  color: #d6e9dc;
+  white-space: nowrap;
+}
+[data-gauge="battery-voltage"][data-charging="false"] .battery-flow {
+  color: #ffb090;
+}
+@media (max-width: 1100px) {
+  #lab [data-gauge="battery-voltage"] > span {
+    display: none;
+  }
+  #lab .battery-flow {
+    left: 5px;
+    top: 3px;
+    right: 2px;
+    font-size: 8px;
+  }
+}
 .inventory-readings .reading {
   height: 18px;
 }
