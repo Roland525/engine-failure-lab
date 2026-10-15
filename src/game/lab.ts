@@ -14,6 +14,7 @@ import type { View, PartSlot } from "../core/types";
 import { clamp } from "../core/math";
 import { experiments } from "./experiments";
 import { tunes, gearboxTunes } from "../data/tuning";
+import { engineSetup, getEngineSpec } from "../data/engines";
 export class Lab {
   save = loadSave();
   engine = new Engine(this.save.setup, this.save.seed);
@@ -200,6 +201,21 @@ export class Lab {
   }
   private action(action: string, value?: string) {
     switch (action) {
+      case "engine": {
+        if (value !== "i4-turbo" && value !== "bmw-s85") break;
+        if (this.replay) {
+          this.ui.syncSetup(this.engine.setup);
+          this.ui.toast("Сначала выйди из повтора, чтобы сменить двигатель.");
+          break;
+        }
+        if (value === (this.engine.setup.engineId ?? "i4-turbo")) break;
+        this.engine = new Engine({ ...engineSetup(value), load: 0 }, this.engine.seed);
+        this.rebuild();
+        this.ui.syncSetup(this.engine.setup);
+        this.persist();
+        this.ui.toast(`${getEngineSpec(value).name} установлен. Новый опыт готов к запуску.`);
+        break;
+      }
       case "close-modal":
         this.ui.closeModal();
         this.menuOpen = false;
@@ -326,9 +342,11 @@ export class Lab {
       case "experiment": {
         const experiment = experiments[value ?? ""];
         if (!experiment) break;
+        const profile = getEngineSpec(this.engine.setup.engineId);
         this.engine.configure({
-          ...structuredClone(defaultSetup),
+          ...engineSetup(this.engine.setup.engineId),
           ...experiment.patch,
+          ...(profile.naturallyAspirated ? { boost: 0, turboOilLeak: 0 } : {}),
           load: 0,
         });
         this.rebuild();
@@ -357,17 +375,20 @@ export class Lab {
         this.ui.syncSetup(this.engine.setup);
         break;
       case "equip": {
+        if (this.replay) break;
         const p = parts.find((p) => p.id === value);
         if (p) {
-          this.engine.setup.parts[p.slot] = p.id;
+          if (p.slot === "turbo" && getEngineSpec(this.engine.setup.engineId).naturallyAspirated) break;
+          this.engine.configure({ parts: { ...this.engine.setup.parts, [p.slot]: p.id } });
           this.ui.syncSetup(this.engine.setup);
           this.persist();
         }
         break;
       }
       case "stock":
+        if (this.replay) break;
         if (Object.hasOwn(defaultSetup.parts, value!)) {
-          this.engine.setup.parts[value as PartSlot] = "stock";
+          this.engine.configure({ parts: { ...this.engine.setup.parts, [value as PartSlot]: "stock" } });
           this.ui.syncSetup(this.engine.setup);
           this.persist();
         }
@@ -391,6 +412,11 @@ export class Lab {
       case "view":
         this.scene.setView(value as View);
         this.ui.setView(value as View);
+        break;
+      case "inspect-parts":
+        this.ui.closeModal();
+        this.scene.setView("X-Ray");
+        this.ui.setView("X-Ray");
         break;
       case "camera":
         if (

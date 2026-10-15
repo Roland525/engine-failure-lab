@@ -234,7 +234,7 @@ export function workshop(scene: T.Scene | T.Group) {
   ctx.fillRect(0, 0, 1024, 256);
   ctx.fillStyle = "#b7bdb9";
   ctx.font = "bold 60px Arial";
-  ctx.fillText("I4 / 2.0 TURBO", 50, 115);
+  ctx.fillText("ENGINE FAILURE LAB", 50, 115);
   ctx.font = "28px Arial";
   ctx.fillStyle = "#8a918e";
   ctx.fillText("ENGINE TEST CELL 04", 52, 171);

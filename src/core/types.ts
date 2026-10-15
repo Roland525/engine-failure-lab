@@ -1,9 +1,13 @@
 export type Status = "OFF" | "CRANKING" | "RUNNING" | "STALLED" | "FAILED";
-export type OilGrade = "0W-20" | "5W-30" | "5W-40" | "10W-40" | "20W-50";
+export type OilGrade =
+  "0W-20" | "5W-30" | "5W-40" | "10W-40" | "20W-50" | "10W-60";
 export type View = "Normal" | "X-Ray" | "Thermal" | "Stress" | "Fluids";
 export type PartSlot =
   "rods" | "pistons" | "pump" | "radiator" | "turbo" | "springs";
+export type EngineId = "i4-turbo" | "bmw-s85";
 export interface Setup {
+  /** Optional in v1 saves; absent means the original turbo inline-four. */
+  engineId?: EngineId;
   limiter: number;
   boost: number;
   oil: number;
@@ -115,6 +119,10 @@ export interface ExhaustState {
   afterfireStrength: number;
 }
 export interface EngineState {
+  /** Captured engine identity; legacy replay frames default to i4-turbo. */
+  engineId?: EngineId;
+  /** Installed hardware captured independently in every replay frame. */
+  parts?: Setup["parts"];
   /** Recorded gas composition, inventories and discrete exhaust combustion. */
   exhaust?: ExhaustState;
   time: number;

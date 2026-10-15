@@ -337,6 +337,7 @@ export function remasterHardware(
     const map=new T.TextureLoader().load("/assets/labels/engine-spec.svg");
     map.colorSpace=T.SRGBColorSpace; map.anisotropy=4;
     material.map=map; plate.material=material;
+    plate.userData.ownedTexture=map;
   }
   // Rear extension houses the output bearing and seal; the exposed stub has a flange.
   const tailGeometry = b.geometry("gearbox-output-tail", () => {
