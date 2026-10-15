@@ -204,5 +204,12 @@ it("matches BMW's 98 mm bore spacing, 140.7 mm rod and 27.4 mm compression heigh
   expect(model.sleeves.every((o) => /Alusil cylinder bore/.test(o.name))).toBe(
     true,
   );
+  model.sleeves[0].geometry.computeBoundingBox();
+  const bore = model.sleeves[0].geometry.boundingBox!.getSize(new T.Vector3());
+  expect(bore.x).toBeCloseTo(0.56, 7);
+  expect(bore.z).toBeCloseTo(0.56, 7);
+  expect(piston.geometry.boundingBox!.getSize(new T.Vector3()).x).toBeLessThan(
+    bore.x,
+  );
   model.dispose();
 });

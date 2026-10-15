@@ -49,8 +49,8 @@ export class TuningVisuals {
               `forged-skirt-coating:${engineId}`,
               () =>
                 new T.CylinderGeometry(
-                  engineId === "bmw-s85" ? 0.2805 : 0.302,
-                  engineId === "bmw-s85" ? 0.2805 : 0.302,
+                  engineId === "bmw-s85" ? 0.2799 : 0.302,
+                  engineId === "bmw-s85" ? 0.2799 : 0.302,
                   0.11,
                   40,
                   1,
@@ -92,8 +92,8 @@ export class TuningVisuals {
               `ceramic-piston-skirt:${engineId}`,
               () =>
                 new T.CylinderGeometry(
-                  engineId === "bmw-s85" ? 0.2805 : 0.303,
-                  engineId === "bmw-s85" ? 0.2805 : 0.303,
+                  engineId === "bmw-s85" ? 0.2799 : 0.303,
+                  engineId === "bmw-s85" ? 0.2799 : 0.303,
                   0.16,
                   40,
                   1,
