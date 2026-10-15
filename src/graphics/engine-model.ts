@@ -157,6 +157,16 @@ export class EngineModel implements EngineRig {
       z.mesh.material = material;
     }
     this.damage = new ComponentDamage(this);
+    for (const z of this.zones) {
+      let part: T.Object3D | null = z.mesh;
+      while (part) {
+        if (part.name === "Cutaway electric starter motor") z.mesh.userData.impactTarget = "starter";
+        part = part.parent;
+      }
+      if (/12V starter battery|Battery lid|Battery case/i.test(z.mesh.name)) z.mesh.userData.impactTarget = "battery";
+      if (/Intake plenum|intake runner|Electronic throttle|Compressor outlet to|Intercooler outlet to|charge-air intercooler|Intercooler .*tank|reservoir mould/i.test(z.mesh.name)) z.mesh.userData.impactTarget = "intake";
+      if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
+    }
     this.impacts = new ImpactDamage(this.zones);
     this.impactLeaks = new ImpactLeaks(this.zones);
     this.group.add(this.impactLeaks.group);

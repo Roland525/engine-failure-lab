@@ -1,6 +1,23 @@
 import type { EngineState, Setup } from "../core/types";
 import { clamp } from "../core/math";
 
+/** Consequences reconstructed from the same recorded surface damage as the renderer. */
+export function accessoryCondition(
+  s: EngineState,
+  target: "starter" | "battery" | "intake" | "exhaust",
+) {
+  let loss = 0;
+  for (const hit of s.impacts ?? []) {
+    if (hit.target !== target) continue;
+    if (target === "battery") loss += hit.crack ? 1 : hit.depth / 0.18;
+    else if (target === "intake") loss += hit.crack ? 0.8 : hit.depth / 0.6;
+    else if (target === "exhaust")
+      loss += hit.depth / 0.32; // Dented passages restrict flow; a crack is not a plugged outlet.
+    else loss += hit.depth / 0.04 + (hit.crack ? 0.4 : 0);
+  }
+  return clamp(1 - loss);
+}
+
 /** Recorded physical impacts remain the single source of accessory damage. */
 export function alternatorCondition(s: EngineState) {
   let damage = 0;
@@ -23,11 +40,18 @@ export function stepElectrical(
   dt: number,
 ) {
   const charge = clamp(s.batteryCharge ?? c.batteryCharge ?? 100, 0, 100);
-  const connected = c.batteryConnected !== false;
+  const connected =
+    c.batteryConnected !== false && accessoryCondition(s, "battery") > 0;
   const running = s.status === "RUNNING";
   const available = clamp(charge / 55);
+  const starterCondition = accessoryCondition(s, "starter");
   const energized =
-    connected && charge > 0.3 && ignition && starter && s.status !== "RUNNING";
+    connected &&
+    charge > 0.3 &&
+    ignition &&
+    starter &&
+    s.status !== "RUNNING" &&
+    starterCondition > 0;
   const current = energized
     ? (s.seized ? 430 : 180 + clamp(cold, 0, 3) * 65) * available
     : 0;
@@ -70,5 +94,7 @@ export function stepElectrical(
     : 0;
   // 55Ah = 198000 A·s; integrate percent without speeding up the battery clock.
   s.batteryCharge = clamp(charge + (batteryCurrent * dt) / (55 * 36), 0, 100);
-  return energized ? available * clamp((s.batteryVoltage - 6) / 4.5) : 0;
+  return energized
+    ? available * clamp((s.batteryVoltage - 6) / 4.5) * starterCondition
+    : 0;
 }

@@ -140,6 +140,9 @@ export class DamageCamera {
       this.panel.hidden = true;
     };
   }
+  setEnvironment(environment: T.Texture) {
+    this.scene.environment = environment;
+  }
   update(s: EngineState, model: EngineModel) {
     if (s.time < this.lastTime) this.dismissed = "";
     this.lastTime = s.time;

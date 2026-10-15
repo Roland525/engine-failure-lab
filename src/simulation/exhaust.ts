@@ -1,7 +1,8 @@
-import type { EngineState, Setup, ExhaustState } from "../core/types";
+import type { EngineState, Setup, ExhaustState, Impact } from "../core/types";
 import { approach, clamp } from "../core/math";
 
 export const freshExhaust = (): ExhaustState => ({
+  outletFraction: 1,
   flow: 0,
   fuel: 0,
   steam: 0,
@@ -14,6 +15,25 @@ export const freshExhaust = (): ExhaustState => ({
   afterfireTime: -10,
   afterfireStrength: 0,
 });
+
+/** Union repeated contacts at the same rupture; renderers use these exact recorded mouths. */
+export function exhaustLeakSources(impacts: Impact[] = []) {
+  const holes: Impact[] = [];
+  for (let i = impacts.length - 1; i >= 0; i--) {
+    const hit = impacts[i];
+    if (hit.target !== "exhaust" || !hit.crack) continue;
+    if (
+      !holes.some(
+        (h) =>
+          h.mesh === hit.mesh &&
+          Math.hypot(...h.point.map((n, j) => n - hit.point[j])) <
+            Math.max(h.radius, hit.radius),
+      )
+    )
+      holes.push(hit);
+  }
+  return holes;
+}
 export const ignitionEfficiency = (c: Setup) =>
   clamp(
     1 -
@@ -38,6 +58,16 @@ export function stepExhaust(
   dt: number,
 ) {
   const x = (s.exhaust ??= freshExhaust());
+  x.outletFraction =
+    1 -
+    clamp(
+      exhaustLeakSources(s.impacts).reduce(
+        (sum, h) => sum + 0.22 + h.depth * 3,
+        0,
+      ),
+      0,
+      0.9,
+    );
   const running = s.status === "RUNNING" && !s.seized;
   const pumping = running
     ? clamp(s.rpm / 4500) * (0.25 + clamp(s.throttlePlate ?? s.throttle) * 0.75)

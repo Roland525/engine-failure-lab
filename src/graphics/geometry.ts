@@ -269,7 +269,7 @@ export class AssemblyBuilder {
     const curve = new T.CatmullRomCurve3(
       points.map((p) => new T.Vector3(...p)),
     );
-    const geometry = new T.TubeGeometry(curve, 48, radius, 12, false);
+    const geometry = new T.TubeGeometry(curve, 72, radius, 24, false);
     const uv = geometry.getAttribute("uv");
     for (let i = 0; i < uv.count; i++)
       uv.setXY(

@@ -2,6 +2,10 @@ import type { EngineState, Impact, Strike, FailureType } from "../core/types";
 import { clamp } from "../core/math";
 
 export const impactNames: Record<Strike["target"], string> = {
+  starter: "Стартер",
+  battery: "Аккумулятор",
+  intake: "Впуск / наддув",
+  exhaust: "Выпуск",
   alternator: "Генератор",
   fan: "Вентилятор радиатора",
   oil: "Картер",

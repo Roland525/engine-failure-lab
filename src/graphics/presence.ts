@@ -147,7 +147,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
   for (const z of [-0.4, 0.4]) {
     b.box(
       [2.6, 0.018, 0.08],
-      [0, 3.061, z],
+      [0, 3.099, z],
       0xb7bcb4,
       "head",
       rig.cover,
@@ -159,7 +159,7 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     for (let i = 0; i < 3; i++)
       b.box(
         [0.04, 0.02, 0.085],
-        [-1.13 + i * 0.09, 3.075, z],
+        [-1.13 + i * 0.09, 3.115, z],
         0xc5bfb0,
         "head",
         rig.cover,
@@ -198,61 +198,6 @@ export function refineCastings(b: AssemblyBuilder, rig: EngineRig) {
     for (const dx of [-0.17, 0.17])
       studs.push([-1.26 + i * 0.84 + dx, 2.39, 0.832]);
   b.bolts(studs, rig.head, "exhaust", true, [Math.PI / 2, 0, 0], 0.03);
-  // Pressed sheet with genuine ventilation slots and folded returns.
-  const shape = new T.Shape();
-  shape.moveTo(-1.07, -0.25);
-  shape.lineTo(1.07, -0.25);
-  shape.lineTo(1.07, 0.25);
-  shape.lineTo(-1.07, 0.25);
-  shape.closePath();
-  for (let i = 0; i < 6; i++) {
-    const x = -0.87 + i * 0.34,
-      hole = new T.Path();
-    hole.moveTo(x, -0.06);
-    hole.lineTo(x + 0.19, -0.06);
-    hole.lineTo(x + 0.19, 0.06);
-    hole.lineTo(x, 0.06);
-    hole.closePath();
-    shape.holes.push(hole);
-  }
-  const shield = new T.ExtrudeGeometry(shape, {
-    depth: 0.012,
-    bevelEnabled: false,
-  });
-  shield.rotateX(Math.PI / 2);
-  b.mesh(
-    shield,
-    [-0.35, 2.49, 1.08],
-    0x878985,
-    "exhaust",
-    b.root,
-    "steel",
-    true,
-  ).name = "Folded exhaust heat shield";
-  for (const z of [0.83, 1.33])
-    b.box(
-      [2.14, 0.055, 0.014],
-      [-0.35, 2.46, z],
-      0x858b80,
-      "exhaust",
-      b.root,
-      "steel",
-      true,
-      -1,
-      0.003,
-    ).name = "Heat shield folded return";
-  for (const x of [-1.34, 0.64]) {
-    b.box(
-      [0.055, 0.15, 0.055],
-      [x, 2.41, 0.85],
-      0x8b9083,
-      "exhaust",
-      b.root,
-      "steel",
-      true,
-    ).name = "Heat shield stand-off bracket";
-    b.bolts([[x, 2.51, 0.85]], b.root, "exhaust", true, [0, 0, 0], 0.025);
-  }
   // Visible cast mounting ears and rubber isolators at the lower crankcase.
   for (const x of [-1.2, 1.2])
     for (const z of [-0.63, 0.63]) {
