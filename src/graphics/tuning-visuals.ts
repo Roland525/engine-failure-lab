@@ -321,6 +321,7 @@ export class TuningVisuals {
       mesh.userData.tuningPart = ids[0];
       mesh.userData.tuningSlot = slot;
       mesh.visible = false;
+      mesh.castShadow = false;
     }
     this.variants.push({ slot, ids, meshes });
   }
