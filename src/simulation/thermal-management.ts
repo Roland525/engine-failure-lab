@@ -1,5 +1,6 @@
 import type { EngineState, Setup } from "../core/types";
 import { approach, clamp } from "../core/math";
+import { getEngineSpec } from "../data/engines";
 export function stepThermalManagement(
   s: EngineState,
   c: Setup,
@@ -7,6 +8,9 @@ export function stepThermalManagement(
   radiatorFactor: number,
   dt: number,
 ) {
+  const spec = getEngineSpec(s.engineId);
+  const thermalMass = spec.naturallyAspirated ? 1.8 : 1;
+  const coolingCapacity = spec.naturallyAspirated ? 2 : 1;
   const volume = clamp((s.coolantLevel ?? c.coolant) / 100) * s.health.cooling;
   const thermostatTarget =
     c.thermostat === 1
@@ -30,8 +34,12 @@ export function stepThermalManagement(
     fanEfficiency = clamp(fanEfficiency);
   }
   s.fanSpeed = approach(s.fanSpeed, fanOn ? fanEfficiency : 0, 3, dt);
-  const headExchange = (s.headTemp - s.coolantTemp) * 0.13 * volume;
-  s.headTemp += (heat - headExchange - (s.headTemp - c.ambient) * 0.0025) * dt;
+  const headExchange =
+    (s.headTemp - s.coolantTemp) * 0.13 * volume * coolingCapacity;
+  s.headTemp +=
+    ((heat - headExchange - (s.headTemp - c.ambient) * 0.0025 * thermalMass) *
+      dt) /
+    thermalMass;
   s.blockTemp = approach(
     s.blockTemp,
     Math.max(c.ambient, s.headTemp - 5),
@@ -63,16 +71,18 @@ export function stepThermalManagement(
     s.thermostatOpen *
     airflow *
     radiatorFactor *
-    volume;
+    volume *
+    coolingCapacity;
   s.coolantTemp +=
-    ((volume > 0 ? headExchange * 0.65 : 0) -
+    (((volume > 0 ? headExchange * 0.65 : 0) -
       radiatorLoss -
       (s.coolantTemp - c.ambient) * 0.0008) *
-    dt;
+      dt) /
+    coolingCapacity;
   s.oilTemp = approach(
     s.oilTemp,
     s.blockTemp + (heat > 0 ? 6 + Math.max(0, 1 - s.oilPressure) * 18 : 0),
-    0.014,
+    0.014 * (4.5 / spec.oilCapacity) * thermalMass,
     dt,
   );
 }
