@@ -156,6 +156,7 @@ export class LabUI {
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
     const profile = getEngineSpec(setup.engineId);
+    (this.el("oil") as HTMLInputElement).max = profile.naturallyAspirated ? "12" : "8";
     (this.el("engine-choice") as HTMLSelectElement).value = profile.id;
     this.text("engine-specification", `${profile.name} · ${profile.displacementLiters.toFixed(1)} л · ${profile.cylinderCount} цилиндров · ${profile.redline} RPM`);
     this.syncCylinders(profile.cylinderCount);
@@ -605,7 +606,7 @@ export class LabUI {
             ? `${worn.label} · ресурс ${Math.round(worn.health * 100)}%`
             : s.rpm > 400 && lubrication < 0.4
               ? "Недостаточная подача масла"
-              : `${s.cylinders.length} цилиндров · мотор исправен`,
+              : `${s.cylinders.length} ${s.cylinders.length === 4 ? "цилиндра" : "цилиндров"} · мотор исправен`,
     );
     this.text(
       "thermal-readout",
