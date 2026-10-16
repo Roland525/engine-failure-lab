@@ -9,8 +9,8 @@ export function stepThermalManagement(
   dt: number,
 ) {
   const spec = getEngineSpec(s.engineId);
-  const thermalMass = spec.naturallyAspirated ? 1.8 : 1;
-  const coolingCapacity = spec.naturallyAspirated ? 2 : 1;
+  const thermalMass = spec.thermalMass;
+  const coolingCapacity = spec.coolingCapacity;
   const volume = clamp((s.coolantLevel ?? c.coolant) / 100) * s.health.cooling;
   const thermostatTarget =
     c.thermostat === 1

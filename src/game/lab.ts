@@ -202,7 +202,7 @@ export class Lab {
   private action(action: string, value?: string) {
     switch (action) {
       case "engine": {
-        if (value !== "i4-turbo" && value !== "bmw-s85") break;
+        if (value !== "i4-turbo" && value !== "bmw-s85" && value !== "audi-ea837") break;
         if (this.replay) {
           this.ui.syncSetup(this.engine.setup);
           this.ui.toast("Сначала выйди из повтора, чтобы сменить двигатель.");
@@ -346,7 +346,9 @@ export class Lab {
         this.engine.configure({
           ...engineSetup(this.engine.setup.engineId),
           ...experiment.patch,
-          ...(profile.naturallyAspirated ? { boost: 0, turboOilLeak: 0 } : {}),
+          ...(profile.induction !== "turbo"
+            ? { boost: engineSetup(profile.id).boost, turboOilLeak: 0 }
+            : {}),
           load: 0,
         });
         this.rebuild();
@@ -378,7 +380,7 @@ export class Lab {
         if (this.replay) break;
         const p = parts.find((p) => p.id === value);
         if (p) {
-          if (p.slot === "turbo" && getEngineSpec(this.engine.setup.engineId).naturallyAspirated) break;
+          if (p.slot === "turbo" && getEngineSpec(this.engine.setup.engineId).induction !== "turbo") break;
           this.engine.configure({ parts: { ...this.engine.setup.parts, [p.slot]: p.id } });
           this.ui.syncSetup(this.engine.setup);
           this.persist();

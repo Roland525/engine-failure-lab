@@ -37,6 +37,18 @@ function latestFault(s: EngineState, match: (f: Failure) => boolean) {
 
 /** Private deformable sources preserve all ten mechanisms on rewind/repair.
  * Wear and final failures use the recorded cylinder health and failure pattern. */
+export interface BankDamageLayout {
+  name: string;
+  cylindersPerBank: number;
+  localX: (cylinder: number) => number;
+  rodLength: number;
+}
+const s85DamageLayout: BankDamageLayout = {
+  name: "S85",
+  cylindersPerBank: 5,
+  localX: s85LocalX,
+  rodLength: s85RodLength,
+};
 export class S85Damage {
   private parts: Part[] = [];
   private castings: {
@@ -53,7 +65,10 @@ export class S85Damage {
     bank: number;
     signature: string;
   }[] = [];
-  constructor(rig: DamageRig) {
+  constructor(
+    rig: DamageRig,
+    private layout: BankDamageLayout = s85DamageLayout,
+  ) {
     for (const kind of ["piston", "rod", "bearing", "valve"] as const) {
       const meshes =
         kind === "piston"
@@ -77,7 +92,7 @@ export class S85Damage {
     }
     for (let bank = 0; bank < 2; bank++) {
       const casting = rig.group.getObjectByName(
-        `S85 bored bank ${bank + 1} water jacket`,
+        `${layout.name} bored bank ${bank + 1} water jacket`,
       ) as T.Mesh;
       this.castings.push({
         mesh: casting,
@@ -86,7 +101,7 @@ export class S85Damage {
         signature: "",
       });
       const mesh = rig.group.getObjectByName(
-        `S85 multilayer gasket bank ${bank + 1}`,
+        `${layout.name} multilayer gasket bank ${bank + 1}`,
       ) as T.Mesh;
       this.gaskets.push({
         mesh,
@@ -114,7 +129,9 @@ export class S85Damage {
     for (const part of this.castings) {
       const f = latestFault(
           s,
-          (f) => opensCrankcase(f) && Math.floor(f.cylinder / 5) === part.bank,
+          (f) =>
+            opensCrankcase(f) &&
+            Math.floor(f.cylinder / this.layout.cylindersPerBank) === part.bank,
         ),
         active = f && s.time - f.time > 0.08,
         signature = active
@@ -134,7 +151,7 @@ export class S85Damage {
       if (active) {
         part.geometry = s85RupturedWall(
           part.base,
-          s85LocalX(f.cylinder),
+          this.layout.localX(f.cylinder),
           part.bank ? -1 : 1,
           failurePattern(f).seed,
         );
@@ -145,13 +162,14 @@ export class S85Damage {
       const f = latestFault(
           s,
           (f) =>
-            f.type === "gasket" && Math.floor(f.cylinder / 5) === part.bank,
+            f.type === "gasket" &&
+            Math.floor(f.cylinder / this.layout.cylindersPerBank) === part.bank,
         ),
         active =
           f &&
           f.type === "gasket" &&
           s.time >= f.time &&
-          Math.floor(f.cylinder / 5) === part.bank;
+          Math.floor(f.cylinder / this.layout.cylindersPerBank) === part.bank;
       const health = active ? s.health.headGasket : 1,
         amount = 1 - health,
         signature = `${Math.round(amount * 32)}:${active ? JSON.stringify(f.damage) : ""}`;
@@ -167,7 +185,7 @@ export class S85Damage {
       }
       const source = part.base.attributes.position,
         target = part.geometry.attributes.position,
-        x = s85LocalX(f.cylinder);
+        x = this.layout.localX(f.cylinder);
       for (let v = 0; v < source.count; v++) {
         const px = source.getX(v),
           py = source.getY(v),
@@ -256,7 +274,10 @@ export class S85Damage {
             x += Math.sin(y * 48) * amount * 0.014 * sector;
           }
         } else if (part.kind === "rod") {
-          const mid = Math.max(0, 1 - Math.abs(y) / (s85RodLength / 2));
+          const mid = Math.max(
+            0,
+            1 - Math.abs(y) / (this.layout.rodLength / 2),
+          );
           x += wear * 0.012 * mid;
           if (applies && pattern?.mechanism === "rod-fracture") {
             if (y > 0) {
@@ -269,7 +290,10 @@ export class S85Damage {
             if (Math.abs(y) < 0.055) x += noise * amount * 0.025;
           } else if (applies) {
             x +=
-              Math.sin(((y + s85RodLength / 2) / s85RodLength) * Math.PI) *
+              Math.sin(
+                ((y + this.layout.rodLength / 2) / this.layout.rodLength) *
+                  Math.PI,
+              ) *
               amount *
               0.16;
             z += mid * amount * 0.045;

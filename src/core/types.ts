@@ -4,7 +4,7 @@ export type OilGrade =
 export type View = "Normal" | "X-Ray" | "Thermal" | "Stress" | "Fluids";
 export type PartSlot =
   "rods" | "pistons" | "pump" | "radiator" | "turbo" | "springs";
-export type EngineId = "i4-turbo" | "bmw-s85";
+export type EngineId = "i4-turbo" | "bmw-s85" | "audi-ea837";
 export interface Setup {
   /** Optional in v1 saves; absent means the original turbo inline-four. */
   engineId?: EngineId;
@@ -178,6 +178,12 @@ export interface EngineState {
   fanRotorSpeed?: number;
   turboAngle?: number;
   turboRotorSpeed?: number;
+  /** Actual compressor rotor rpm; legacy/non-supercharged frames use 0. */
+  superchargerRpm?: number;
+  /** Actual compressor phase in radians, wrapped 2π; legacy default 0. */
+  superchargerAngle?: number;
+  /** Recirculation bypass: 0 closed, 1 fully open; legacy/non-Audi default 1. */
+  superchargerBypass?: number;
   oilTemp: number;
   coolantTemp: number;
   blockTemp: number;
@@ -256,6 +262,7 @@ export interface TransmissionState {
   clutch?: number;
 }
 export type ImpactTarget =
+  | "supercharger-belt"
   | "starter"
   | "battery"
   | "intake"

@@ -5,8 +5,9 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { DamageCamera } from "./damage-camera";
 import { EngineModel } from "./engine-model";
 import { S85EngineModel } from "./s85-engine-model";
+import { AudiEngineModel } from "./audi-engine-model";
 import { workshop } from "./workshop";
-import type { EngineState, View, Strike } from "../core/types";
+import type { EngineId, EngineState, View, Strike } from "../core/types";
 import { impactNames } from "../simulation/impacts";
 import { ExhaustPlume, ExhaustLeakPlumes } from "./exhaust-plume";
 import { ImpactFeedback, hammerOrientation } from "./impact-feedback";
@@ -31,12 +32,17 @@ export function renderPixelRatio(
 }
 
 const framingCache = new Map<string,T.Vector3[]>();
+type EngineAssembly = EngineModel | S85EngineModel | AudiEngineModel;
+function createEngineAssembly(engineId: string): EngineAssembly {
+  if (engineId === "audi-ea837") return new AudiEngineModel();
+  return engineId === "bmw-s85" ? new S85EngineModel() : new EngineModel();
+}
 export function assemblyCameraPosition(aspect: number, engineId = "i4-turbo") {
   // Fit actual connected hardware, including the low hoses and raised airbox.
   // Reuse the layout samples; changing aspect does not allocate another assembly.
   let framingPoints = framingCache.get(engineId);
   if (!framingPoints) {
-    const model = engineId === "bmw-s85" ? new S85EngineModel() : new EngineModel();
+    const model = createEngineAssembly(engineId);
     model.group.updateMatrixWorld(true);
     framingPoints = [];
     model.group.traverseVisible((object) => {
@@ -76,7 +82,7 @@ export class LabScene {
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(42, 1, 0.1, 100);
   controls: OrbitControls;
-  model: EngineModel | S85EngineModel = new EngineModel();
+  model: EngineAssembly = new EngineModel();
   onTemperature?: (surface: TemperatureHover | undefined) => void;
   onStrike?: (strike: Strike) => boolean;
   onImpactTarget?: (name: string) => void;
@@ -546,12 +552,12 @@ export class LabScene {
     this.damageCamera?.render(this.renderer, this.renderer.domElement);
   }
   /** Retire the prior rig's worker, effects and GPU resources on engine change. */
-  setEngine(engineId: "i4-turbo" | "bmw-s85") {
+  setEngine(engineId: EngineId) {
     if (this.model.engineId === engineId) return;
     const view = this.model.view;
     this.feedback.dispose(); this.plume.dispose(); this.leakPlumes.dispose();
     this.model.dispose();
-    this.model = engineId === "bmw-s85" ? new S85EngineModel() : new EngineModel();
+    this.model = createEngineAssembly(engineId);
     this.scene.add(this.model.group);
     this.feedback = new ImpactFeedback(this.model.zones);
     this.scene.add(this.feedback.group);

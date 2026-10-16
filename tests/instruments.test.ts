@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { Engine } from "../src/simulation/engine";
-import { dashboardState, gaugeAngle } from "../src/ui/instruments";
+import {
+  dashboardState,
+  gaugeAngle,
+  tachometerScale,
+} from "../src/ui/instruments";
+import { engineSetup } from "../src/data/engines";
+
+it("marks the Audi bench limiter rather than its rated-power RPM", () => {
+  const scale = tachometerScale(engineSetup("audi-ea837"));
+  expect(scale.redline).toBe(7000);
+  expect(scale.maximum).toBeGreaterThan(scale.redline);
+});
 
 describe("instruments reflect actual power and faults", () => {
   it("clamps the needle at dial ends and handles invalid input", () => {

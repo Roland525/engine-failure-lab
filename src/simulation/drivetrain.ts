@@ -53,9 +53,7 @@ export function stepDrivetrain(
   const reactionToAcceleration = (ratio * 0.92) / (0.31 * 1400);
   // This inverse inertia must match the crank's response in Engine.step.
   // Otherwise static clutch friction creates artificial slip every step.
-  const rpmPerTorqueSecond = getEngineSpec(s.engineId).naturallyAspirated
-    ? 42 / 1.8
-    : 42;
+  const rpmPerTorqueSecond = 42 / getEngineSpec(s.engineId).inertiaScale;
   const holdingTorque =
     (slipRpm / Math.max(dt, 1e-5) +
       freeEngineTorque * rpmPerTorqueSecond +

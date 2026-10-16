@@ -1,3 +1,4 @@
+import { audiRodLength, audiCompressionHeight } from "./audi-layout";
 import { s85CompressionHeight, s85RodLength } from "./s85-layout";
 import * as T from "three";
 import type { EngineState } from "../core/types";
@@ -34,7 +35,11 @@ export class TuningVisuals {
             0.017,
             [
               0,
-              engineId === "bmw-s85" ? s85CompressionHeight - 0.0085 : 0.16,
+              engineId === "audi-ea837"
+                ? audiCompressionHeight - 0.0085
+                : engineId === "bmw-s85"
+                  ? s85CompressionHeight - 0.0085
+                  : 0.16,
               0,
             ],
             0xd5d4c3,
@@ -49,8 +54,8 @@ export class TuningVisuals {
               `forged-skirt-coating:${engineId}`,
               () =>
                 new T.CylinderGeometry(
-                  engineId === "bmw-s85" ? 0.2799 : 0.302,
-                  engineId === "bmw-s85" ? 0.2799 : 0.302,
+                  engineId !== "i4-turbo" ? 0.2799 : 0.302,
+                  engineId !== "i4-turbo" ? 0.2799 : 0.302,
                   0.11,
                   40,
                   1,
@@ -77,7 +82,11 @@ export class TuningVisuals {
             0.016,
             [
               0,
-              engineId === "bmw-s85" ? s85CompressionHeight - 0.008 : 0.168,
+              engineId === "audi-ea837"
+                ? audiCompressionHeight - 0.008
+                : engineId === "bmw-s85"
+                  ? s85CompressionHeight - 0.008
+                  : 0.168,
               0,
             ],
             0xb7aa86,
@@ -92,8 +101,8 @@ export class TuningVisuals {
               `ceramic-piston-skirt:${engineId}`,
               () =>
                 new T.CylinderGeometry(
-                  engineId === "bmw-s85" ? 0.2799 : 0.303,
-                  engineId === "bmw-s85" ? 0.2799 : 0.303,
+                  engineId !== "i4-turbo" ? 0.2799 : 0.303,
+                  engineId !== "i4-turbo" ? 0.2799 : 0.303,
                   0.16,
                   40,
                   1,
@@ -125,7 +134,11 @@ export class TuningVisuals {
               b.box(
                 [
                   width,
-                  engineId === "bmw-s85" ? s85RodLength - 0.22 : 0.5,
+                  engineId === "audi-ea837"
+                    ? audiRodLength - 0.22
+                    : engineId === "bmw-s85"
+                      ? s85RodLength - 0.22
+                      : 0.5,
                   0.016,
                 ],
                 [0, 0, sign * 0.062],
@@ -194,9 +207,11 @@ export class TuningVisuals {
     }
     const pump =
       rig.group.getObjectByName(
-        engineId === "bmw-s85"
-          ? "S85 variable-volume oil pump housing"
-          : "Oil pump housing",
+        engineId === "audi-ea837"
+          ? "EA837 oil pump housing"
+          : engineId === "bmw-s85"
+            ? "S85 variable-volume oil pump housing"
+            : "Oil pump housing",
       ) ?? rig.group.getObjectByName("Oil pump body");
     const pumpPoint: Point =
       engineId === "bmw-s85" ? [-2.12, 0.73, 0.1] : [-1.97, 0.82, 0.35];
@@ -245,7 +260,11 @@ export class TuningVisuals {
       );
     }
     const rad = rig.group.getObjectByName(
-      engineId === "bmw-s85" ? "S85 aluminum radiator" : "Aluminum radiator",
+      engineId === "audi-ea837"
+        ? "EA837 aluminum radiator"
+        : engineId === "bmw-s85"
+          ? "S85 aluminum radiator"
+          : "Aluminum radiator",
     );
     if (rad)
       for (const [id, thickness, color] of [
@@ -269,7 +288,8 @@ export class TuningVisuals {
               false,
             );
             core.userData.temperatureSystem = "radiator";
-            core.userData.impactTarget = "radiator";
+            core.userData.impactTarget =
+              engineId === "audi-ea837" ? "coolant" : "radiator";
             const fins: T.BufferGeometry[] = [];
             for (let k = 0; k < 42; k++) {
               const g = new T.BoxGeometry(thickness + 0.02, 0.008, 1.5);
