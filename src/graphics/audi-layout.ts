@@ -77,3 +77,42 @@ export function audiRotorGeometry(side: number) {
   g.computeVertexNormals();
   return g;
 }
+
+/** A closed rectangular multi-rib belt section, with its real width along X.
+ * Centreline lives outside both pulley radii; no round rubber rope. */
+export function audiBeltGeometry(points: [number, number, number][]) {
+  const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
+  const positions: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [],
+    steps = 160;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps,
+      p = curve.getPointAt(t),
+      tangent = curve.getTangentAt(t),
+      radial = new T.Vector3(0, -tangent.z, tangent.y).normalize();
+    for (const [axial, depth] of [
+      [-0.034, -0.004],
+      [0.034, -0.004],
+      [0.034, 0.004],
+      [-0.034, 0.004],
+    ]) {
+      const v = p.clone().addScaledVector(radial, depth);
+      v.x += axial;
+      positions.push(v.x, v.y, v.z);
+      uv.push(t * curve.getLength(), axial + 0.034);
+    }
+    if (i < steps)
+      for (let j = 0; j < 4; j++) {
+        const a = i * 4 + j,
+          b = i * 4 + ((j + 1) % 4);
+        indices.push(a, b, b + 4, a, b + 4, a + 4);
+      }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}

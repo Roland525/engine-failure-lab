@@ -288,7 +288,8 @@ export class TuningVisuals {
               false,
             );
             core.userData.temperatureSystem = "radiator";
-            core.userData.impactTarget = "radiator";
+            core.userData.impactTarget =
+              engineId === "audi-ea837" ? "coolant" : "radiator";
             const fins: T.BufferGeometry[] = [];
             for (let k = 0; k < 42; k++) {
               const g = new T.BoxGeometry(thickness + 0.02, 0.008, 1.5);
