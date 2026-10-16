@@ -3,6 +3,7 @@ import { getEngineSpec } from "../data/engines";
 import { clamp } from "../core/math";
 
 export const impactNames: Record<Strike["target"], string> = {
+  "supercharger-belt": "Ремень компрессора",
   starter: "Стартер",
   battery: "Аккумулятор",
   intake: "Впуск / наддув",
@@ -32,7 +33,9 @@ export function applyStrike(
   if (
     !Object.hasOwn(impactNames, strike.target) ||
     (strike.target === "turbo" &&
-      getEngineSpec(s.engineId).naturallyAspirated) ||
+      getEngineSpec(s.engineId).induction !== "turbo") ||
+    (strike.target === "supercharger-belt" &&
+      getEngineSpec(s.engineId).induction !== "supercharger") ||
     !Number.isInteger(strike.mesh) ||
     strike.mesh < 0 ||
     strike.mesh > 10000 ||
