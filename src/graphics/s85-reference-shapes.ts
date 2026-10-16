@@ -7,11 +7,72 @@ import {
   s85HeadGap,
 } from "./s85-layout";
 import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { loftCasting } from "./manufactured-castings";
 import {
   mergeGeometries,
   toCreasedNormals,
 } from "three/addons/utils/BufferGeometryUtils.js";
+
+/** Hollow lower crankcase joins both bank feet to the bedplate. The previous
+ * shallow box left a real external window around the moving rods. Keep the
+ * original mesh origin so saved mesh-local hammer points remain meaningful. */
+export function s85CrankcaseGeometry() {
+  const from = -1.94,
+    to = 1.76 - s85Shortening;
+  const skirt = new T.Shape();
+  skirt.moveTo(0.63, 1.11);
+  skirt.quadraticCurveTo(0.65, 1.02, 0.57, 0.91);
+  skirt.lineTo(0.49, 0.64);
+  skirt.lineTo(0.43, 0.64);
+  skirt.lineTo(0.51, 0.94);
+  skirt.quadraticCurveTo(0.59, 1.02, 0.58, 1.11);
+  skirt.closePath();
+  const extrude = (shape: T.Shape, x: number, length: number) => {
+    const geometry = new T.ExtrudeGeometry(shape, {
+      depth: length,
+      bevelEnabled: false,
+      curveSegments: 16,
+    });
+    geometry.rotateY(Math.PI / 2);
+    geometry.translate(x, 0, 0);
+    return geometry;
+  };
+  const opposite = new T.Shape(
+    skirt
+      .getPoints(16)
+      .map((p) => new T.Vector2(-p.x, p.y))
+      .reverse(),
+  );
+  const parts: T.BufferGeometry[] = [
+    extrude(skirt, from, to - from),
+    extrude(opposite, from, to - from),
+  ];
+  // End bulkheads carry the crank seals, with real shaft apertures. They stay
+  // outside the first/last bore and never fill the rotating internal volume.
+  const end = new T.Shape();
+  end.moveTo(-0.49, 0.64);
+  end.lineTo(-0.64, 1.08);
+  end.lineTo(-0.36, 1.54);
+  end.quadraticCurveTo(0, 1.79, 0.36, 1.54);
+  end.lineTo(0.64, 1.08);
+  end.lineTo(0.49, 0.64);
+  end.closePath();
+  const shaft = new T.Path();
+  shaft.absarc(0, 1.04, 0.115, 0, Math.PI * 2, true);
+  end.holes.push(shaft);
+  parts.push(extrude(end, from, 0.065), extrude(end, to - 0.065, 0.065));
+  for (let i = 0; i < 6; i++)
+    for (const sign of [-1, 1]) {
+      const rib = new RoundedBoxGeometry(0.045, 0.17, 0.065, 1, 0.009);
+      rib.translate(-1.78 + i * ((to - from - 0.32) / 5), 0.98, sign * 0.595);
+      parts.push(rib);
+    }
+  const result = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  result.translate(0.04 + s85Shortening / 2, -0.75, 0);
+  return toCreasedNormals(result, Math.PI / 6);
+}
 
 /** Casting outline follows the factory head's scalloped port flanges and
  * narrowed end lands (BMW P0015139). Outer dimensions and shallow chambers
@@ -98,16 +159,48 @@ export function s85SumpGeometry() {
   s.lineTo(-1.76, 0.49);
   s.quadraticCurveTo(-1.88, 0.49, -1.88, 0.61);
   s.closePath();
-  const g = new T.ExtrudeGeometry(s, {
-    depth: 0.96,
-    bevelEnabled: true,
-    bevelSize: 0.018,
-    bevelThickness: 0.018,
-    bevelSegments: 2,
-    curveSegments: 12,
-  });
-  g.translate(0, 0, -0.48);
-  return g;
+  // Hollow open-top pan: the old solid extrusion capped the oil reservoir
+  // through the lowest crank sweep. Side walls retain the original silhouette.
+  const floor = new T.Shape();
+  floor.moveTo(-1.88, 0.68);
+  floor.lineTo(-1.88, 0.61);
+  floor.quadraticCurveTo(-1.88, 0.49, -1.76, 0.49);
+  floor.lineTo(-0.94, 0.49);
+  floor.lineTo(-0.79, 0.39);
+  floor.quadraticCurveTo(-0.72, 0.28, -0.55, 0.28);
+  floor.lineTo(rear - 0.12, 0.28);
+  floor.quadraticCurveTo(rear, 0.29, rear, 0.36);
+  floor.lineTo(rear, 0.68);
+  floor.lineTo(rear - 0.05, 0.68);
+  floor.lineTo(rear - 0.05, 0.38);
+  floor.quadraticCurveTo(rear - 0.05, 0.34, rear - 0.12, 0.33);
+  floor.lineTo(-0.55, 0.33);
+  floor.quadraticCurveTo(-0.68, 0.33, -0.75, 0.43);
+  floor.lineTo(-0.91, 0.54);
+  floor.lineTo(-1.74, 0.54);
+  floor.quadraticCurveTo(-1.83, 0.54, -1.83, 0.61);
+  floor.lineTo(-1.83, 0.68);
+  floor.closePath();
+  const extrude = (profile: T.Shape, depth: number, z: number) => {
+    const g = new T.ExtrudeGeometry(profile, {
+      depth,
+      bevelEnabled: true,
+      bevelSize: 0.006,
+      bevelThickness: 0.006,
+      bevelSegments: 2,
+      curveSegments: 16,
+    });
+    g.translate(0, 0, z);
+    return g;
+  };
+  const parts = [
+    extrude(floor, 0.96, -0.48),
+    extrude(s, 0.04, -0.48),
+    extrude(s, 0.04, 0.44),
+  ];
+  const result = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return toCreasedNormals(result, Math.PI / 6);
 }
 
 /** Shared plan perimeter used by the shell, its rolled seam and retaining
@@ -143,9 +236,9 @@ export function s85AirCollectorGeometry() {
           x = plan.x,
           z = plan.z;
         const dome =
-            0.19 +
-            0.075 * Math.sin(v * Math.PI) +
-            0.045 * Math.sin(u * Math.PI) -
+            0.225 +
+            0.105 * Math.sin(v * Math.PI) +
+            0.065 * Math.sin(u * Math.PI) -
             0.045 * (Math.exp(-u * 45) + Math.exp(-(1 - u) * 45)) -
             0.055 * Math.pow(v, 16),
           y = top ? dome : 0.015;

@@ -1,6 +1,10 @@
 import * as T from "three";
-import { applyEngineSurfaces } from "./engine-surfaces";
+import {
+  applyEngineSurfaces,
+  applyS85SurfaceResponse,
+} from "./engine-surfaces";
 import { addEngineDressing } from "./engine-dressing";
+import { s85EmblemGeometry } from "./s85-emblem";
 import type { EngineState, View } from "../core/types";
 import { AssemblyBuilder, type Point } from "./geometry";
 import { buildExhaustDestination, connectedPipe } from "./assembly-connections";
@@ -19,6 +23,7 @@ import {
   s85TimingCoverGeometry,
   s85HeadGeometry,
   s85SumpGeometry,
+  s85CrankcaseGeometry,
 } from "./s85-reference-shapes";
 import {
   addS85BankDetail,
@@ -59,7 +64,6 @@ export function s85CylinderPoint(cylinder: number, height = 1.05) {
   );
 }
 const alloy = 0xa5adb1,
-  black = 0x20282c,
   steel = 0x7d8b8e;
 
 function merge(parts: T.BufferGeometry[]) {
@@ -252,6 +256,7 @@ export class S85EngineModel {
     this.selectionHalo.visible = false;
     this.group.add(this.selectionHalo);
     applyEngineSurfaces(this.zones);
+    applyS85SurfaceResponse(this.zones);
     this.setView("Normal");
   }
 
@@ -346,8 +351,8 @@ export class S85EngineModel {
         0.03,
       );
     }
-    b.box(
-      [3.88 - s85Shortening, 0.22, 0.94],
+    b.mesh(
+      b.geometry("s85-hollow-deep-skirt-crankcase", s85CrankcaseGeometry),
       [-0.04 - s85Shortening / 2, 0.75, 0],
       0x8a9697,
       "block",
@@ -355,7 +360,6 @@ export class S85EngineModel {
       "cast",
       true,
       -1,
-      0.06,
       false,
     ).name = "S85 deep skirt bedplate";
     b.mesh(
@@ -437,24 +441,18 @@ export class S85EngineModel {
     const lid = b.mesh(
       b.geometry("s85-contoured-cast aluminum-cover", s85CamCoverGeometry),
       [0, 1.63, 0],
-      black,
+      0xa5adb1,
       "head",
       cover,
-      "painted",
+      "cast",
       true,
       -1,
       false,
     );
     lid.name = `S85 cast aluminum cam cover bank ${bank + 1}`;
     lid.userData.impactMaterial = "cast";
-    // Textured coating on cast aluminum is matte, rather than the glossy painted
-    // finish used for body panels. Preserve it when diagnostics restore PBR.
-    const coating = lid.material as T.MeshPhysicalMaterial;
-    coating.roughness = 0.68;
-    coating.clearcoat = 0.03;
-    coating.clearcoatRoughness = 0.7;
-    coating.userData.baseClearcoat = coating.clearcoat;
-    b.zones.find((zone) => zone.mesh === lid)!.roughness = coating.roughness;
+    // Factory complete-engine photograph: exposed silver casting around the
+    // black central coil carrier, distinct from the black composite collectors.
     b.pipe(
       [
         [s85ShellX(-1.68), 1.75, 0.27],
@@ -899,10 +897,11 @@ export class S85EngineModel {
         ? document.createElement("canvas")
         : undefined;
     if (!canvas) return;
-    canvas.width = 256;
-    canvas.height = 128;
+    canvas.width = 512;
+    canvas.height = 256;
     const context = canvas.getContext("2d");
     if (!context) return;
+    context.scale(2, 2);
     context.clearRect(0, 0, 256, 128);
     if (bank === 0)
       for (const [k, color] of ["#75bfe8", "#2750a9", "#d14950"].entries()) {
@@ -920,16 +919,21 @@ export class S85EngineModel {
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     const badge = new T.Mesh(
-      new T.PlaneGeometry(0.43, 0.17),
+      s85EmblemGeometry(
+        parent.getObjectByName(
+          `S85 bank ${bank + 1} intake air collector`,
+        ) as T.Mesh,
+        bank,
+      ),
       new T.MeshStandardMaterial({
         map: texture,
         transparent: true,
-        metalness: 0.2,
-        roughness: 0.45,
+        metalness: 0.8,
+        roughness: 0.34,
+        alphaTest: 0.25,
       }),
     );
-    badge.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
-    badge.position.set(-1.13, 2.778, (bank ? -1 : 1) * 0.48);
+    badge.raycast = () => {};
     badge.name = `S85 ${bank === 0 ? "M" : "V10"} air collector emblem`;
     badge.userData.zone = "head";
     parent.add(badge);
@@ -943,7 +947,7 @@ export class S85EngineModel {
       const plenum = b.mesh(
         b.geometry("s85-sculpted-air-collector", s85AirCollectorGeometry),
         [0, 2.48, 0],
-        0x202529,
+        0x282a2b,
         "other",
         this.cover,
         "plastic",
@@ -1528,20 +1532,22 @@ export class S85EngineModel {
           ),
           x = p.x;
         p.y += 1.04;
-        const laneY = 0.72 + c * 0.17,
-          mergeY = 0.86 + c * 0.12,
-          mergeZ = [1.26, 1.43, 1.5, 1.4, 1.22][c];
+        // Five full-width primary tubes pack around the merge, rather than
+        // five undersized parallel straws. Outer diameter is photo-estimated.
+        const laneY = 0.5 + c * 0.25,
+          mergeY = [0.85, 1.02275, 1.02275, 1.30225, 1.30225][c],
+          mergeZ = [1.27, 1.03225, 1.50775, 1.123, 1.417][c];
         const header = b.pipe(
           [
             [x, p.y, p.z],
             [x + 0.08, p.y - 0.1, sign * 1.52],
-            [x + 0.24, laneY, sign * 1.7],
-            [x + 0.46, laneY, sign * 1.7],
-            [1.98, laneY, sign * 1.7],
-            [2.4, mergeY, sign * mergeZ],
-            [2.45, mergeY, sign * mergeZ],
+            [x + 0.24, laneY, sign * 1.8],
+            [Math.min(x + 0.46, 1.3), laneY, sign * 1.8],
+            [1.42, laneY, sign * mergeZ],
+            [1.55, mergeY, sign * mergeZ],
+            [1.6, mergeY, sign * mergeZ],
           ],
-          0.063,
+          0.112,
           0x858c89,
           "exhaust",
           this.powertrain,
@@ -1551,7 +1557,7 @@ export class S85EngineModel {
         );
         header.name = `S85 bank ${bank + 1} primary header cylinder ${i + 1}`;
         const flange = b.box(
-          [0.23, 0.18, 0.035],
+          [0.36, 0.3, 0.035],
           [x, p.y, p.z],
           0x979b8e,
           "exhaust",
@@ -1564,7 +1570,7 @@ export class S85EngineModel {
         flange.name = "S85 exhaust port flange";
         flange.rotation.x = s85BankAngle(i);
         const weld = b.ring(
-          0.066,
+          0.115,
           0.004,
           [x + 0.012, p.y - 0.012, p.z + sign * 0.022],
           0x687173,
@@ -1583,8 +1589,8 @@ export class S85EngineModel {
             [
               [0.104, 0.26],
               [0.116, 0.26],
-              [0.327, -0.26],
-              [0.315, -0.26],
+              [0.37, -0.26],
+              [0.358, -0.26],
               [0.104, 0.26],
             ].map(([r, y]) => new T.Vector2(r, y)),
             48,
@@ -1592,7 +1598,7 @@ export class S85EngineModel {
           g.rotateZ(-Math.PI / 2);
           return g;
         }),
-        [2.69, 1.1, sign * 1.27],
+        [1.84, 1.1, sign * 1.27],
         0x7f8786,
         "exhaust",
         this.powertrain,
@@ -1605,7 +1611,7 @@ export class S85EngineModel {
         `S85 bank ${bank + 1} five-into-one collector`,
         bank
           ? [
-              [2.95, 1.1, -1.27],
+              [2.1, 1.1, -1.27],
               [3.16, 0.66, -1.28],
               [3.18, 0.39, -0.9],
               [3.18, 0.39, -0.5],
@@ -1616,7 +1622,7 @@ export class S85EngineModel {
               [3.18, 0.87, 1.18],
             ]
           : [
-              [2.95, 1.1, 1.27],
+              [2.1, 1.1, 1.27],
               [3.07, 0.98, 1.22],
               [3.18, 0.87, 1.18],
             ],

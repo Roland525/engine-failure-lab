@@ -78,3 +78,31 @@ export function applyEngineSurfaces(zones: Zone[]) {
     zone.roughness = material.roughness;
   }
 }
+
+/** S85's moulded collector is finely pebbled, not smooth painted metal. */
+export function applyS85SurfaceResponse(zones: Zone[]) {
+  for (const zone of zones) {
+    const material = zone.mesh.material as T.MeshStandardMaterial;
+    if (/^S85 bank [12] intake air collector$/.test(zone.mesh.name)) {
+      material.normalMap = map("Plastic012A_NormalGL", 5) ?? material.normalMap;
+      material.normalScale.setScalar(0.42);
+      material.roughness = 0.88;
+      material.envMapIntensity = 0.55;
+      zone.roughness = material.roughness;
+    }
+    if (/^S85 cast aluminum cam cover bank/.test(zone.mesh.name)) {
+      material.roughness = 0.88;
+      material.normalScale.setScalar(0.14);
+      zone.roughness = material.roughness;
+    }
+    if (
+      /^S85 bank [12] (primary header|tapered five-primary)/.test(
+        zone.mesh.name,
+      )
+    ) {
+      material.roughness = 0.56;
+      material.envMapIntensity = 0.9;
+      zone.roughness = material.roughness;
+    }
+  }
+}

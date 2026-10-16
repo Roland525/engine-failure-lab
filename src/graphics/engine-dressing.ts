@@ -291,6 +291,13 @@ export function addEngineDressing(
       "head",
       `${prefix} bank ${bank + 1} service rail`,
     );
+    if (bmw)
+      coverHardware.box(
+        [2.94, 0.035, 0.19],
+        [-0.29, height + 0.084, 0],
+        0x171f23,
+        "plastic",
+      );
     for (let i = 0; i < count; i++) {
       const x = bmw ? s85LocalX(i) : audiLocalX(i);
       for (const sign of [-1, 1]) {
