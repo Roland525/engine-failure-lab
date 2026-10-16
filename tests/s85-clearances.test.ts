@@ -99,10 +99,12 @@ it("keeps all five exhaust primaries separate until their welded merge shell", (
   const model = new S85EngineModel();
   model.group.updateMatrixWorld(true);
   for (let bank = 0; bank < 2; bank++) {
+    const radii: number[] = [];
     const paths = Array.from({ length: 5 }, (_, c) => {
       const pipe = model.group.getObjectByName(
         `S85 bank ${bank + 1} primary header cylinder ${bank * 5 + c + 1}`,
       ) as T.Mesh<T.TubeGeometry>;
+      radii.push(pipe.geometry.parameters.radius);
       const head = model.group.getObjectByName(
         `S85 cylinder head bank ${bank + 1}`,
       )!;
@@ -123,7 +125,7 @@ it("keeps all five exhaust primaries separate until their welded merge shell", (
         expect(
           distance,
           `bank ${bank + 1} primary ${a + 1} crosses ${c + 1}`,
-        ).toBeGreaterThan(0.126 + 0.006);
+        ).toBeGreaterThan(radii[a] + radii[c] + 0.006);
       }
   }
   model.dispose();
