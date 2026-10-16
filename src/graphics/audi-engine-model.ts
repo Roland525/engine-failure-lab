@@ -1,3 +1,4 @@
+import { audiBankDetail, audiChargerDetail } from "./audi-detail";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { EngineState, View } from "../core/types";
@@ -26,6 +27,7 @@ import {
   audiFiringAngles,
   audiPinHeight,
   audiRotorGeometry,
+  audiBeltGeometry,
   audiRotorSpacing,
 } from "./audi-layout";
 
@@ -34,7 +36,7 @@ type AudiTelemetry = EngineState & {
   superchargerAngle?: number;
   superchargerBypass?: number;
 };
-const alloy = 0xa6afb0,
+const alloy = 0x838d90,
   dark = 0x242b30,
   steel = 0x899592;
 function merge(parts: T.BufferGeometry[]) {
@@ -217,6 +219,7 @@ export class AudiEngineModel {
   readonly oilSystem: AudiOilSystem;
   private camSpindles: T.Group[] = [];
   private pulley = new T.Group();
+  private driveBelt?: T.Mesh;
   private bypass!: T.Mesh;
   private selectedCylinder = -1;
   private explodedTarget = 0;
@@ -403,7 +406,7 @@ export class AudiEngineModel {
     b.mesh(
       b.geometry("audi-chamber-head", headGeometry),
       [0, 0, 0],
-      0xb2babb,
+      0x929da0,
       "head",
       head,
       "cast",
@@ -639,12 +642,13 @@ export class AudiEngineModel {
       "rubber",
       true,
     ).name = `EA837 coil wiring bank ${bank + 1}`;
+    audiBankDetail(b, body, head, cover, bank);
     for (const side of [-1, 1]) {
       const pivot = new T.Group(),
         spindle = new T.Group();
       pivot.position.set(bank ? audiBankStagger : 0, 1.04, 0);
       pivot.rotation.x = angle;
-      spindle.position.set(0, audiDeck + 0.41, side * 0.23);
+      spindle.position.set(0, audiDeck + 0.41, side * 0.13);
       pivot.add(spindle);
       pivot.name = `EA837 bank ${bank + 1} ${side * sign < 0 ? "intake" : "exhaust"} camshaft`;
       this.cams.add(pivot);
@@ -710,8 +714,8 @@ export class AudiEngineModel {
     b.pipe(
       [
         [1.2, 0.02, 0],
-        [1.2, audiDeck + 0.41, -0.23],
-        [1.2, audiDeck + 0.41, 0.23],
+        [1.2, audiDeck + 0.41, -0.13],
+        [1.2, audiDeck + 0.41, 0.13],
         [1.2, 0.02, 0],
       ],
       0.018,
@@ -832,7 +836,7 @@ export class AudiEngineModel {
       "cast",
       true,
       -1,
-      .12,
+      0.12,
       48,
     );
     snout.rotation.z = Math.PI / 2;
@@ -871,28 +875,29 @@ export class AudiEngineModel {
       const a = -Math.PI / 2 + (j / 12) * Math.PI;
       beltPoints.push([
         -1.61,
-        2.68 + Math.cos(a) * 0.151,
-        upperZ + Math.sin(a) * 0.151,
+        2.68 + Math.cos(a) * 0.147,
+        upperZ + Math.sin(a) * 0.147,
       ]);
     }
     for (let j = 0; j <= 12; j++) {
       const a = Math.PI / 2 + (j / 12) * Math.PI;
-      beltPoints.push([-1.61, 1.04 + Math.cos(a) * 0.354, Math.sin(a) * 0.354]);
+      beltPoints.push([-1.61, 1.04 + Math.cos(a) * 0.357, Math.sin(a) * 0.357]);
     }
     beltPoints.push(beltPoints[0]);
-    const belt = b.pipe(
-      beltPoints,
-      0.026,
+    const belt = b.mesh(
+      b.geometry("audi-ribbed-belt", () => audiBeltGeometry(beltPoints)),
+      [0, 0, 0],
       0x202526,
       "other",
       this.powertrain,
       "rubber",
       true,
     );
+    this.driveBelt = belt;
     belt.name = "EA837 separate permanent supercharger drive belt";
     belt.userData.impactTarget = "supercharger-belt";
     const main = b.cylinder(
-      0.34,
+      0.35,
       0.1,
       [-1.6, 1.04, 0],
       dark,
@@ -967,6 +972,7 @@ export class AudiEngineModel {
         [0, 0, 0],
         0.026,
       );
+    audiChargerDetail(b, this.supercharger, this.pulley);
     // Small understated four-ring emblem on the module, no invented V10 plates.
     for (let j = 0; j < 4; j++) {
       const ring = b.ring(
@@ -997,7 +1003,7 @@ export class AudiEngineModel {
     );
     pump.rotation.z = Math.PI / 2;
     pump.name = "EA837 oil pump housing";
-    pump.userData.impactTarget = "oil-filter";
+    pump.userData.impactTarget = "oil";
     const filter = b.cylinder(
       0.12,
       0.32,
@@ -1009,7 +1015,7 @@ export class AudiEngineModel {
       true,
     );
     filter.name = "EA837 oil filter cap";
-    filter.userData.impactTarget = "oil-filter";
+    filter.userData.impactTarget = "oil";
     const alt = b.cylinder(
       0.19,
       0.29,
@@ -1049,7 +1055,7 @@ export class AudiEngineModel {
       false,
     );
     rad.name = "EA837 aluminum radiator";
-    rad.userData.impactTarget = "radiator";
+    rad.userData.impactTarget = "coolant";
     rad.userData.temperatureSystem = "radiator";
     const fins: T.BufferGeometry[] = [];
     for (let i = 0; i < 42; i++) {
@@ -1239,7 +1245,7 @@ export class AudiEngineModel {
       "cast",
       true,
       -1,
-      .43,
+      0.43,
       48,
     );
     adapter.rotation.z = Math.PI / 2;
@@ -1307,9 +1313,9 @@ export class AudiEngineModel {
           ? [
               [2.88, 1.02, -1.46],
               [3.1, 0.65, -1.4],
-              [3.18, 0.39, -0.9],
-              [3.18, 0.39, 0],
-              [3.18, 0.39, 0.8],
+              [3.18, 0.408, -0.9],
+              [3.18, 0.408, 0],
+              [3.18, 0.408, 0.8],
               [3.18, 0.87, 1.18],
             ]
           : [
@@ -1392,7 +1398,18 @@ export class AudiEngineModel {
     }
     this.group.traverse((o) => {
       if (o.userData.exteriorBadge) o.visible = !see;
-      if (o.userData.internalCharger) o.visible = see;
+      if (o.userData.internalCharger) {
+        o.visible = see;
+        if (
+          o instanceof T.Mesh &&
+          /charge cooler|charge cooler fins/.test(o.name)
+        ) {
+          const m = o.material as T.MeshStandardMaterial;
+          m.transparent = see;
+          m.opacity = see ? 0.22 : 1;
+          m.depthWrite = !see;
+        }
+      }
     });
     this.tuning?.invalidate();
     if (this.latestState) {
@@ -1436,7 +1453,8 @@ export class AudiEngineModel {
       m.emissive.setHex(0);
       if (this.view !== "Thermal" && health < 0.6)
         m.color.lerp(new T.Color(0x4f3025), (1 - health) * 0.6);
-      if (z.cylinder === this.selectedCylinder) m.emissive.setHex(0x49301a);
+      if (this.selectedCylinder >= 0 && z.cylinder === this.selectedCylinder)
+        m.emissive.setHex(0x49301a);
     }
   }
   update(s: EngineState, dt = 1 / 60) {
@@ -1446,6 +1464,14 @@ export class AudiEngineModel {
       (1 - Math.exp(-Math.min(0.1, Math.max(0, dt)) * 7));
     this.head.position.y = this.explodedAmount * 0.85;
     this.cover.position.y = this.explodedAmount * 1.5;
+    // Detach the belt for an exploded assembly instead of stretching its loop
+    // between the raised charger and the crank still in the bedplate.
+    if (this.driveBelt)
+      this.driveBelt.visible =
+        this.explodedAmount < 0.05 &&
+        this.view !== "X-Ray" &&
+        this.view !== "Fluids" &&
+        this.selectedCylinder < 0;
     const a = s.angle;
     for (let i = 0; i < 6; i++) {
       const phase = a - audiFiringAngles[i],
@@ -1474,7 +1500,7 @@ export class AudiEngineModel {
     const t = s as AudiTelemetry,
       rotorAngle = Number.isFinite(t.superchargerAngle)
         ? t.superchargerAngle!
-        : a * 2.5;
+        : 0;
     this.rotors[0].rotation.x = rotorAngle;
     this.rotors[1].rotation.x = -rotorAngle + Math.PI / 4;
     this.pulley.rotation.x = rotorAngle;
