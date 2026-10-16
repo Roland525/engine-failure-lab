@@ -1,3 +1,4 @@
+import { s85Pulleys } from "./s85-accessory-drive";
 import { s85LocalX, s85WorldX, s85ShellX } from "./s85-layout";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -422,15 +423,9 @@ export function addS85DriveDetail(b: AssemblyBuilder, parent: T.Group) {
   }
   for (const z of [0.5, 1])
     d.cylinder(0.047, 0.11, [-1.79, 0.95, z], 0x9ba7aa, "cast");
-  for (const [y, z, r] of [
-    [1.04, 0, 0.29],
-    [0.95, 0.75, 0.215],
-    [1.63, 0, 0.17],
-    [0.75, -0.67, 0.2],
-    [1.34, -0.42, 0.115],
-    [0.7, 0.38, 0.105],
-  ]) {
-    d.cylinder(r * 0.21, 0.016, [-2.294, y, z], 0x9ba7aa, "machined", [
+  for (const [index, { y, z, radius: r, x }] of s85Pulleys.entries()) {
+    const faceX = x - (index === 0 ? 0.098 : 0.033);
+    d.cylinder(r * 0.21, 0.016, [faceX - 0.01, y, z], 0x9ba7aa, "machined", [
       0,
       0,
       Math.PI / 2,
@@ -438,7 +433,7 @@ export function addS85DriveDetail(b: AssemblyBuilder, parent: T.Group) {
     d.cylinder(
       r * 0.09,
       0.002,
-      [-2.303, y, z],
+      [faceX - 0.019, y, z],
       0x1e2a2d,
       "rubber",
       [0, 0, Math.PI / 2],

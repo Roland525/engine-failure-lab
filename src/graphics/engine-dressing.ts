@@ -371,3 +371,119 @@ export function addEngineDressing(
     cast.finish("block");
   }
 }
+
+/** Appended after every older zone producer to preserve saved numeric impact IDs. */
+export function addS85FrontConnections(
+  builder: AssemblyBuilder,
+  root: T.Group,
+) {
+  const powertrain = root.getObjectByName(
+    "S85 engine and transmission on elastic mounts",
+  )!;
+  const connections = new Hardware(
+    builder,
+    powertrain,
+    "other",
+    "S85 front connections",
+  );
+  root.traverse((o) => {
+    if (
+      o.name !== "S85 sculpted front coolant crossover" &&
+      o.name !== "S85 front throttle actuator and harness bridge"
+    )
+      return;
+    const mesh = o as T.Mesh<T.TubeGeometry>;
+    const path = mesh.geometry.parameters.path;
+    const hose = o.name.includes("coolant"),
+      count = hose ? 2 : 26;
+    for (let i = 0; i < count; i++) {
+      const t = hose ? [0.1, 0.89][i] : 0.06 + (i / (count - 1)) * 0.88;
+      const p = path.getPointAt(t),
+        tangent = path.getTangentAt(t);
+      const ring = new T.TorusGeometry(
+        hose ? 0.076 : 0.071,
+        hose ? 0.005 : 0.003,
+        6,
+        24,
+      );
+      ring.applyQuaternion(
+        new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), tangent),
+      );
+      connections.add(
+        ring,
+        p.toArray(),
+        hose ? 0xa0aaab : 0x20272a,
+        hose ? "steel" : "rubber",
+      );
+      if (hose) {
+        // The screw housing sits on the front of the same clamp, not floating
+        // alongside the interpolated hose control points.
+        connections.box(
+          [0.019, 0.031, 0.029],
+          [p.x - 0.078, p.y, p.z],
+          0xa0aaab,
+          "steel",
+        );
+      }
+    }
+  });
+  // A supported auxiliary compressor behind its existing lower-left pulley.
+  connections.cylinder(0.171, 0.39, [-1.98, 0.75, -0.67], 0x929c9f, "cast", [
+    0,
+    0,
+    Math.PI / 2,
+  ]);
+  connections.cylinder(
+    0.045,
+    0.18,
+    [-2.26, 0.75, -0.67],
+    0x929c9f,
+    "machined",
+    [0, 0, Math.PI / 2],
+  );
+  for (const z of [-0.79, -0.55]) {
+    connections.box([0.32, 0.085, 0.058], [-1.94, 0.89, z], 0x929c9f, "cast");
+    connections.torx([-2.1, 0.89, z], 0.025, [0, 0, Math.PI / 2]);
+  }
+  connections.finish();
+  for (let bank = 1; bank <= 2; bank++) {
+    const parent = root.getObjectByName(`S85 bank ${bank} head`)!;
+    const casting = new Hardware(
+      builder,
+      parent,
+      "head",
+      `S85 bank ${bank} front casting`,
+    );
+    for (const z of [-0.22, 0.22]) {
+      casting.add(
+        new T.TorusGeometry(0.145, 0.009, 6, 40),
+        [-2.235, 1.59, z],
+        0xabb4b5,
+        "machined",
+        [0, Math.PI / 2, 0],
+      );
+      casting.add(
+        new T.TorusGeometry(0.073, 0.005, 6, 32),
+        [-2.244, 1.59, z],
+        0x859294,
+        "machined",
+        [0, Math.PI / 2, 0],
+      );
+      casting.box(
+        [0.018, 0.37, 0.036],
+        [-2.137, 1.13, z * 0.73],
+        0xabb4b5,
+        "cast",
+        [z > 0 ? 0.14 : -0.14, 0, 0],
+      );
+      // Lower seating bosses stay on the timing cover face.
+      casting.cylinder(0.043, 0.02, [-2.14, 0.86, z * 0.65], 0xabb4b5, "cast", [
+        0,
+        0,
+        Math.PI / 2,
+      ]);
+      casting.torx([-2.16, 0.86, z * 0.65], 0.024, [0, 0, Math.PI / 2]);
+    }
+    casting.finish();
+  }
+}
