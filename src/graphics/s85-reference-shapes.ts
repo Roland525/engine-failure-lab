@@ -11,6 +11,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { loftCasting } from "./manufactured-castings";
 import {
   mergeGeometries,
+  mergeVertices,
   toCreasedNormals,
 } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -233,8 +234,10 @@ export function s85AirCollectorGeometry() {
         const u = i / nx,
           v = j / nz,
           plan = s85CollectorPoint(u, v),
-          x = plan.x,
-          z = plan.z;
+          x = top
+            ? s85ShellX(-0.09) + (plan.x - s85ShellX(-0.09)) * 0.975
+            : plan.x,
+          z = top ? 0.68 + (plan.z - 0.68) * 0.965 : plan.z;
         const dome =
             0.225 +
             0.105 * Math.sin(v * Math.PI) +
@@ -269,37 +272,43 @@ export function s85AirCollectorGeometry() {
   for (let k = 0; k < perimeter.length; k++) {
     const a = perimeter[k],
       b = perimeter[(k + 1) % perimeter.length];
-    // Duplicate the side vertices: broad dome normals must not smear across
-    // the mould parting edge into the vertical lower clamshell.
-    const start = positions.length / 3;
-    for (const vertex of [a, b, b + layer, a + layer]) {
-      positions.push(...positions.slice(vertex * 3, vertex * 3 + 3));
-    }
     const nextLength =
       edgeLength +
       Math.hypot(
         positions[a * 3] - positions[b * 3],
         positions[a * 3 + 2] - positions[b * 3 + 2],
       );
-    uv.push(
-      edgeLength,
-      positions[a * 3 + 1],
-      nextLength,
-      positions[b * 3 + 1],
-      nextLength,
-      0.015,
-      edgeLength,
-      0.015,
-    );
+    // Rolled shoulder into the unchanged lower mould-parting perimeter.
+    const at = (vertex: number, level: number) => [
+      positions[(level ? vertex + layer : vertex) * 3],
+      level === 2 ? 0.015 : positions[vertex * 3 + 1] - (level ? 0.035 : 0),
+      positions[(level ? vertex + layer : vertex) * 3 + 2],
+    ];
+    for (let level = 0; level < 2; level++) {
+      const start = positions.length / 3;
+      for (const [vertex, ring, u] of [
+        [a, level, edgeLength],
+        [b, level, nextLength],
+        [b, level + 1, nextLength],
+        [a, level + 1, edgeLength],
+      ]) {
+        const point = at(vertex, ring);
+        positions.push(...point);
+        uv.push(u, point[1]);
+      }
+      indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    }
     edgeLength = nextLength;
-    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
-  g.computeVertexNormals();
-  return g;
+  const creased = toCreasedNormals(g, Math.PI / 3);
+  const result = mergeVertices(creased);
+  g.dispose();
+  creased.dispose();
+  return result;
 }
 
 /** A low twin-cam crown with a recessed central coil strip. */
