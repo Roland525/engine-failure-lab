@@ -31,7 +31,30 @@ export function renderPixelRatio(
   return T.MathUtils.clamp(quality * displayDensity, 0.5, 2);
 }
 
-const framingCache = new Map<string,T.Vector3[]>();
+const framingCache = new Map<string, T.Vector3[]>();
+/** Close inspection frames only the engine, leaving the long test-cell pipes
+ * outside the crop. Overview remains available for the complete apparatus. */
+export function engineCameraPosition(aspect: number) {
+  const target = new T.Vector3(-0.3, 1.65, 0),
+    direction = new T.Vector3(-3, 2, 7).normalize();
+  const right = new T.Vector3(0, 1, 0).cross(direction).normalize(),
+    up = direction.clone().cross(right);
+  let distance = 2;
+  for (const x of [-2.1, 1.35])
+    for (const y of [0.65, 2.95])
+      for (const z of [-1.55, 1.55]) {
+        const p = new T.Vector3(x, y, z).sub(target),
+          depth = p.dot(direction);
+        distance = Math.max(
+          distance,
+          depth + Math.abs(p.dot(up)) / (Math.tan((21 * Math.PI) / 180) * 0.9),
+          depth +
+            Math.abs(p.dot(right)) /
+              (Math.tan((21 * Math.PI) / 180) * 0.9 * Math.max(0.2, aspect)),
+        );
+      }
+  return target.addScaledVector(direction, distance);
+}
 type EngineAssembly = EngineModel | S85EngineModel | AudiEngineModel;
 function createEngineAssembly(engineId: string): EngineAssembly {
   if (engineId === "audi-ea837") return new AudiEngineModel();
@@ -54,7 +77,7 @@ export function assemblyCameraPosition(aspect: number, engineId = "i4-turbo") {
           for (const z of [box.min.z, box.max.z])
             framingPoints!.push(new T.Vector3(x, y, z));
     });
-    framingCache.set(engineId,framingPoints);
+    framingCache.set(engineId, framingPoints);
     model.dispose();
   }
   const target = new T.Vector3(1, 1.6, 0),
@@ -104,6 +127,7 @@ export class LabScene {
   private damageCamera?: DamageCamera;
   private targetPosition?: T.Vector3;
   private targetLook?: T.Vector3;
+  private engineFraming = false;
   private observer: ResizeObserver;
   private environment: T.WebGLRenderTarget;
   private imageRenderer: SceneRenderer;
@@ -133,20 +157,37 @@ export class LabScene {
     const room = studioEnvironment();
     this.environment = pmrem.fromScene(room, 0.04);
     this.scene.environment = this.environment.texture;
-    new RGBELoader().load("/assets/lighting/studio_small_09_1k.hdr", (hdr) => {
-      if (this.disposed) { hdr.dispose(); return; }
-      const generator = new T.PMREMGenerator(this.renderer);
-      const previous = this.environment;
-      this.environment = generator.fromEquirectangular(hdr);
-      this.scene.environment = this.environment.texture;
-      this.damageCamera?.setEnvironment(this.environment.texture);
-      this.scene.environmentIntensity = .65;
-      // The inset shares the current reflection environment, too.
-      this.model.group.traverse((o) => { if (o instanceof T.Mesh) {
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true;
-      }});
-      hdr.dispose(); generator.dispose(); previous.dispose();
-    }, undefined, () => { /* Local procedural studio remains available if the asset cannot load. */ });
+    new RGBELoader().load(
+      "/assets/lighting/studio_small_09_1k.hdr",
+      (hdr) => {
+        if (this.disposed) {
+          hdr.dispose();
+          return;
+        }
+        const generator = new T.PMREMGenerator(this.renderer);
+        const previous = this.environment;
+        this.environment = generator.fromEquirectangular(hdr);
+        this.scene.environment = this.environment.texture;
+        this.damageCamera?.setEnvironment(this.environment.texture);
+        this.scene.environmentIntensity = 0.65;
+        // The inset shares the current reflection environment, too.
+        this.model.group.traverse((o) => {
+          if (o instanceof T.Mesh) {
+            for (const m of Array.isArray(o.material)
+              ? o.material
+              : [o.material])
+              m.needsUpdate = true;
+          }
+        });
+        hdr.dispose();
+        generator.dispose();
+        previous.dispose();
+      },
+      undefined,
+      () => {
+        /* Local procedural studio remains available if the asset cannot load. */
+      },
+    );
     room.traverse((o) => {
       if (o instanceof T.Mesh) {
         o.geometry.dispose();
@@ -247,16 +288,25 @@ export class LabScene {
     const w = Math.max(1, this.host.clientWidth),
       h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h);
-    const origin = new T.Vector3(1, 1.6, 0);
+    const origin = this.engineFraming
+      ? new T.Vector3(-0.3, 1.65, 0)
+      : new T.Vector3(1, 1.6, 0);
+    const positionFor = (aspect: number) =>
+      this.engineFraming
+        ? engineCameraPosition(aspect)
+        : assemblyCameraPosition(aspect, this.model.engineId);
     const fitRatio =
-      assemblyCameraPosition(w / h,this.model.engineId).distanceTo(origin) /
-      assemblyCameraPosition(this.camera.aspect,this.model.engineId).distanceTo(origin);
+      positionFor(w / h).distanceTo(origin) /
+      positionFor(this.camera.aspect).distanceTo(origin);
     this.camera.position
       .sub(this.controls.target)
       .multiplyScalar(fitRatio)
       .add(this.controls.target);
     if (this.targetPosition && this.targetLook)
-      this.targetPosition.sub(this.targetLook).multiplyScalar(fitRatio).add(this.targetLook);
+      this.targetPosition
+        .sub(this.targetLook)
+        .multiplyScalar(fitRatio)
+        .add(this.targetLook);
     this.camera.aspect = w / h;
     // Preserve the assembly's horizontal framing in portrait without resetting orbit.
     this.camera.fov = 42;
@@ -303,7 +353,9 @@ export class LabScene {
         object.userData.cylinder >= 0
           ? object.userData.cylinder
           : ["block", "head"].includes(target)
-            ? this.model.nearestCylinder(this.model.group.worldToLocal(hit.point.clone()))
+            ? this.model.nearestCylinder(
+                this.model.group.worldToLocal(hit.point.clone()),
+              )
             : -1,
       point: point.toArray(),
       normal: hit.face.normal.toArray(),
@@ -334,11 +386,18 @@ export class LabScene {
     this.shadowDirty = true;
   }
   focusCylinder(index: number): void {
-    if (!Number.isInteger(index) || index < 0 || index >= this.model.cylinderCount) return;
+    if (
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= this.model.cylinderCount
+    )
+      return;
     this.selectCylinder(index);
     this.setView("X-Ray");
     const point = this.model.cylinderPosition(index);
-    this.targetPosition = point.clone().add(new T.Vector3(2.3, 1.1, index >= 5 ? -3.7 : 3.7));
+    this.targetPosition = point
+      .clone()
+      .add(new T.Vector3(2.3, 1.1, index >= 5 ? -3.7 : 3.7));
     this.targetLook = point;
   }
   private pointerDown = (event: PointerEvent) => {
@@ -425,7 +484,12 @@ export class LabScene {
         const normal = new T.Vector3(...strike.normal).transformDirection(
           hit!.object.matrixWorld,
         );
-        this.hammerRest.copy(hammerOrientation(normal, new T.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion)));
+        this.hammerRest.copy(
+          hammerOrientation(
+            normal,
+            new T.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion),
+          ),
+        );
         this.hammerContact.copy(hit!.point);
         this.hammerNormal.copy(normal);
         this.hammerAge = 0;
@@ -456,6 +520,12 @@ export class LabScene {
     this.sampleTemperature();
   };
   preset(name: string) {
+    this.engineFraming = name === "Engine";
+    if (this.engineFraming) {
+      this.targetPosition = engineCameraPosition(this.camera.aspect);
+      this.targetLook = new T.Vector3(-0.3, 1.65, 0);
+      return;
+    }
     const poses: Record<string, number[]> = {
       Front: [1, 3, 12],
       Side: [12, 3, 0.1],
@@ -471,7 +541,9 @@ export class LabScene {
     const p = poses[name] ?? poses.Overview;
     this.targetPosition = new T.Vector3(...(p as [number, number, number]));
     if (name === "Overview" || name === "Internal")
-      this.targetPosition.copy(assemblyCameraPosition(this.camera.aspect,this.model.engineId));
+      this.targetPosition.copy(
+        assemblyCameraPosition(this.camera.aspect, this.model.engineId),
+      );
     const targets: Record<string, [number, number, number]> = {
       Turbo: [1.9, 1.95, 0.8],
       Starter: [1.46, 1.18, 0.78],
@@ -555,19 +627,26 @@ export class LabScene {
   setEngine(engineId: EngineId) {
     if (this.model.engineId === engineId) return;
     const view = this.model.view;
-    this.feedback.dispose(); this.plume.dispose(); this.leakPlumes.dispose();
+    this.feedback.dispose();
+    this.plume.dispose();
+    this.leakPlumes.dispose();
     this.model.dispose();
     this.model = createEngineAssembly(engineId);
     this.scene.add(this.model.group);
     this.feedback = new ImpactFeedback(this.model.zones);
     this.scene.add(this.feedback.group);
-    this.plume = new ExhaustPlume(this.model.group.getObjectByName("Exhaust gas outlet")!);
+    this.plume = new ExhaustPlume(
+      this.model.group.getObjectByName("Exhaust gas outlet")!,
+    );
     this.leakPlumes = new ExhaustLeakPlumes(this.model.zones);
     this.model.setView(view);
-    this.hammerAge = 1; this.hammer.visible = false;
-    this.hoverPointer = undefined; this.onTemperature?.(undefined);
-    this.shadowDirty = true; this.renderer.shadowMap.needsUpdate = true;
-    this.preset("Overview");
+    this.hammerAge = 1;
+    this.hammer.visible = false;
+    this.hoverPointer = undefined;
+    this.onTemperature?.(undefined);
+    this.shadowDirty = true;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.preset(engineId === "bmw-s85" ? "Engine" : "Overview");
   }
   dispose() {
     this.disposed = true;

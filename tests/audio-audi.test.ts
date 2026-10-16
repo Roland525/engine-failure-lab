@@ -196,11 +196,12 @@ it("clears V6 rotor/fault state on engine changes and silences pause/seizure", (
     expect(l.slice(rate / 2).every((x) => x === 0)).toBe(true);
   }
 });
-it("does not alter the established S85 or I4 samples", () => {
+it("pins the S85 revoice while preserving the established I4 samples", () => {
   const oldBase = { ...base, rpm: 3000, throttle: 0.7, load: 0.65, boost: 0 };
   for (const [engineId, count, hash] of [
     ["i4-turbo", 4, 522252732],
-    ["bmw-s85", 10, 3693105762],
+    // Explicit S85 source revoice; captured by audio-s85-capture.mjs.
+    ["bmw-s85", 10, 1263331326],
   ] as const) {
     const synth = new EngineSynth(rate),
       left = new Float32Array(rate * 3);

@@ -330,7 +330,7 @@ export function s85CamCoverGeometry() {
     -1.87,
     1.77 - s85Shortening,
     Array.from({ length: 5 }, (_, c) => s85LocalX(c)),
-    0.1,
+    0.26,
   );
 }
 

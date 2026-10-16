@@ -539,12 +539,12 @@ function createEngineSynth(sampleRate: number) {
       const end = Math.min(1, (grainLength - 1 - j) / (sampleRate * 0.002));
       // Smooth signed compression/expansion fronts. Strong flow steepens the
       // front instead of transposing a collection of ringing metallic grains.
-      const bodyPosition = (t - 0.0018) / 0.0007;
-      const frontPosition = (t - 0.001) / 0.00032;
+      const bodyPosition = (t - 0.0018) / 0.00045;
+      const frontPosition = (t - 0.001) / 0.00011;
       const recoveryPosition = (t - 0.007) / 0.0028;
       grain[j] =
         end *
-        (-bodyPosition * Math.exp(-bodyPosition * bodyPosition) * 1.8 -
+        (-bodyPosition * Math.exp(-bodyPosition * bodyPosition) * 2.2 -
           recoveryPosition *
             Math.exp(-recoveryPosition * recoveryPosition) *
             0.25);
@@ -552,11 +552,18 @@ function createEngineSynth(sampleRate: number) {
         end *
         (1 - 2 * frontPosition * frontPosition) *
         Math.exp(-frontPosition * frontPosition) *
-        1.4;
+        2.1;
       // A smooth valve-flow acceleration/deceleration pair excites the airbox.
       // Duration follows crank speed at scheduling, rather than a pitched grain.
-      const x = (t - 0.003) / 0.00065;
-      intake[j] = end * x * Math.exp(-x * x) * 0.9;
+      const x = (t - 0.003) / 0.00045;
+      // Two compact valve-flow fronts retain upper engine orders under load.
+      // They are scheduled by the real cylinder events, never a free-running
+      // pitched oscillator or noise layer masking missing combustion.
+      const lip = (t - 0.0034) / 0.00016;
+      intake[j] =
+        end *
+        (x * Math.exp(-x * x) * 1.05 +
+          (1 - 2 * lip * lip) * Math.exp(-lip * lip) * 0.32);
       grainSum += grain[j];
       edgeSum += edge[j];
       intakeSum += intake[j];
