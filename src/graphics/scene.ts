@@ -123,10 +123,10 @@ export class LabScene {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.info.autoReset = false;
     this.renderer.setClearColor(0x626b70);
-    this.scene.background = new T.Color(0x626b70);
+    this.scene.background = new T.Color(0x363f47);
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
+    this.renderer.toneMappingExposure = 1.05;
     host.append(this.renderer.domElement);
     // Procedural studio softboxes create broad reflections on machined surfaces.
     const pmrem = new T.PMREMGenerator(this.renderer);
@@ -140,7 +140,7 @@ export class LabScene {
       this.environment = generator.fromEquirectangular(hdr);
       this.scene.environment = this.environment.texture;
       this.damageCamera?.setEnvironment(this.environment.texture);
-      this.scene.environmentIntensity = .8;
+      this.scene.environmentIntensity = .65;
       // The inset shares the current reflection environment, too.
       this.model.group.traverse((o) => { if (o instanceof T.Mesh) {
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true;
@@ -155,11 +155,11 @@ export class LabScene {
     });
     pmrem.dispose();
     this.scene.environmentIntensity = 1.05;
-    this.scene.fog = new T.Fog(0x626b70, 17, 38);
+    this.scene.fog = new T.Fog(0x363f47, 22, 45);
     // A broad key and weaker fill separate the casting relief and machined lands.
     // Strong light from every direction flattened the flanges into one grey surface.
-    this.scene.add(new T.HemisphereLight(0xf0f4f7, 0x74736d, 0.4));
-    const sun = new T.DirectionalLight(0xfff6ed, 3.8);
+    this.scene.add(new T.HemisphereLight(0xf0f4f7, 0x74736d, 0.3));
+    const sun = new T.DirectionalLight(0xfff6ed, 2.8);
     sun.position.set(-3.5, 5.5, 4.5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -172,10 +172,10 @@ export class LabScene {
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.015;
     this.scene.add(sun);
-    const fill = new T.DirectionalLight(0xe2ebf5, 0.7);
+    const fill = new T.DirectionalLight(0xe2ebf5, 0.55);
     fill.position.set(5, 3.8, 2);
     this.scene.add(fill);
-    const rim = new T.DirectionalLight(0xe3e7e7, 2.2);
+    const rim = new T.DirectionalLight(0xe3e7e7, 1.8);
     rim.position.set(3, 5, -5);
     this.scene.add(rim);
     workshop(this.workshopGroup);

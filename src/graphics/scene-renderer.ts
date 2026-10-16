@@ -129,7 +129,7 @@ export class SceneRenderer {
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.ao = new ContactShadows(this.scene, this.camera);
       this.ao.updateGtaoMaterial({
-        radius: 0.22,
+        radius: 0.16,
         thickness: 0.12,
         distanceExponent: 2,
         distanceFallOff: 0.8,
@@ -141,7 +141,7 @@ export class SceneRenderer {
         depthPhi: 2,
         normalPhi: 4,
       });
-      this.ao.blendIntensity = 0.4;
+      this.ao.blendIntensity = 0.62;
       this.composer.addPass(this.ao);
       this.composer.addPass(new OutputPass());
       this.resize(this.width, this.height);

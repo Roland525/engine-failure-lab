@@ -1,0 +1,80 @@
+import * as T from "three";
+import type { Zone } from "./geometry";
+
+// Local CC0 assets. Loading is shared across both rigs, never per part or frame.
+// Node geometry tests keep the existing procedural fallback without DOM/Image.
+const maps = new Map<string, T.Texture>();
+function map(file: string, repeat: number, color = false) {
+  if (typeof document === "undefined") return undefined;
+  const key = `${file}:${repeat}`;
+  let texture = maps.get(key);
+  if (!texture) {
+    texture = new T.TextureLoader().load(
+      `/assets/engine-surfaces/${file}.webp`,
+    );
+    texture.name = `ambientCG:${file}`;
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.repeat.setScalar(repeat);
+    texture.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace;
+    texture.anisotropy = 8;
+    maps.set(key, texture);
+  }
+  return texture;
+}
+
+/** Photo-scale manufacturing response, shared by the two detailed engine rigs.
+ * Keep the original diagnostic zone values authoritative for view transitions.
+ * Surface assets do not own health, temperatures, animation or deformation. */
+export function applyEngineSurfaces(zones: Zone[]) {
+  const visited = new Set<T.Material>();
+  for (const zone of zones) {
+    const material = zone.mesh.material as T.MeshStandardMaterial;
+    const finish = material.userData.finish as string | undefined;
+    if (!visited.has(material)) {
+      visited.add(material);
+      if (finish === "cast" && zone.zone !== "exhaust") {
+        material.normalMap =
+          map("Metal027_NormalGL", 2.5) ?? material.normalMap;
+        material.roughnessMap =
+          map("cast_roughness", 1.4) ?? material.roughnessMap;
+        material.map = map("Metal050C_Color", 1.4, true) ?? material.map;
+        material.normalScale.setScalar(0.32);
+        material.metalness = 0.88;
+        material.roughness = 1;
+        material.envMapIntensity = 0.72;
+      } else if (finish === "machined" || finish === "steel") {
+        material.normalMap =
+          map("Metal050C_NormalGL", 1.6) ?? material.normalMap;
+        material.roughnessMap =
+          map(
+            finish === "steel" ? "cast_roughness" : "machined_roughness",
+            1.6,
+          ) ?? material.roughnessMap;
+        material.normalScale.setScalar(0.06);
+        material.metalness = 0.96;
+        material.roughness = finish === "steel" ? 0.9 : 0.88;
+        material.envMapIntensity = 0.8;
+      } else if (finish === "plastic" || finish === "painted") {
+        const plastic = finish === "plastic";
+        material.normalMap =
+          map(plastic ? "Plastic012A_NormalGL" : "Metal027_NormalGL", 2.8) ??
+          material.normalMap;
+        material.roughnessMap =
+          map(plastic ? "polymer_roughness" : "coating_roughness", 2.8) ??
+          material.roughnessMap;
+        material.normalScale.setScalar(plastic ? 0.22 : 0.18);
+        material.metalness = 0;
+        material.roughness = 1;
+        material.envMapIntensity = 0.3;
+        if (material instanceof T.MeshPhysicalMaterial) {
+          material.clearcoat = 0.03;
+          material.clearcoatRoughness = 0.8;
+          material.userData.baseClearcoat = 0.03;
+        }
+      }
+      material.needsUpdate = true;
+    }
+    zone.metalness = material.metalness;
+    zone.roughness = material.roughness;
+  }
+}

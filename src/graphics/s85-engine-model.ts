@@ -1,4 +1,6 @@
 import * as T from "three";
+import { applyEngineSurfaces } from "./engine-surfaces";
+import { addEngineDressing } from "./engine-dressing";
 import type { EngineState, View } from "../core/types";
 import { AssemblyBuilder, type Point } from "./geometry";
 import { buildExhaustDestination, connectedPipe } from "./assembly-connections";
@@ -227,6 +229,8 @@ export class S85EngineModel {
       this.group,
     );
     this.damage = new S85Damage(this);
+    // Append zones: saved impacts use numeric mesh IDs from the original rig.
+    addEngineDressing(b, this.group, this.engineId);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -247,6 +251,7 @@ export class S85EngineModel {
     this.selectionHalo.raycast = () => {};
     this.selectionHalo.visible = false;
     this.group.add(this.selectionHalo);
+    applyEngineSurfaces(this.zones);
     this.setView("Normal");
   }
 

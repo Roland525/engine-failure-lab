@@ -1,6 +1,12 @@
 import { audiBankDetail, audiChargerDetail } from "./audi-detail";
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { applyEngineSurfaces } from "./engine-surfaces";
+import { loftCasting } from "./manufactured-castings";
+import { addEngineDressing } from "./engine-dressing";
+import {
+  mergeGeometries,
+  toCreasedNormals,
+} from "three/addons/utils/BufferGeometryUtils.js";
 import type { EngineState, View } from "../core/types";
 import { AssemblyBuilder, type Point } from "./geometry";
 import { Gearbox } from "./gearbox";
@@ -92,18 +98,28 @@ function pistonGeometry() {
     48,
   );
 }
-function bankGeometry(depth = audiDeck - 0.45, height = 0.45) {
+function bankGeometry(depth = audiDeck - 0.45, height = 0.45, bored = true) {
   const s = new T.Shape();
   s.moveTo(-1.1, -0.31);
   s.quadraticCurveTo(-1.1, -0.43, -0.98, -0.43);
+  for (let c = 0; c < 3; c++) {
+    const x = audiLocalX(c);
+    s.lineTo(x - 0.22, -0.43);
+    s.quadraticCurveTo(x, -0.475, x + 0.22, -0.43);
+  }
   s.lineTo(1.01, -0.43);
   s.quadraticCurveTo(1.14, -0.43, 1.14, -0.3);
   s.lineTo(1.14, 0.3);
   s.quadraticCurveTo(1.14, 0.43, 1.01, 0.43);
+  for (let c = 2; c >= 0; c--) {
+    const x = audiLocalX(c);
+    s.lineTo(x + 0.22, 0.43);
+    s.quadraticCurveTo(x, 0.475, x - 0.22, 0.43);
+  }
   s.lineTo(-0.98, 0.43);
   s.quadraticCurveTo(-1.1, 0.43, -1.1, 0.31);
   s.closePath();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; bored && i < 3; i++) {
     const p = new T.Path();
     p.absarc(audiLocalX(i), 0, audiBore / 2, 0, Math.PI * 2, true);
     s.holes.push(p);
@@ -119,10 +135,8 @@ function bankGeometry(depth = audiDeck - 0.45, height = 0.45) {
 }
 function headGeometry() {
   const lower = bankGeometry(0.11, audiDeck + 0.008),
-    top = new T.BoxGeometry(2.25, 0.2, 0.88);
-  top.translate(0.02, audiDeck + 0.22, 0);
-  const parts = [lower, top.toNonIndexed()];
-  top.dispose();
+    top = bankGeometry(0.2, audiDeck + 0.12, false);
+  const parts: T.BufferGeometry[] = [lower, top];
   for (let c = 0; c < 3; c++) {
     const bowl = new T.LatheGeometry(
       Array.from({ length: 17 }, (_, i) => {
@@ -150,17 +164,13 @@ function camCoverGeometry() {
   s.quadraticCurveTo(0.29, 0.18, 0.41, 0.04);
   s.lineTo(0.42, -0.05);
   s.closePath();
-  const g = new T.ExtrudeGeometry(s, {
-    depth: 2.18,
-    bevelEnabled: true,
-    bevelSize: 0.02,
-    bevelThickness: 0.025,
-    bevelSegments: 2,
-    curveSegments: 16,
-  });
-  g.rotateY(Math.PI / 2);
-  g.translate(-1.07, 0, 0);
-  return g;
+  return loftCasting(
+    s,
+    -1.07,
+    1.11,
+    Array.from({ length: 3 }, (_, c) => audiLocalX(c)),
+    0.12,
+  );
 }
 function chargerGeometry() {
   // Two semicircular rotor bores share one cast housing, with shoulders for
@@ -176,17 +186,35 @@ function chargerGeometry() {
   s.quadraticCurveTo(0.84, 0.21, 0.85, 0.03);
   s.lineTo(0.85, -0.25);
   s.closePath();
-  const g = new T.ExtrudeGeometry(s, {
-    depth: 1.78,
+  return loftCasting(s, -0.88, 0.9, [-0.64, -0.06, 0.54], 0.055);
+}
+
+function rearTimingCaseGeometry() {
+  const shape = new T.Shape(),
+    top = audiDeck + 0.48;
+  shape.moveTo(-0.24, -0.04);
+  shape.lineTo(0.24, -0.04);
+  shape.quadraticCurveTo(0.34, 0.05, 0.29, 0.47);
+  shape.lineTo(0.36, top - 0.38);
+  shape.quadraticCurveTo(0.51, top + 0.12, 0.26, top + 0.2);
+  shape.quadraticCurveTo(0.1, top + 0.22, 0, top + 0.13);
+  shape.quadraticCurveTo(-0.1, top + 0.22, -0.26, top + 0.2);
+  shape.quadraticCurveTo(-0.51, top + 0.12, -0.36, top - 0.38);
+  shape.lineTo(-0.29, 0.47);
+  shape.quadraticCurveTo(-0.34, 0.05, -0.24, -0.04);
+  shape.closePath();
+  const geometry = new T.ExtrudeGeometry(shape, {
+    depth: 0.13,
     bevelEnabled: true,
-    bevelSize: 0.025,
-    bevelThickness: 0.025,
+    bevelSize: 0.012,
+    bevelThickness: 0.009,
     bevelSegments: 2,
     curveSegments: 24,
   });
-  g.rotateY(Math.PI / 2);
-  g.translate(-0.88, 0, 0);
-  return g;
+  geometry.rotateY(Math.PI / 2);
+  // Preserve the pre-remaster mesh-local frame used by recorded wounds.
+  geometry.translate(1.155 - 1.22, -(audiDeck + 0.61) / 2, 0);
+  return toCreasedNormals(geometry, Math.PI / 6);
 }
 
 /** Dedicated EA837 V6. Shared builders/damage consume six recorded cylinder
@@ -257,6 +285,8 @@ export class AudiEngineModel {
       localX: audiLocalX,
       rodLength: audiRodLength,
     });
+    // Append zones: saved impacts use numeric mesh IDs from the original rig.
+    addEngineDressing(b, this.group, this.engineId);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -275,6 +305,7 @@ export class AudiEngineModel {
     );
     this.selectionHalo.raycast = () => {};
     this.group.add(this.selectionHalo);
+    applyEngineSurfaces(this.zones);
     this.setView("Normal");
   }
   private buildCrank(b: AssemblyBuilder) {
@@ -698,8 +729,8 @@ export class AudiEngineModel {
       sprocket.rotation.z = Math.PI / 2;
       sprocket.name = "EA837 rear cam sprocket";
     }
-    const rear = b.box(
-      [0.13, audiDeck + 0.61, 0.95],
+    const rear = b.mesh(
+      b.geometry("audi-contoured-rear-timing-case", rearTimingCaseGeometry),
       [1.22, (audiDeck + 0.61) / 2, 0],
       alloy,
       "block",
@@ -707,7 +738,6 @@ export class AudiEngineModel {
       "cast",
       true,
       -1,
-      0.055,
       false,
     );
     rear.name = `EA837 rear timing cover bank ${bank + 1}`;

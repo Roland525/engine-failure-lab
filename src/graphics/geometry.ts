@@ -120,6 +120,7 @@ export class AssemblyBuilder {
       if (m instanceof T.MeshPhysicalMaterial)
         m.userData.baseClearcoat = m.clearcoat;
       this.materials.set(key, m);
+      m.userData.finish = finish;
     }
     return m;
   }
