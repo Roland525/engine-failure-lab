@@ -8,7 +8,7 @@ import { Engine } from "../src/simulation/engine";
 
 // Optional fields also describe old saved/replay frames, which omit them.
 type ModelFrame = AudioFrame & {
-  engineId?: "i4-turbo" | "bmw-s85";
+  engineId?: AudioFrame["engineId"];
   exhaustLeak?: number;
   exhaustRestriction?: number;
 };
