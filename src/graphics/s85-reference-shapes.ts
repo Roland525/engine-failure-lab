@@ -7,7 +7,11 @@ import {
   s85HeadGap,
 } from "./s85-layout";
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { loftCasting } from "./manufactured-castings";
+import {
+  mergeGeometries,
+  toCreasedNormals,
+} from "three/addons/utils/BufferGeometryUtils.js";
 
 /** Casting outline follows the factory head's scalloped port flanges and
  * narrowed end lands (BMW P0015139). Outer dimensions and shallow chambers
@@ -219,18 +223,13 @@ export function s85CamCoverGeometry() {
   shape.quadraticCurveTo(0.37, 0.093, 0.397, 0.012);
   shape.lineTo(0.39, -0.055);
   shape.closePath();
-  const g = new T.ExtrudeGeometry(shape, {
-    depth: 3.64 - s85Shortening,
-    steps: 1,
-    bevelEnabled: true,
-    bevelSize: 0.025,
-    bevelThickness: 0.045,
-    bevelSegments: 3,
-    curveSegments: 16,
-  });
-  g.rotateY(Math.PI / 2);
-  g.translate(-1.87, 0, 0);
-  return g;
+  return loftCasting(
+    shape,
+    -1.87,
+    1.77 - s85Shortening,
+    Array.from({ length: 5 }, (_, c) => s85LocalX(c)),
+    0.1,
+  );
 }
 
 /** The timing chest wraps the two phaser bosses and narrows into the crank
@@ -284,5 +283,5 @@ export function s85TimingCoverGeometry() {
   walls.dispose();
   g.rotateY(Math.PI / 2);
   g.translate(-2.12, 0, 0);
-  return g;
+  return toCreasedNormals(g, Math.PI / 6);
 }
