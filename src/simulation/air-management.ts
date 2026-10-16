@@ -1,6 +1,7 @@
 import type { EngineState, Setup } from "../core/types";
 import { approach, clamp } from "../core/math";
 import { getEngineSpec } from "../data/engines";
+import { compressorDriveTorque, superchargerDrive } from "./supercharger";
 
 /** Calibrated full-load brake torque, interpolated between factory anchor points. */
 function s85Torque(rpm: number) {
@@ -22,6 +23,30 @@ function s85Torque(rpm: number) {
       const [a, torqueA] = points[i - 1],
         [b, torqueB] = points[i];
       return torqueA + (torqueB - torqueA) * clamp((rpm - a) / (b - a));
+    }
+  }
+  return 0;
+}
+/** A7 factory anchors; intermediate/lower-speed torque is laboratory interpolation. */
+function ea837Torque(rpm: number) {
+  if (rpm >= 5250 && rpm <= 6500) return (220 * 9549) / rpm;
+  const points = [
+    [0, 150],
+    [850, 220],
+    [1600, 360],
+    [2900, 440],
+    [4500, 440],
+    [5250, (220 * 9549) / 5250],
+    [6500, (220 * 9549) / 6500],
+    [7000, 280],
+    [9000, 100],
+    [12000, 0],
+  ];
+  for (let i = 1; i < points.length; i++) {
+    if (rpm <= points[i][0]) {
+      const [a, ta] = points[i - 1],
+        [b, tb] = points[i];
+      return ta + (tb - ta) * clamp((rpm - a) / (b - a));
     }
   }
   return 0;
@@ -48,7 +73,7 @@ export function stepAirManagement(
   const dyno =
     c.load *
     (10 + Math.pow(Math.max(0, s.rpm) / spec.redline, 1.5) * 190) *
-    (spec.naturallyAspirated ? 2 : 1);
+    spec.dynoScale;
   // Preserve the calibrated healthy-engine load. A generator that cannot
   // supply consumers loses its electrical contribution to shaft resistance.
   const supplied =
@@ -57,14 +82,26 @@ export function stepAirManagement(
         ? 1
         : 0
       : clamp(s.alternatorCurrent / Math.max(0.1, s.electricalLoad ?? 0));
-  const accessory = 1 + supplied * (3 + (s.fanSpeed ?? 0) * 3);
+  const compressor =
+    spec.induction === "supercharger"
+      ? compressorDriveTorque(s.rpm, s.boost, superchargerDrive(s))
+      : 0;
+  const accessory = 1 + supplied * (3 + (s.fanSpeed ?? 0) * 3) + compressor;
   // Factory torque is brake torque. Reconstruct indicated torque by adding the
   // healthy operating-temperature losses before air and cylinder health attenuate it.
-  const capacity = spec.naturallyAspirated
-    ? s85Torque(s.rpm) +
-      (17 + s.rpm * 0.0018 + s.rpm * s.rpm * 0.00000032) * 1.55 +
-      4
-    : 230 * curve * (1 + s.boost * 0.75);
+  const capacity =
+    spec.induction === "supercharger"
+      ? (ea837Torque(s.rpm) +
+          (17 + s.rpm * 0.0018 + s.rpm * s.rpm * 0.00000032) *
+            spec.frictionScale +
+          4 +
+          compressorDriveTorque(s.rpm, 0.8, 1)) *
+        ((1 + s.boost) / 1.8)
+      : spec.naturallyAspirated
+        ? s85Torque(s.rpm) +
+          (17 + s.rpm * 0.0018 + s.rpm * s.rpm * 0.00000032) * 1.55 +
+          4
+        : 230 * curve * (1 + s.boost * 0.75);
   const error = s.idleTargetRpm - s.rpm;
   s.idleIntegrator =
     pedal < 0.025 && running

@@ -99,9 +99,10 @@ export function stepExhaust(
   const turboFault = s.faults.some(
     (f) => f.damage?.mechanism === "turbo-bearing-rub",
   );
-  const turboLeak = getEngineSpec(s.engineId).naturallyAspirated
-    ? 0
-    : clamp((c.turboOilLeak ?? 0) + (turboFault ? 0.7 : 0));
+  const turboLeak =
+    getEngineSpec(s.engineId).induction !== "turbo"
+      ? 0
+      : clamp((c.turboOilLeak ?? 0) + (turboFault ? 0.7 : 0));
   const oilLoss = Math.min(
     s.oilLevel,
     running ? (turboLeak * 0.0035 + rings * 0.0018) * pumping * dt : 0,
