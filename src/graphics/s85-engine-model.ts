@@ -3,7 +3,15 @@ import {
   applyEngineSurfaces,
   applyS85SurfaceResponse,
 } from "./engine-surfaces";
-import { addEngineDressing, addS85FrontConnections } from "./engine-dressing";
+import {
+  addEngineDressing,
+  addS85FrontConnections,
+  addS85IntakeConnections,
+} from "./engine-dressing";
+import {
+  s85IntakeNeckGeometry,
+  s85ThrottlePlateGeometry,
+} from "./s85-intake-detail";
 import {
   S85AccessoryDrive,
   s85Pulleys,
@@ -252,6 +260,7 @@ export class S85EngineModel {
       "rubber",
       true,
     ).name = "S85 A/C accessory belt";
+    addS85IntakeConnections(b, this.group);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -1001,6 +1010,9 @@ export class S85EngineModel {
         true,
       );
       neck.rotation.x = Math.PI / 2;
+      neck.geometry = b.geometry("s85-open-intake-neck", () =>
+        s85IntakeNeckGeometry(),
+      );
       neck.name = `S85 lateral intake neck bank ${bank + 1}`;
       for (let c = 0; c < 5; c++) {
         const i = bank * 5 + c,
@@ -1022,6 +1034,9 @@ export class S85EngineModel {
           i,
         );
         throat.rotation.x = -sign * 0.38;
+        throat.geometry = b.geometry("s85-open-throttle-body", () =>
+          s85IntakeNeckGeometry(true),
+        );
         throat.name = `S85 individual throttle body ${i + 1}`;
         throat.userData.impactTarget = "intake";
         const butterfly = b.cylinder(
@@ -1036,6 +1051,10 @@ export class S85EngineModel {
           i,
         );
         butterfly.name = `S85 throttle butterfly ${i + 1}`;
+        butterfly.geometry = b.geometry(
+          "s85-throttle-plate-and-spindle",
+          s85ThrottlePlateGeometry,
+        );
         this.throttles.push(butterfly);
         b.pipe(
           [

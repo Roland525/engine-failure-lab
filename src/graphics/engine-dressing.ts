@@ -10,6 +10,10 @@ import {
 import { physicalSurfaceUV } from "./surface-uv";
 import { s85LocalX, s85Shortening } from "./s85-layout";
 import { audiLocalX, audiDeck } from "./audi-layout";
+import {
+  S85BellowsGeometry,
+  s85IntakeClampGeometry,
+} from "./s85-intake-detail";
 
 /** Manufacture-level details share buffers by material/parent. Each batch is
  * an exterior part of the existing rig and uses its real impact target. */
@@ -319,13 +323,17 @@ export function addEngineDressing(
       // Coil pack has a separate shell, strain relief, lock and seated boot.
       coverHardware.box(
         [0.085, 0.06, 0.085],
-        [x + 0.19, height + 0.105, bank ? -0.22 : 0.22],
+        bmw
+          ? [x, height + 0.13, 0.105]
+          : [x + 0.19, height + 0.105, bank ? -0.22 : 0.22],
         0x171f23,
         "plastic",
       );
       coverHardware.box(
         [0.045, 0.019, 0.046],
-        [x + 0.19, height + 0.145, bank ? -0.22 : 0.22],
+        bmw
+          ? [x, height + 0.1685, 0.105]
+          : [x + 0.19, height + 0.145, bank ? -0.22 : 0.22],
         0x6c7374,
         "steel",
       );
@@ -485,5 +493,78 @@ export function addS85FrontConnections(
       casting.torx([-2.16, 0.86, z * 0.65], 0.024, [0, 0, Math.PI / 2]);
     }
     casting.finish();
+  }
+}
+
+/** The old zones stay in place; small new fittings are appended in static batches. */
+export function addS85IntakeConnections(
+  builder: AssemblyBuilder,
+  root: T.Group,
+) {
+  const cuffs = new Hardware(builder, root, "other", "S85 intake cuff clamps");
+  for (let bank = 1; bank <= 2; bank++) {
+    const air = root.getObjectByName(
+      `S85 filtered air bank ${bank}`,
+    ) as T.Mesh<T.TubeGeometry>;
+    const path = air.geometry.parameters.path;
+    for (const t of [0.07, 0.93]) {
+      const p = path.getPointAt(t),
+        tangent = path.getTangentAt(t);
+      const band = s85IntakeClampGeometry();
+      band.applyQuaternion(
+        new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), tangent),
+      );
+      cuffs.add(band, p.toArray(), 0x939d9f, "steel");
+      // A frame normal picks a real point on the band, not a fixed world offset.
+      const radial = new T.Vector3(-1, 0, 0)
+        .addScaledVector(tangent, tangent.x)
+        .normalize();
+      const screw = p.clone().addScaledVector(radial, 0.165);
+      cuffs.box([0.025, 0.04, 0.027], screw.toArray(), 0x939d9f, "steel");
+    }
+    const cover = root.getObjectByName(`S85 bank ${bank} cover`)!;
+    const loom = new Hardware(
+      builder,
+      cover,
+      "head",
+      `S85 bank ${bank} loom retention`,
+    );
+    for (let c = 0; c < 5; c++) {
+      const x = s85LocalX(c);
+      const clip = new T.TorusGeometry(0.028, 0.003, 6, 16, Math.PI * 1.3);
+      loom.add(clip, [x + 0.09, 1.75, 0.27], 0x566168, "steel", [
+        0,
+        Math.PI / 2,
+        0,
+      ]);
+      // Two moulded latch rails meet the seated connector and its locking tab.
+      for (const side of [-1, 1])
+        loom.box(
+          [0.012, 0.017, 0.06],
+          [x + side * 0.036, 1.794, 0.105],
+          0x171f23,
+          "plastic",
+        );
+    }
+    loom.finish("head");
+  }
+  cuffs.finish("intake");
+  for (const zone of builder.zones) {
+    if (zone.mesh.name !== "S85 coil loom branch") continue;
+    const old = zone.mesh.geometry as T.TubeGeometry;
+    zone.mesh.geometry = builder.geometry(
+      `S85 coil sleeve ${zone.cylinder}`,
+      () =>
+        new S85BellowsGeometry(
+          old.parameters.path,
+          0.012,
+          0.003,
+          0.002,
+          7,
+          48,
+          12,
+        ),
+    );
+    old.dispose();
   }
 }

@@ -1,4 +1,5 @@
 import { s85Pulleys } from "./s85-accessory-drive";
+import { S85BellowsGeometry } from "./s85-intake-detail";
 import { s85LocalX, s85WorldX, s85ShellX } from "./s85-layout";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -130,12 +131,12 @@ export function addS85BankDetail(
   // stripe across the coated cast aluminum crown.
   const perimeter: Point[] = [
     [-1.86, 1.573, -0.36],
-    [-1.79, 1.573, -0.411],
-    [1.66, 1.573, -0.411],
+    [-1.79, 1.573, -0.391],
+    [1.66, 1.573, -0.391],
     [1.77, 1.573, -0.34],
     [1.77, 1.573, 0.34],
-    [1.66, 1.573, 0.411],
-    [-1.79, 1.573, 0.411],
+    [1.66, 1.573, 0.391],
+    [-1.79, 1.573, 0.391],
     [-1.86, 1.573, 0.36],
     [-1.86, 1.573, -0.36],
   ];
@@ -373,11 +374,13 @@ export function s85IntakeBellows(
     `intake bellows bank ${bank + 1}`,
   );
   const path = (air.geometry as T.TubeGeometry).parameters.path;
-  for (let i = 0; i < 11; i++) {
-    const t = 0.13 + i * 0.069,
+  air.geometry.dispose();
+  air.geometry = new S85BellowsGeometry(path);
+  for (let i = 0; i < 2; i++) {
+    const t = i ? 0.985 : 0.015,
       p = path.getPoint(t),
       tangent = path.getTangent(t);
-    const g = new T.TorusGeometry(0.162, 0.007, 6, 32);
+    const g = new T.TorusGeometry(0.162, 0.004, 6, 32);
     g.applyQuaternion(
       new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), tangent),
     );
