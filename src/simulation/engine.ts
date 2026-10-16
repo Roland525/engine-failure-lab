@@ -25,6 +25,7 @@ import {
   shiftTransmission,
 } from "./transmission";
 import { stepAirManagement } from "./air-management";
+import { superchargerDrive } from "./supercharger";
 import { stepThermalManagement } from "./thermal-management";
 import { lowOilPressure } from "../core/engine-readings";
 import { freshExhaust, ignitionEfficiency, stepExhaust } from "./exhaust";
@@ -102,6 +103,9 @@ export class Engine {
       torque: 0,
       power: 0,
       boost: 0,
+      superchargerRpm: 0,
+      superchargerAngle: 0,
+      superchargerBypass: 1,
       afr: this.setup.afr,
       oilPressure: 0,
       oilFlow: 0,
@@ -210,7 +214,7 @@ export class Engine {
       this.state.oilLevel = clamp(
         patch.oil,
         0,
-        getEngineSpec(this.state.engineId).naturallyAspirated ? 12 : 8,
+        getEngineSpec(this.state.engineId).id === "i4-turbo" ? 8 : 12,
       );
     if (patch.coolant !== undefined)
       this.state.coolantLevel = clamp(patch.coolant, 0, 100);
@@ -332,6 +336,8 @@ export class Engine {
     forced = false,
   ) {
     const s = this.state;
+    if (type === "turbo" && getEngineSpec(s.engineId).induction !== "turbo")
+      return;
     const damage = captureFailurePattern(s, type, cylinder, this.seed, contact);
     // This debug/service command has always meant a complete thrown-rod
     // rupture. Naturally accumulated rod faults retain situational variants.
@@ -442,10 +448,9 @@ export class Engine {
     const s = this.state,
       c = this.setup,
       spec = getEngineSpec(s.engineId),
-      rpmPerTorqueSecond = spec.naturallyAspirated ? 42 / 1.8 : 42,
+      rpmPerTorqueSecond = 42 / spec.inertiaScale,
       displacementScale = spec.displacementLiters / 2,
-      valveLimit =
-        (spec.naturallyAspirated ? 9000 : 8500) * factor(c, "springs");
+      valveLimit = spec.valveLimit * factor(c, "springs");
     s.time += dt;
     s.tick++;
     // Accessory inertia is recorded alongside crank phase for exact replay.
@@ -455,7 +460,7 @@ export class Engine {
     s.fanAngle =
       ((s.fanAngle ?? 0) + s.fanRotorSpeed * 35 * dt) % (Math.PI * 2);
     const spool =
-      s.seized || spec.naturallyAspirated
+      s.seized || spec.induction !== "turbo"
         ? 0
         : Math.max(0, s.rpm / spec.redline) *
           Math.max(0.06, s.boost + 0.08) *
@@ -604,16 +609,37 @@ export class Engine {
       : 0;
     const rpmRatio = s.rpm / spec.redline;
     const targetBoost =
-      running && !spec.naturallyAspirated
+      running && spec.induction === "turbo"
         ? c.boost *
           clamp((s.rpm - 1700) / 2800) *
           this.throttle *
           s.health.turbo *
           accessoryCondition(s, "intake")
         : 0;
-    s.boost = spec.naturallyAspirated
-      ? 0
-      : approach(s.boost, targetBoost, 1.8, dt);
+    if (spec.induction === "supercharger") {
+      const demand = running ? clamp((this.throttle - 0.12) / 0.88) : 0;
+      s.superchargerBypass = approach(
+        s.superchargerBypass ?? 1,
+        1 - demand,
+        18,
+        dt,
+      );
+      // Positive displacement pressure follows air demand and recirculation,
+      // independent of exhaust energy. The 0.8 bar stock ceiling is not tuning.
+      const pressure =
+        Math.min(0.8, Math.max(0, c.boost)) *
+        clamp(s.rpm / 1600) *
+        (1 - s.superchargerBypass) *
+        superchargerDrive(s) *
+        accessoryCondition(s, "intake");
+      s.boost = approach(s.boost, pressure, 18, dt);
+    } else {
+      s.superchargerBypass = 1;
+      s.boost =
+        spec.induction === "natural"
+          ? 0
+          : approach(s.boost, targetBoost, 1.8, dt);
+    }
     const knock = clamp(
       (s.boost - 1.1) * 0.42 +
         Math.max(0, (c.ignitionTiming ?? 12) - 22) / 55 +
@@ -690,7 +716,7 @@ export class Engine {
         cold * 35 * (1 - s.startWarmth * 0.55) +
         Math.max(0, s.oilTemp - 130) * 0.6 +
         (1 - Math.min(...s.cylinders.map((x) => x.bearing))) * 90) *
-      (spec.naturallyAspirated ? 1.55 : 1);
+      spec.frictionScale;
     const spark = clamp((c.spark ?? 100) / 100);
     for (let i = 0; i < s.cylinders.length; i++)
       s.cylinders[i].combustion =
@@ -761,9 +787,7 @@ export class Engine {
     s.crankCycles = (s.crankCycles ?? 0) + Math.floor(phase / (Math.PI * 4));
     s.angle = phase % (Math.PI * 4);
     s.stress =
-      Math.pow(s.rpm / (spec.naturallyAspirated ? 9500 : 8500), 2) +
-      s.boost * 0.6 +
-      knock * 0.7;
+      Math.pow(s.rpm / spec.stressRpm, 2) + s.boost * 0.6 + knock * 0.7;
     s.peakStress = Math.max(s.peakStress, s.stress);
     const heat = running
       ? (1.2 +
@@ -799,16 +823,29 @@ export class Engine {
       0.018,
       dt,
     );
-    s.turboTemp = spec.naturallyAspirated
-      ? c.ambient
-      : approach(
-          s.turboTemp,
-          c.ambient +
-            (s.exhaustTemp - c.ambient) * 0.72 +
-            Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 90,
-          0.1,
-          dt,
-        );
+    // Mechanical drive follows the same final crank velocity used for phase,
+    // also during cranking, ignition-off coast and fuel cut.
+    s.superchargerRpm =
+      spec.induction === "supercharger"
+        ? s.rpm * 2.5 * superchargerDrive(s)
+        : 0;
+    s.superchargerAngle =
+      spec.induction === "supercharger"
+        ? ((s.superchargerAngle ?? 0) +
+            (s.superchargerRpm / 60) * Math.PI * 2 * dt) %
+          (Math.PI * 2)
+        : 0;
+    s.turboTemp =
+      spec.induction !== "turbo"
+        ? c.ambient
+        : approach(
+            s.turboTemp,
+            c.ambient +
+              (s.exhaustTemp - c.ambient) * 0.72 +
+              Math.max(0, 0.85 - s.health.turbo) * Math.max(0, s.boost) * 90,
+            0.1,
+            dt,
+          );
     const previousAfterfire = s.exhaust?.afterfireSequence ?? 0;
     stepExhaust(s, c, this.ignition, previousCycle, this.seed, dt);
     if (
@@ -862,7 +899,7 @@ export class Engine {
       s.health.cooling = clamp(
         s.health.cooling - Math.max(0, s.headTemp - 150) * 0.00008 * dt,
       );
-      if (!spec.naturallyAspirated)
+      if (spec.induction === "turbo")
         s.health.turbo = clamp(
           s.health.turbo -
             (Math.max(0, s.turboTemp - 650 * factor(c, "turbo")) * 0.00003 +
@@ -920,7 +957,7 @@ export class Engine {
         if (s.status !== "RUNNING") break;
       }
       if (s.health.headGasket < 0.15) this.fail("gasket", 0);
-      if (!spec.naturallyAspirated && s.health.turbo < 0.15)
+      if (spec.induction === "turbo" && s.health.turbo < 0.15)
         this.fail("turbo", 0);
       s.health.crank = clamp(
         s.health.crank - Math.max(0, s.stress - 2.2) * 0.002 * dt,
@@ -957,6 +994,8 @@ export class Engine {
       s.warnings.push("BATTERY DISCONNECTED");
     if (accessoryCondition(s, "starter") < 0.65)
       s.warnings.push("STARTER DAMAGE");
+    if (spec.induction === "supercharger" && superchargerDrive(s) < 0.9)
+      s.warnings.push("SUPERCHARGER BELT DAMAGE");
     if (accessoryCondition(s, "intake") < 0.9) s.warnings.push("BOOST LEAK");
     if (accessoryCondition(s, "exhaust") < 0.8)
       s.warnings.push("EXHAUST RESTRICTION");

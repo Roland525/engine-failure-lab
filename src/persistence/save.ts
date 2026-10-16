@@ -28,13 +28,14 @@ export function validateSave(input: unknown): SaveData | null {
   if (
     s.engineId !== undefined &&
     s.engineId !== "i4-turbo" &&
-    s.engineId !== "bmw-s85"
+    s.engineId !== "bmw-s85" &&
+    s.engineId !== "audi-ea837"
   )
     return null;
   const bounds: Record<string, [number, number]> = {
     limiter: [0, 12000],
     boost: [0, 3],
-    oil: [0, s.engineId === "bmw-s85" ? 12 : 8],
+    oil: [0, s.engineId === "bmw-s85" || s.engineId === "audi-ea837" ? 12 : 8],
     coolant: [0, 100],
     ambient: [-80, 120],
     load: [0, 1],
