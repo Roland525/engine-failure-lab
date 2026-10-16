@@ -3,7 +3,13 @@ import {
   applyEngineSurfaces,
   applyS85SurfaceResponse,
 } from "./engine-surfaces";
-import { addEngineDressing } from "./engine-dressing";
+import { addEngineDressing, addS85FrontConnections } from "./engine-dressing";
+import {
+  S85AccessoryDrive,
+  s85Pulleys,
+  s85PulleyGeometry,
+  s85BeltGeometry,
+} from "./s85-accessory-drive";
 import { s85EmblemGeometry } from "./s85-emblem";
 import type { EngineState, View } from "../core/types";
 import { AssemblyBuilder, type Point } from "./geometry";
@@ -201,6 +207,7 @@ export class S85EngineModel {
   readonly tuning: TuningVisuals;
   readonly oilSystem: S85OilSystem;
   readonly cylinderCount = 10;
+  private accessoryDrive = new S85AccessoryDrive();
   private camSpindles: { group: T.Group; direction: number }[] = [];
   private readonly selectionHalo: T.Mesh;
   private explodedTarget = 0;
@@ -235,6 +242,16 @@ export class S85EngineModel {
     this.damage = new S85Damage(this);
     // Append zones: saved impacts use numeric mesh IDs from the original rig.
     addEngineDressing(b, this.group, this.engineId);
+    addS85FrontConnections(b, this.group);
+    b.mesh(
+      s85BeltGeometry("ac"),
+      [0, 0, 0],
+      0x182320,
+      "other",
+      this.powertrain,
+      "rubber",
+      true,
+    ).name = "S85 A/C accessory belt";
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -1409,31 +1426,28 @@ export class S85EngineModel {
       "plastic",
       true,
     ).name = "S85 expansion tank cap";
-    const pulleys: [number, number, number][] = [
-      [1.04, 0, 0.29],
-      [0.95, 0.75, 0.215],
-      [1.63, 0, 0.17],
-      [0.75, -0.67, 0.2],
-      [1.34, -0.42, 0.115],
-      [0.7, 0.38, 0.105],
-    ];
-    for (const [y, z, radius] of pulleys) {
+    for (const [index, { x, y, z, radius }] of s85Pulleys.entries()) {
       const pulley = b.cylinder(
         radius,
         0.065,
-        [-2.25, y, z],
+        [x, y, z],
         0x273330,
         "other",
         this.powertrain,
-        "rubber",
+        "painted",
         true,
+      );
+      pulley.geometry = b.geometry(`s85-pulley-${index}`, () =>
+        s85PulleyGeometry(index),
       );
       pulley.rotation.z = Math.PI / 2;
       pulley.name = "S85 accessory pulley";
+      this.accessoryDrive.add(pulley, index);
+      const front = x - (index === 0 ? 0.098 : 0.033);
       const rim = b.ring(
         radius * 0.84,
         0.013,
-        [-2.29, y, z],
+        [front - 0.005, y, z],
         0x8c9694,
         "other",
         this.powertrain,
@@ -1442,9 +1456,10 @@ export class S85EngineModel {
       );
       rim.rotation.y = Math.PI / 2;
       rim.name = "S85 accessory pulley machined land";
-      b.bolts(
+      this.accessoryDrive.add(rim, index);
+      const bolts = b.bolts(
         Array.from({ length: 4 }, (_, i) => [
-          -2.295,
+          front - 0.017,
           y + Math.cos((i * Math.PI) / 2) * radius * 0.47,
           z + Math.sin((i * Math.PI) / 2) * radius * 0.47,
         ]),
@@ -1454,21 +1469,11 @@ export class S85EngineModel {
         [0, 0, Math.PI / 2],
         0.018,
       );
+      this.accessoryDrive.add(bolts, index);
     }
-    b.pipe(
-      [
-        [-2.26, 0.75, -0.87],
-        [-2.26, 0.55, -0.67],
-        [-2.26, 0.75, 0.08],
-        [-2.26, 0.62, 0.4],
-        [-2.26, 0.73, 0.82],
-        [-2.26, 1.12, 0.93],
-        [-2.26, 1.78, 0.08],
-        [-2.26, 1.65, -0.17],
-        [-2.26, 1.38, -0.53],
-        [-2.26, 0.75, -0.87],
-      ],
-      0.018,
+    b.mesh(
+      s85BeltGeometry("main"),
+      [0, 0, 0],
       0x182320,
       "other",
       this.powertrain,
@@ -1790,6 +1795,7 @@ export class S85EngineModel {
       this.throttles[i].rotation.z = (s.throttle ?? 0) * Math.PI * 0.46;
     }
     this.crank.rotation.x = -a;
+    this.accessoryDrive.update(a + (s.crankCycles ?? 0) * Math.PI * 4);
     for (const spindle of this.camSpindles)
       spindle.group.rotation.x = (spindle.direction * a) / 2;
     this.fan.rotation.x = s.fanAngle ?? s.time * s.fanSpeed * 35;

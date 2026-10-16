@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import fs from "node:fs/promises";
 import assert from "node:assert/strict";
 const phase = process.argv.includes("--before") ? "before" : "after";
-const dir = "artifacts/s85-casting";
+const dir = process.env.CAPTURE_DIR ?? "artifacts/s85-casting";
 await fs.mkdir(dir, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
