@@ -297,7 +297,7 @@ export class LabUI {
     const value = boundedInput(
       input.value,
       Number(input.min),
-      Number(input.max),
+      input.max === "" ? Number.MAX_VALUE : Number(input.max),
       Number(input.step) || 1,
       Number(this.setup?.[key as keyof Setup]) || 0,
     );

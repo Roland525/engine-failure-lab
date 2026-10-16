@@ -34,7 +34,7 @@ export function validateSave(input: unknown): SaveData | null {
     return null;
   const bounds: Record<string, [number, number]> = {
     limiter: [0, 12000],
-    boost: [0, 3],
+    boost: [0, Number.MAX_VALUE],
     oil: [0, s.engineId === "bmw-s85" || s.engineId === "audi-ea837" ? 12 : 8],
     coolant: [0, 100],
     ambient: [-80, 120],
