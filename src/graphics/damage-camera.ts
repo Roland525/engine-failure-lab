@@ -35,7 +35,7 @@ export function damageFocus(s: EngineState): DamageFocus | undefined {
         score: 1 - c[type],
       });
   });
-  candidates.push({
+  if (!s.engineId || s.engineId === "i4-turbo") candidates.push({
     type: "turbo",
     cylinder: -1,
     health: s.health.turbo,

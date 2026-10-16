@@ -9,11 +9,12 @@ export function lowOilPressure(s: EngineState) {
 export function weakestEnginePart(s: EngineState) {
   const parts: Array<{ label: string; health: number }> = [
     { label: "Коленвал", health: s.health.crank },
-    { label: "Турбина", health: s.health.turbo },
     { label: "Масляный насос", health: s.health.oilPump },
     { label: "Охлаждение", health: s.health.cooling },
     { label: "Прокладка ГБЦ", health: s.health.headGasket },
   ];
+  if (!s.engineId || s.engineId === "i4-turbo")
+    parts.splice(1, 0, { label: "Турбина", health: s.health.turbo });
   s.cylinders.forEach((c, i) => {
     parts.push(
       { label: `Поршень ${i + 1}`, health: c.piston },

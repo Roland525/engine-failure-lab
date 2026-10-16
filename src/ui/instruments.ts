@@ -1,6 +1,7 @@
 import type { EngineState, Setup } from "../core/types";
 import { factor } from "../data/catalog";
 import { lowOilPressure } from "../core/engine-readings";
+import { getEngineSpec } from "../data/engines";
 
 export function gaugeAngle(value: number, maximum: number) {
   return (
@@ -15,12 +16,14 @@ export function tachometerScale(setup: Setup) {
       ? Math.max(8000, Math.ceil(setup.limiter / 1000) * 1000 + 1000)
       : 12000;
   const s85 = setup.engineId === "bmw-s85";
-  const mechanicalLimit = (s85 ? 9000 : 8500) * factor(setup, "springs");
+  const audi = setup.engineId === "audi-ea837";
+  const mechanicalLimit =
+    getEngineSpec(setup.engineId).valveLimit * factor(setup, "springs");
   return {
     maximum,
     redline:
       Math.min(setup.limiter || mechanicalLimit, mechanicalLimit) -
-      (s85 ? 0 : 500),
+      (s85 || audi ? 0 : 500),
   };
 }
 

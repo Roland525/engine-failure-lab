@@ -156,26 +156,31 @@ export class LabUI {
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
     const profile = getEngineSpec(setup.engineId);
-    (this.el("oil") as HTMLInputElement).max = profile.naturallyAspirated
+    (this.el("oil") as HTMLInputElement).max = profile.id !== "i4-turbo"
       ? "12"
       : "8";
     (this.el("engine-choice") as HTMLSelectElement).value = profile.id;
+    const audi = profile.id === "audi-ea837";
+    const power = audi
+      ? "220 кВт / ном. 300 л.с. при 5250–6500"
+      : `${Math.round(profile.peakPowerKw / 0.73549875)} л.с. при ${profile.peakPowerRpm}`;
+    const speedLimit = `${profile.redline} RPM${audi ? " (стендовая отсечка)" : ""}`;
     this.text(
       "engine-specification",
-      `${profile.name} · ${profile.displacementLiters.toFixed(1)} л · ${profile.cylinderCount} цилиндров · ${profile.redline} RPM · ${Math.round(profile.peakPowerKw / 0.73549875)} л.с. при ${profile.peakPowerRpm} · ${profile.maxTorque} Н·м при ${profile.peakTorqueRpm}. Стендовая 5-МКПП.`,
+      `${profile.name} · ${profile.displacementLiters.toFixed(1)} л · ${profile.cylinderCount} цилиндров · ${speedLimit} · ${power} · ${profile.maxTorque} Н·м при ${audi ? "2900–4500" : profile.peakTorqueRpm}. ${audi ? "Ременной компрессор, до 0,8 bar. " : ""}Стендовая 5-МКПП.`,
     );
     this.syncCylinders(profile.cylinderCount);
     for (const id of ["boost", "turboOilLeak", "part-turbo"]) {
       const input = this.el(id) as HTMLInputElement;
-      input.disabled = profile.naturallyAspirated;
+      input.disabled = profile.induction !== "turbo";
       input.closest<HTMLElement>(".setting")!.hidden =
-        profile.naturallyAspirated;
+        profile.induction !== "turbo";
     }
     for (const id of ["boost", "turbo", "oilTurbo"]) {
       const button = this.root.querySelector<HTMLElement>(
         `[data-action="experiment"][data-value="${id}"]`,
       );
-      if (button) button.hidden = profile.naturallyAspirated;
+      if (button) button.hidden = profile.induction !== "turbo";
     }
     const scale = tachometerScale(setup);
     this.tachMaximum = scale.maximum;
@@ -374,7 +379,7 @@ export class LabUI {
       this.el("cylinder-tabs").innerHTML = Array.from(
         { length: count },
         (_, i) =>
-          `<button data-cylinder="${i}">${count === 10 ? `${i < 5 ? "A" : "B"}${(i % 5) + 1}` : `Цилиндр ${i + 1}`}</button>`,
+          `<button data-cylinder="${i}">${count === 10 || count === 6 ? `${i < count / 2 ? "A" : "B"}${(i % (count / 2)) + 1}` : `Цилиндр ${i + 1}`}</button>`,
       ).join("");
     }
     this.selectCylinder(this.selectedCylinder);
@@ -457,7 +462,7 @@ export class LabUI {
     this.text("boost-value", s.boost.toFixed(1));
     this.text(
       "cooling-reading",
-      `Вентилятор: ${(s.fanRotorSpeed ?? s.fanSpeed) > 0.05 ? `${Math.round((s.fanRotorSpeed ?? s.fanSpeed) * 100)}% · вращается` : "остановлен"}. Автоматическое включение при 98°C; радиатор также отдаёт тепло без вентилятора.`,
+      `Вентилятор: ${(s.fanRotorSpeed ?? s.fanSpeed) > 0.05 ? `${Math.round((s.fanRotorSpeed ?? s.fanSpeed) * 100)}% · вращается` : "остановлен"}. Автоматическое включение при 98°C; радиатор также отдаёт тепло без вентилятора.${s.engineId === "audi-ea837" ? ` Компрессор: ${Math.round(s.superchargerRpm ?? 0)} об/мин · байпас ${Math.round((s.superchargerBypass ?? 1) * 100)}% открыт.` : ""}`,
     );
     const exhaust = s.exhaust;
     this.text(

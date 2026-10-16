@@ -1,6 +1,7 @@
 export const warningLabels: Record<string, string> = {
   "STARTER DAMAGE": "Стартер повреждён — пусковой момент снижен",
   "BOOST LEAK": "Впуск повреждён — потеря наддува",
+  "SUPERCHARGER BELT DAMAGE": "Ремень компрессора повреждён — наддув снижен",
   "EXHAUST RESTRICTION": "Выпуск смят — двигатель теряет мощность",
   "OIL BURNING": "Масло попадает в выхлоп",
   "COOLANT IN CYLINDERS": "Антифриз попадает в цилиндры",
