@@ -14,8 +14,12 @@ export interface DamageSoundEvent {
 }
 
 export interface AudioFrame {
-  /** Legacy frames default to I4; ten-cylinder arrays also identify the S85. */
-  engineId?: "i4-turbo" | "bmw-s85";
+  /** Legacy frames default to I4; ten/six-cylinder arrays identify S85/Audi. */
+  engineId?: "i4-turbo" | "bmw-s85" | "audi-ea837";
+  /** Recorded rotor revolutions/minute; absent/legacy means 0, not crank-derived. */
+  superchargerRpm?: number;
+  /** Recorded recirculation bypass, 0 closed…1 open; absent/legacy means open. */
+  superchargerBypass?: number;
   /** 0…1 escaped flow, from simulation exhaust.outletFraction; default 0. */
   exhaustLeak?: number;
   /** 0…1 dent restriction from recorded impacts, same as simulation; default 0. */
@@ -104,7 +108,11 @@ export class AudioTimeline {
   ): AudioFrame {
     const engineId =
       (s as EngineState & { engineId?: AudioFrame["engineId"] }).engineId ??
-      (s.cylinders.length === 10 ? "bmw-s85" : "i4-turbo");
+      (s.cylinders.length === 10
+        ? "bmw-s85"
+        : s.cylinders.length === 6
+          ? "audi-ea837"
+          : "i4-turbo");
     if (this.engineKey && this.engineKey !== engineId) this.reset();
     this.engineKey = engineId;
     // A rewind may include OFF/time=0; only an explicit rebuild starts a new
@@ -120,6 +128,8 @@ export class AudioTimeline {
       starterCurrent?: number;
       shiftEvent?: number;
       shiftRemaining?: number;
+      superchargerRpm?: number;
+      superchargerBypass?: number;
     };
     const voltage = Math.max(
       0,
@@ -302,6 +312,14 @@ export class AudioTimeline {
       s.gear > 0;
     return {
       engineId,
+      superchargerRpm:
+        engineId === "audi-ea837"
+          ? Math.max(0, Math.min(50000, mechanical.superchargerRpm ?? 0))
+          : 0,
+      superchargerBypass:
+        engineId === "audi-ea837"
+          ? Math.max(0, Math.min(1, mechanical.superchargerBypass ?? 1))
+          : 1,
       exhaustLeak: 1 - Math.max(0, Math.min(1, s.exhaust?.outletFraction ?? 1)),
       exhaustRestriction: 1 - accessoryCondition(s, "exhaust"),
       rpm: Math.max(0, Math.min(20000, s.rpm)),
@@ -368,7 +386,7 @@ export class AudioTimeline {
         ),
       ),
       turboHealth:
-        engineId === "bmw-s85" ? 1 : Math.max(0, Math.min(1, s.health.turbo)),
+        engineId !== "i4-turbo" ? 1 : Math.max(0, Math.min(1, s.health.turbo)),
       gasketLeak: 1 - Math.max(0, Math.min(1, s.health.headGasket)),
       batteryVoltage: voltage,
       starterCurrent: Math.max(
@@ -556,13 +574,34 @@ function createEngineSynth(sampleRate: number) {
       intake[j] -= intakeSum * window;
     }
   }
+  // A separate broad pressure/return pair for the even-firing V6. No random
+  // calls here: adding an engine must not alter legacy grain/runtime sequences.
+  const audiPressure = new Float32Array(grainLength);
+  const audiIntake = new Float32Array(grainLength);
+  for (let j = 0; j < grainLength; j++) {
+    const t = j * dt,
+      end = Math.min(1, (grainLength - 1 - j) / (sampleRate * 0.002));
+    const front = (t - 0.0027) / 0.00125,
+      recovery = (t - 0.0072) / 0.0025;
+    audiPressure[j] =
+      end *
+      (-front * Math.exp(-front * front) * 1.5 +
+        recovery * Math.exp(-recovery * recovery) * 0.28);
+    const flow = (t - 0.004) / 0.0014;
+    audiIntake[j] = end * flow * Math.exp(-flow * flow) * 0.6;
+  }
   let engineKey = "",
     s85 = false,
+    audi = false,
     cylinderCount = 4;
   // BMW Aftersales Training, M3 Complete Vehicle: S85 order and 90/54°
   // alternating ignition spacing. Physical numbering is 1–5 / 6–10.
   const i4Order = [0, 2, 3, 1];
   const s85Order = [0, 5, 4, 9, 1, 6, 2, 7, 3, 8];
+  const audiOrder = [0, 3, 2, 5, 1, 4];
+  let rotorRpm = 0,
+    rotorPhase = 0,
+    rotorBypass = 1;
   let ringIndex = 0,
     rpm = 0,
     throttle = 0,
@@ -629,6 +668,8 @@ function createEngineSynth(sampleRate: number) {
     exhaustBody = structureBody = 0;
     afterfireAge = 1;
     afterfireStrength = 0;
+    rotorRpm = rotorPhase = 0;
+    rotorBypass = 1;
     impact = blowoff = starterClunk = shiftClunk = 0;
     gearBand = gearLow = gearLoad = clutchSlip = 0;
     damageAge = 1;
@@ -639,7 +680,14 @@ function createEngineSynth(sampleRate: number) {
       const nextS85 =
         next.engineId === "bmw-s85" ||
         (next.engineId === undefined && next.cylinderPower?.length === 10);
-      const nextKey = nextS85 ? "bmw-s85" : "i4-turbo";
+      const nextAudi =
+        next.engineId === "audi-ea837" ||
+        (next.engineId === undefined && next.cylinderPower?.length === 6);
+      const nextKey = nextS85
+        ? "bmw-s85"
+        : nextAudi
+          ? "audi-ea837"
+          : "i4-turbo";
       if (engineKey && nextKey !== engineKey) {
         clearSound();
         seed = runtimeSeed;
@@ -650,7 +698,8 @@ function createEngineSynth(sampleRate: number) {
         wasRotating = false;
       }
       s85 = nextS85;
-      cylinderCount = s85 ? 10 : 4;
+      audi = nextAudi;
+      cylinderCount = s85 ? 10 : audi ? 6 : 4;
       engineKey = nextKey;
       frame = next;
       if (!next.audible || next.volume <= 0) {
@@ -689,7 +738,7 @@ function createEngineSynth(sampleRate: number) {
             Math.min(1, (next.batteryVoltage ?? 10.8) / 10.8) ** 2;
           tailRemaining = 0.3;
         }
-        if (next.blowoff > 0 && !s85) {
+        if (next.blowoff > 0 && !s85 && !audi) {
           blowoff = Math.max(blowoff, next.blowoff);
           tailRemaining = 0.3;
         }
@@ -755,7 +804,7 @@ function createEngineSynth(sampleRate: number) {
         const highNoise = n - noiseRasp;
         const idleFlutter =
           rpm < 1200
-            ? s85
+            ? s85 || audi
               ? 1 + 0.002 * Math.sin(clock * 13.1) + 0.001 * noiseBody
               : 1 + 0.014 * Math.sin(clock * 15.1) + 0.006 * noiseBody
             : 1;
@@ -770,7 +819,9 @@ function createEngineSynth(sampleRate: number) {
         let firingStep = s85 ? (firing % 2 === 0 ? 0.75 : 1.25) : 1;
         while (phase >= firingStep) {
           phase -= firingStep;
-          const cylinder = (s85 ? s85Order : i4Order)[firing % cylinderCount];
+          const cylinder = (s85 ? s85Order : audi ? audiOrder : i4Order)[
+            firing % cylinderCount
+          ];
           const power = frame.cylinderPower?.[cylinder] ?? 1;
           const cranking = frame.starterEngaged ?? frame.status === "CRANKING";
           const running = frame.status === "RUNNING";
@@ -779,15 +830,16 @@ function createEngineSynth(sampleRate: number) {
           const spark =
             power > 0.12 && (power >= 0.75 || noise() < power * 2 - 0.5);
           const cycleNoise = noise();
-          const variation = s85
-            ? 0.99 + cycleNoise * 0.02 + (cylinder % 5) * 0.002
-            : 0.94 + cycleNoise * 0.11 + (cylinder % 5) * 0.018;
+          const variation =
+            s85 || audi
+              ? 0.99 + cycleNoise * 0.02 + (cylinder % 5) * 0.002
+              : 0.94 + cycleNoise * 0.11 + (cylinder % 5) * 0.018;
           const starterStrength = Math.min(
             1.1,
             (frame.batteryVoltage ?? 10.8) / 10.8,
           );
           const amplitude =
-            (s85 ? 0.52 : 1) *
+            (s85 ? 0.52 : audi ? 0.82 : 1) *
             (running && gate && spark
               ? (0.34 + throttle * 0.93 + load * 0.13) *
                 power *
@@ -801,14 +853,24 @@ function createEngineSynth(sampleRate: number) {
                   ? 0.1 * power * starterStrength
                   : 0);
           const variant = cylinder * 8 + Math.floor((noise() + 1) * 3.999);
-          const bank = cylinder < 5 ? 0 : 1;
-          const grain = s85 ? s85Pressure : grains[variant],
-            intake = s85 ? s85Intake : intakeGrains[variant];
+          const bank = cylinder < (audi ? 3 : 5) ? 0 : 1;
+          const grain = s85
+              ? s85Pressure
+              : audi
+                ? audiPressure
+                : grains[variant],
+            intake = s85
+              ? s85Intake
+              : audi
+                ? audiIntake
+                : intakeGrains[variant];
           const breath = running
             ? amplitude *
-              (s85
-                ? 0.35 + throttle * throttle * 0.85 + load * 0.25
-                : 0.22 + throttle * 0.48)
+              (audi
+                ? 0.18 + throttle * 0.32 + load * 0.12
+                : s85
+                  ? 0.35 + throttle * throttle * 0.85 + load * 0.25
+                  : 0.22 + throttle * 0.48)
             : 0;
           const bearing = frame.bearingKnock?.[cylinder] ?? 0;
           const valve = frame.valveTick?.[cylinder] ?? 0;
@@ -836,9 +898,11 @@ function createEngineSynth(sampleRate: number) {
           }
           // Gas velocity shortens the pressure pulse as RPM rises. Low speed
           // keeps separate chuffs; high speed gains crisp pressure fronts.
-          const stride = s85
-            ? 0.68 + Math.min(1.25, rpm / 5600)
-            : 0.82 + Math.min(1.2, rpm / 8000) + load * 0.18;
+          const stride = audi
+            ? 0.78 + Math.min(0.8, rpm / 8000)
+            : s85
+              ? 0.68 + Math.min(1.25, rpm / 5600)
+              : 0.82 + Math.min(1.2, rpm / 8000) + load * 0.18;
           const travel =
             sampleRate * (0.00135 + bank * 0.00008 + (cylinder % 5) * 0.000012);
           const headerReturn = Math.round(
@@ -849,10 +913,11 @@ function createEngineSynth(sampleRate: number) {
           // The firing threshold is crossed between samples. Preserve that
           // fractional time and interpolate the source; rounding every front
           // creates pitch jitter and high-order sidebands during a smooth rev.
-          const eventAge = s85
-            ? phase /
-              Math.max(1e-9, ((rpm * cylinderCount) / 120) * dt * idleFlutter)
-            : 0;
+          const eventAge =
+            s85 || audi
+              ? phase /
+                Math.max(1e-9, ((rpm * cylinderCount) / 120) * dt * idleFlutter)
+              : 0;
           const intakeStride = Math.max(0.55, Math.min(2.7, rpm / 3000));
           const intakeTravel =
             sampleRate * Math.min(0.026, 30 / Math.max(700, rpm));
@@ -862,7 +927,25 @@ function createEngineSynth(sampleRate: number) {
             j++
           ) {
             const index = (ringIndex + j) & mask;
-            if (s85) {
+            if (audi) {
+              const source =
+                (j - sampleRate * (0.0021 + bank * 0.00011) + eventAge) *
+                stride;
+              if (source >= 0 && source < grainLength - 1) {
+                const low = Math.floor(source),
+                  fraction = source - low;
+                const pressure =
+                  (grain[low] + (grain[low + 1] - grain[low]) * fraction) *
+                  amplitude;
+                const path = bank === 0 ? bankARing : bankBRing;
+                path[index] += pressure;
+                path[(index + Math.round(sampleRate * 0.0048)) & mask] -=
+                  pressure * 0.18;
+                intakeRing[index] +=
+                  (intake[low] + (intake[low + 1] - intake[low]) * fraction) *
+                  breath;
+              }
+            } else if (s85) {
               const path = bank === 0 ? bankARing : bankBRing;
               const source = (j - travel + eventAge) * stride;
               if (source >= 0 && source < grainLength - 1) {
@@ -901,7 +984,7 @@ function createEngineSynth(sampleRate: number) {
         const pulsePhase = Math.min(1, phase / firingStep);
         const bankA = bankARing[ringIndex],
           bankB = bankBRing[ringIndex];
-        const exhaust = s85 ? bankA + bankB : exhaustRing[ringIndex],
+        const exhaust = s85 || audi ? bankA + bankB : exhaustRing[ringIndex],
           intake = intakeRing[ringIndex],
           mechanicalDamage = damageRing[ringIndex];
         exhaustRing[ringIndex] =
@@ -959,16 +1042,18 @@ function createEngineSynth(sampleRate: number) {
         const induction =
           rotating && frame.status === "RUNNING"
             ? (noiseRasp - noiseBody) *
-              (s85
-                ? 0.003 + throttle * throttle * 0.01
-                : 0.018 + throttle * throttle * 0.09) *
+              (audi
+                ? 0.004 + throttle * throttle * 0.016
+                : s85
+                  ? 0.003 + throttle * throttle * 0.01
+                  : 0.018 + throttle * throttle * 0.09) *
               (1 + Math.sqrt(boost) * 0.45) *
               (0.3 + pulsePhase * 0.7)
             : 0;
         // Turbo air is turbulent rather than an unvarying whistle oscillator.
         const turbineDamage = 1 - (frame.turboHealth ?? 1);
         const turbo =
-          rotating && frame.status === "RUNNING" && !s85
+          rotating && frame.status === "RUNNING" && !s85 && !audi
             ? throttle *
               (highNoise *
                 (Math.sqrt(boost) * 0.012 +
@@ -995,7 +1080,7 @@ function createEngineSynth(sampleRate: number) {
             ? (noiseRasp - noiseBody + highNoise * (0.25 + load * 0.75)) *
               Math.min(1, exhaustFlow) *
               (0.12 + load * 0.3) *
-              (s85 ? 0.055 : 1)
+              (s85 ? 0.055 : audi ? 0.12 : 1)
             : 0;
         const knock =
           rotating && frame.status === "RUNNING"
@@ -1128,11 +1213,48 @@ function createEngineSynth(sampleRate: number) {
         structureBody +=
           (structural - structureBody) *
           (1 - Math.exp(-2 * Math.PI * 6200 * dt));
+        // SSP 437: permanent four-lobe Roots drive, with intake insulation and
+        // silencing. Pitch follows recorded rotor speed, including fuel cut;
+        // bypass/load reduce excitation. This is calibrated, not sampled Audi.
+        let charger = 0;
+        if (audi) {
+          rotorRpm +=
+            ((rotating
+              ? Math.max(0, Math.min(50000, frame.superchargerRpm ?? 0))
+              : 0) -
+              rotorRpm) *
+            rpmSmooth;
+          rotorBypass +=
+            (Math.max(0, Math.min(1, frame.superchargerBypass ?? 1)) -
+              rotorBypass) *
+            loadSmooth;
+          rotorPhase = (rotorPhase + (rotorRpm / 60) * dt) % 1;
+          const speed = Math.min(1, rotorRpm / 12000);
+          const excitation =
+            (0.08 + 0.92 * (1 - rotorBypass)) *
+            (0.12 + 0.5 * throttle + 0.38 * load);
+          const lobeHz = (rotorRpm / 60) * 4;
+          charger = rotating
+            ? (Math.sin(rotorPhase * Math.PI * 8) *
+                0.024 *
+                speed *
+                excitation) /
+              (1 + (lobeHz / 2600) ** 2)
+            : 0;
+        }
         const common =
-          exhaustVoice + shaftNoise * (s85 ? 0.6 : 1) + crank + knock + pop;
-        const bankSide = s85
-          ? (bankA - bankB) * 0.38 * (1 - exhaustRestriction * 0.45)
-          : 0;
+          exhaustVoice +
+          shaftNoise * (s85 ? 0.6 : 1) +
+          crank +
+          knock +
+          pop +
+          charger;
+        const bankSide =
+          s85 || audi
+            ? (bankA - bankB) *
+              (audi ? 0.2 : 0.38) *
+              (1 - exhaustRestriction * 0.45)
+            : 0;
         const reflected = reflection[reflectionIndex];
         reflection[reflectionIndex] = common;
         reflectionIndex = (reflectionIndex + 1) % reflection.length;
@@ -1169,15 +1291,20 @@ function createEngineSynth(sampleRate: number) {
           Math.exp(
             -2 *
               Math.PI *
-              (s85
-                ? 2600 +
-                  Math.min(1800, rpm * 0.22) +
-                  throttle * 600 +
-                  load * 1200
-                : 1400 +
-                  throttle * 1400 +
-                  load * 2600 +
-                  Math.min(1400, rpm * 0.13)) *
+              (audi
+                ? 1500 +
+                  throttle * 1000 +
+                  load * 1500 +
+                  Math.min(900, rpm * 0.12)
+                : s85
+                  ? 2600 +
+                    Math.min(1800, rpm * 0.22) +
+                    throttle * 600 +
+                    load * 1200
+                  : 1400 +
+                    throttle * 1400 +
+                    load * 2600 +
+                    Math.min(1400, rpm * 0.13)) *
               dt,
           );
         outputLeft += (rawLeft - dcLeft - outputLeft) * muffler;
@@ -1187,7 +1314,7 @@ function createEngineSynth(sampleRate: number) {
         const tailFade = rotating ? 1 : Math.min(1, tailRemaining / 0.02);
         left[i] =
           Math.tanh(
-            s85
+            s85 || audi
               ? outputLeft + structureBody * 2.5
               : (outputLeft + structureBody) * 2.5,
           ) *
@@ -1196,7 +1323,7 @@ function createEngineSynth(sampleRate: number) {
           tailFade;
         right[i] =
           Math.tanh(
-            s85
+            s85 || audi
               ? outputRight + structureBody * 2.35
               : (outputRight + structureBody * 0.94) * 2.5,
           ) *
