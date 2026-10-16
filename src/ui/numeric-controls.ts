@@ -8,6 +8,8 @@ export function boundedInput(
 ): number {
   if (raw.trim() === "" || !Number.isFinite(Number(raw))) return fallback;
   const bounded = Math.max(min, Math.min(max, Number(raw)));
+  // At this scale a decimal step is below Number precision; dividing may overflow.
+  if (Math.abs((bounded - min) / step) > Number.MAX_SAFE_INTEGER) return bounded;
   const digits = Math.max(0, (String(step).split(".")[1] ?? "").length);
   return Number(
     Math.max(
