@@ -35,7 +35,7 @@ The source MP3s were decoded in browser memory, with 0.5-second windows and a 16
 
 Current PCM clips (idle/3000/6000/7500/coast), machine-readable analysis and a short explicitly unmatched A/B are local ignored artifacts in engine-visual-response/artifacts/s85-factory-audit. Fresh audio checks: 51 tests and eight actual Chrome worklet/fallback cases, maximum PCM difference zero. These prove stability and serialization parity, not human recognition.
 
-## Queued after S85: Audi A7 C7 3.0 TFSI, July 2010 European specification
+## Audi A7 C7 3.0 TFSI, July 2010 European specification
 
 Reference identity: early mechanically supercharged V6, not the later turbocharged EA839 or facelift power variant. Audi-authored July 2010 sheet specifies 2995 cc, 84.5 × 89 mm, compression 10.3:1, 220 kW / nominal 300 PS at 5250–6500, 440 Nm at 2900–4500, four valves per cylinder and two charge-air coolers. The launch press release places the belt-driven compressor in the 90° valley and gives up to 0.8 bar boost. Preserve the laboratory's five-speed gearbox rather than claiming the complete A7/S tronic drivetrain.
 
@@ -46,3 +46,20 @@ Reference identity: early mechanically supercharged V6, not the later turbocharg
 The Audi sheet lists 8.1 litres including filter; distinguish this published capacity from any separately documented service-change amount. Nominal 300 PS and published 220 kW are rounded factory labels; do not silently change conversion arithmetic to force equality.
 
 [Audi-authored SSP 437, mirrored](https://www.audiclub.fi/audifinns/filedata/fetch?id=1873564) establishes the early EA837 architecture: firing order 1–4–3–6–2–5, permanently belt-driven compressor at 2.5 times crank speed, counter-rotating four-lobe rotors with 160-degree twist, bypass recirculation and two integrated charge-air coolers. Its CAJA/A6 power and compression figures are not the A7 calibration. The factory A7 sheet's 6500 rpm is the upper rated-power point, not documented ECU fuel cut; any laboratory speed limit must be labelled as a bench calibration until an A7-specific source establishes it. Training pages 6, 20 and 22 were visually inspected for the complete assembly and charger housing. Local research images/PDF are ignored artifacts, not game assets.
+
+### Implemented model and limits
+
+`audi-ea837` is a dedicated six-cylinder engine/profile; 440 Nm plateau and 220 kW plateau are tested at settled warm full load. Brake-torque reconstruction includes the mechanical compressor drive loss. The actual rotor RPM/phase/bypass are recorded, including cranking, ignition-off coast and fuel cut. Intake and separate belt impacts affect the real charge/drive; turbo spool, turbine temperature/failures and turbo oil leakage are excluded. Inertia, losses and thermal/cooling scales are calibrated laboratory parameters, not measured Audi ECU maps.
+
+The independent V6 rig uses the published 84.5-mm bore, 89-mm stroke, 90-mm centres, 153-mm rods and 18.5-mm bank stagger (SSP437); the existing bench gearbox/exhaust infrastructure remains authored laboratory equipment. Outer housing contours, rotor radius/length and smooth lobe profile, piston compression height and chamber roofs are procedural approximations. The rotor clearance check does not establish a production Eaton conjugate CAD or an exact compressor efficiency map.
+
+### Compatibility contract
+
+- `EngineId`: new `audi-ea837`; missing ID still means legacy I4, unknown save IDs are rejected. SaveData remains version 1, existing saved settings/parts remain accepted.
+- Optional `EngineState.superchargerRpm` is rotor RPM; `superchargerAngle` is wrapped radians (0–2π); `superchargerBypass` is normalized (0 closed, 1 open). Missing/non-Audi defaults are 0 / 0 / 1. Replay captures these actual fields by value. AudioFrame carries optional RPM/bypass with the same defaults; rendering does not infer a healthy drive from crank RPM when telemetry is absent.
+- New recorded impact target `supercharger-belt` is accepted only on Audi. Drive condition derives from those impacts; no independent compressor-health scalar is introduced. Intake damage and belt damage remain separate.
+- EngineSpec adds induction kind and calibrated inertia/friction/thermal/cooling/dyno/stress scales, plus `valveLimit` in RPM. Existing I4/S85 constants are preserved; Audi's 7800 mechanical threshold and 7000 laboratory limiter are not sourced production failure/ECU thresholds.
+- Audi oil accepts the published 8.1-litre inventory, with a 12-litre sandbox input bound. The old I4 8-litre and S85 12-litre bounds remain unchanged. Five-speed gearing is the existing laboratory drivetrain.
+- No new package, backend, currency, career, publication or tunnel setting.
+
+Audio has a distinct six-cylinder pulse schedule and compressor order driven by supplied rotor telemetry, separate from the I4 and S85 paths. Eight legacy stereo PCM fixtures, including a changing-RPM sweep, retain exact hashes; 10 Audi and eight legacy Chrome minified-worklet/fallback cases match sample-for-sample. The actual integrated game recording covers START, acceleration, gears 1–2–3, lift-off and pause: 6.91 seconds at 48 kHz, peak 0.243, RMS 0.0644, pause tail exactly zero, no page/processor errors. All 967 actual frames retain six cylinders and exactly 2.5× crank RPM on an intact drive. The procedural sound has not been established identical to a recorded Audi or by a human listening comparison. Local procedural WAV/JSON are ignored artifacts in engine-visual-response/artifacts/audio-audi.
