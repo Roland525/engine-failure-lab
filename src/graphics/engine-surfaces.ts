@@ -34,35 +34,38 @@ export function applyEngineSurfaces(zones: Zone[]) {
       visited.add(material);
       if (finish === "cast" && zone.zone !== "exhaust") {
         material.normalMap =
-          map("Metal027_NormalGL", 2.5) ?? material.normalMap;
+          map("Metal027_NormalGL", 9) ?? material.normalMap;
         material.roughnessMap =
-          map("cast_roughness", 1.4) ?? material.roughnessMap;
-        material.map = map("Metal050C_Color", 1.4, true) ?? material.map;
-        material.normalScale.setScalar(0.32);
+          map("cast_roughness", 6) ?? material.roughnessMap;
+        // Metal050C is stained sheet metal. Multiplying its photographed
+        // illumination over a casting produced centimetre-sized white clouds.
+        // Alloy colour belongs to the part; only its fine grain is shared.
+        material.map = null;
+        material.normalScale.setScalar(0.16);
         material.metalness = 0.88;
-        material.roughness = 1;
-        material.envMapIntensity = 0.72;
+        material.roughness = 0.78;
+        material.envMapIntensity = 0.95;
       } else if (finish === "machined" || finish === "steel") {
         material.normalMap =
-          map("Metal050C_NormalGL", 1.6) ?? material.normalMap;
+          map("Metal050C_NormalGL", 5) ?? material.normalMap;
         material.roughnessMap =
           map(
             finish === "steel" ? "cast_roughness" : "machined_roughness",
-            1.6,
+            5,
           ) ?? material.roughnessMap;
         material.normalScale.setScalar(0.06);
         material.metalness = 0.96;
-        material.roughness = finish === "steel" ? 0.9 : 0.88;
+        material.roughness = finish === "steel" ? 0.66 : 0.5;
         material.envMapIntensity = 0.8;
       } else if (finish === "plastic" || finish === "painted") {
         const plastic = finish === "plastic";
         material.normalMap =
-          map(plastic ? "Plastic012A_NormalGL" : "Metal027_NormalGL", 2.8) ??
+          map(plastic ? "Plastic012A_NormalGL" : "Metal027_NormalGL", 9) ??
           material.normalMap;
         material.roughnessMap =
-          map(plastic ? "polymer_roughness" : "coating_roughness", 2.8) ??
+          map(plastic ? "polymer_roughness" : "coating_roughness", 9) ??
           material.roughnessMap;
-        material.normalScale.setScalar(plastic ? 0.22 : 0.18);
+        material.normalScale.setScalar(plastic ? 0.12 : 0.1);
         material.metalness = 0;
         material.roughness = 1;
         material.envMapIntensity = 0.3;
@@ -84,15 +87,15 @@ export function applyS85SurfaceResponse(zones: Zone[]) {
   for (const zone of zones) {
     const material = zone.mesh.material as T.MeshStandardMaterial;
     if (/^S85 bank [12] intake air collector$/.test(zone.mesh.name)) {
-      material.normalMap = map("Plastic012A_NormalGL", 5) ?? material.normalMap;
-      material.normalScale.setScalar(0.42);
-      material.roughness = 0.88;
+      material.normalMap = map("Plastic012A_NormalGL", 12) ?? material.normalMap;
+      material.normalScale.setScalar(0.18);
+      material.roughness = 0.74;
       material.envMapIntensity = 0.55;
       zone.roughness = material.roughness;
     }
     if (/^S85 cast aluminum cam cover bank/.test(zone.mesh.name)) {
-      material.roughness = 0.88;
-      material.normalScale.setScalar(0.14);
+      material.roughness = 0.72;
+      material.normalScale.setScalar(0.1);
       zone.roughness = material.roughness;
     }
     if (

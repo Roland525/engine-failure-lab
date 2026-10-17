@@ -1,4 +1,5 @@
 import * as T from "three";
+import { addS85UpperCovers } from "./s85-upper-covers";
 import {
   applyEngineSurfaces,
   applyS85SurfaceResponse,
@@ -261,6 +262,7 @@ export class S85EngineModel {
       true,
     ).name = "S85 A/C accessory belt";
     addS85IntakeConnections(b, this.group);
+    addS85UpperCovers(b, this.group);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -1558,17 +1560,15 @@ export class S85EngineModel {
         p.y += 1.04;
         // Five full-width primary tubes pack around the merge, rather than
         // five undersized parallel straws. Outer diameter is photo-estimated.
-        const laneY = 0.5 + c * 0.25,
-          laneZ = 1.65,
-          mergeY = [0.85, 1.02275, 1.02275, 1.30225, 1.30225][c],
+        const mergeY = [0.85, 1.02275, 1.02275, 1.30225, 1.30225][c],
           mergeZ = [1.27, 1.03225, 1.50775, 1.123, 1.417][c];
         const header = b.pipe(
           [
             [x, p.y, p.z],
             [x + 0.08, p.y - 0.1, sign * 1.52],
-            [x + 0.24, laneY, sign * laneZ],
-            [Math.min(x + 0.46, 1.3), laneY, sign * laneZ],
-            [1.42, laneY, sign * mergeZ],
+            [Math.min(x + 0.54, 1.27), mergeY, sign * mergeZ],
+            [Math.min(x + 0.76, 1.3), mergeY, sign * mergeZ],
+            [1.42, mergeY, sign * mergeZ],
             [1.55, mergeY, sign * mergeZ],
             [1.6, mergeY, sign * mergeZ],
           ],

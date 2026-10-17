@@ -758,7 +758,7 @@ export class AudiEngineModel {
   }
   private buildCharger(b: AssemblyBuilder) {
     this.supercharger.name = "EA837 Roots charger module";
-    b.mesh(
+    const housing = b.mesh(
       b.geometry("audi-charger-casting", chargerGeometry),
       [0.03, 2.66, 0],
       alloy,
@@ -768,7 +768,8 @@ export class AudiEngineModel {
       true,
       -1,
       false,
-    ).name = "EA837 integrated supercharger housing";
+    );
+    housing.name = "EA837 integrated supercharger housing";
     this.zones.at(-1)!.mesh.userData.impactTarget = "intake";
     this.zones.at(-1)!.mesh.userData.temperatureSystem = "intake";
     for (let side = 0; side < 2; side++) {
@@ -974,11 +975,34 @@ export class AudiEngineModel {
       0.025,
     ).name = "EA837 bypass actuator";
     const topRibs: T.BufferGeometry[] = [];
+    // Build against the same casting surface that is rendered and struck.
+    // The former horizontal bars floated over its falling outer shoulders.
+    const roof = new T.Mesh(housing.geometry, new T.MeshBasicMaterial());
+    roof.position.copy(housing.position);
+    roof.updateMatrixWorld(true);
+    const ray = new T.Raycaster();
     for (let i = 0; i < 8; i++) {
-      const g = new T.BoxGeometry(0.035, 0.016, 1.5);
-      g.translate(-0.68 + i * 0.2, 2.91, 0);
-      topRibs.push(g);
+      const x = -0.68 + i * 0.2;
+      const points = Array.from({ length: 41 }, (_, j) => {
+        const z = -0.74 + (j * 1.48) / 40;
+        ray.set(new T.Vector3(x, 4, z), new T.Vector3(0, -1, 0));
+        const hit = ray.intersectObject(roof)[0];
+        if (!hit) throw new Error("EA837 roof rib is outside its casting");
+        return new T.Vector3(x, hit.point.y - 0.003, z);
+      });
+      const rib = new T.TubeGeometry(
+        new T.CatmullRomCurve3(points),
+        64,
+        0.012,
+        8,
+        false,
+      );
+      const uv = rib.getAttribute("uv");
+      for (let j = 0; j < uv.count; j++)
+        uv.setXY(j, uv.getX(j) * 1.48, uv.getY(j) * Math.PI * 0.024);
+      topRibs.push(rib);
     }
+    roof.material.dispose();
     b.mesh(
       b.geometry("audi-module-ribs", () => merge(topRibs)),
       [0, 0, 0],
