@@ -3,6 +3,24 @@ import * as T from "three";
 import { loftCasting } from "../src/graphics/manufactured-castings";
 import { s85TimingCoverGeometry } from "../src/graphics/s85-reference-shapes";
 
+it("rounds casting end edges without moving the mounting planes", () => {
+  const shape = new T.Shape();
+  shape.absarc(0, 0, 0.4, 0, Math.PI * 2, false);
+  const g = loftCasting(shape, -1, 1, []);
+  const mesh = new T.Mesh(g, new T.MeshBasicMaterial());
+  mesh.updateMatrixWorld(true);
+  const hit = new T.Raycaster(
+    new T.Vector3(0.998, 2, 0),
+    new T.Vector3(0, -1, 0),
+  ).intersectObject(mesh)[0];
+  expect(hit.face!.normal.x).toBeGreaterThan(0.1);
+  g.computeBoundingBox();
+  expect(g.boundingBox!.min.x).toBeCloseTo(-1);
+  expect(g.boundingBox!.max.x).toBeCloseTo(1);
+  g.dispose();
+  mesh.material.dispose();
+});
+
 it("lights the curved timing chest continuously while keeping its machined front crisp", () => {
   const g = s85TimingCoverGeometry(),
     p = g.attributes.position,

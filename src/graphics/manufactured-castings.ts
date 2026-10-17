@@ -13,8 +13,23 @@ export function loftCasting(
   const contour = profile.getPoints(24);
   if (contour[0].equals(contour.at(-1)!)) contour.pop();
   if (T.ShapeUtils.isClockWise(contour)) contour.reverse();
-  const count = contour.length,
-    rows = 48;
+  const count = contour.length;
+  const bevel = Math.min(0.018, (to - from) / 12);
+  const xs = Array.from({ length: 49 }, (_, i) =>
+    T.MathUtils.lerp(from, to, i / 48),
+  );
+  for (const fraction of [0.12, 0.35, 0.65, 1])
+    xs.push(from + bevel * fraction, to - bevel * fraction);
+  xs.sort((a, b) => a - b);
+  const rows = xs.length - 1;
+  const bounds = new T.Box2().setFromPoints(contour);
+  const centre = bounds.getCenter(new T.Vector2());
+  const endScale = (x: number) => {
+    const distance = Math.min(x - from, to - x);
+    if (distance >= bevel) return 1;
+    const t = 1 - distance / bevel;
+    return 1 - 0.025 * (1 - Math.sqrt(Math.max(0, 1 - t * t)));
+  };
   const stride = count + 1;
   const arc = [0];
   for (let j = 1; j < count; j++)
@@ -24,7 +39,7 @@ export function loftCasting(
     uvs: number[] = [],
     indices: number[] = [];
   for (let row = 0; row <= rows; row++) {
-    const x = T.MathUtils.lerp(from, to, row / rows);
+    const x = xs[row];
     const pads = Math.max(
       0,
       ...boltStations.map((station) =>
@@ -37,7 +52,12 @@ export function loftCasting(
       const scale =
         1 +
         bulge * pads * end * T.MathUtils.clamp((point.y + 0.02) / 0.12, 0, 1);
-      positions.push(x, point.y, -point.x * scale);
+      const bevelScale = endScale(x);
+      positions.push(
+        x,
+        centre.y + (point.y - centre.y) * bevelScale,
+        -(centre.x + (point.x - centre.x) * bevelScale) * scale,
+      );
       uvs.push(x - from, arc[j]);
     }
   }
@@ -51,7 +71,11 @@ export function loftCasting(
   for (const side of [0, 1]) {
     const offset = positions.length / 3;
     for (const p of contour) {
-      positions.push(side ? to : from, p.y, -p.x);
+      positions.push(
+        side ? to : from,
+        centre.y + (p.y - centre.y) * endScale(side ? to : from),
+        -(centre.x + (p.x - centre.x) * endScale(side ? to : from)),
+      );
       uvs.push(p.x, p.y);
     }
     for (const [a, b, c] of triangles)

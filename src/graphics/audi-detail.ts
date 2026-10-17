@@ -1,4 +1,6 @@
 import * as T from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { physicalSurfaceUV } from "./surface-uv";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   AssemblyBuilder,
@@ -28,6 +30,7 @@ class DetailBatch {
     finish: Finish,
     r: Point = [0, 0, 0],
   ) {
+    physicalSurfaceUV(g);
     g.rotateX(r[0]);
     g.rotateY(r[1]);
     g.rotateZ(r[2]);
@@ -46,7 +49,17 @@ class DetailBatch {
     finish: Finish,
     r: Point = [0, 0, 0],
   ) {
-    this.add(new T.BoxGeometry(...size), p, color, finish, r);
+    this.add(
+      new RoundedBoxGeometry(
+        ...size,
+        1,
+        Math.min(0.008, ...size.map((n) => n / 5)),
+      ),
+      p,
+      color,
+      finish,
+      r,
+    );
   }
   cylinder(
     radius: number,
