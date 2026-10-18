@@ -1,6 +1,7 @@
 import * as T from "three";
 import { S85RearAssembly } from "./s85-rear-assembly";
 import { s85RearJacketWall } from "./s85-bank-rear";
+import { addS85CloseCatalysts } from "./s85-close-catalysts";
 import { addS85UpperCovers } from "./s85-upper-covers";
 import { S85ThrottleLinkage } from "./s85-throttle-linkage";
 import {
@@ -313,6 +314,7 @@ export class S85EngineModel {
     this.throttleLinkage = new S85ThrottleLinkage(b, this.group, this.cover);
     addS85ExhaustFasteners(b, this.powertrain);
     this.rearAssembly = new S85RearAssembly(b, this.crank, this.gearbox);
+    addS85CloseCatalysts(b, this.powertrain);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";

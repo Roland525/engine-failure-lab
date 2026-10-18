@@ -97,10 +97,15 @@ class Bend extends T.Curve<T.Vector3> {
 /** Mandrel-style circular elbows retain a finite bore. A Catmull spline through
  * the same layout can overshoot neighboring tubes or collapse a tight bend. */
 export function s85ExhaustPrimaryPath(cylinder: number) {
-  const points = s85ExhaustPrimaryPoints(cylinder).map(
-      (p) => new T.Vector3(...p),
-    ),
-    radius = 0.18;
+  return roundedExhaustPath(
+    s85ExhaustPrimaryPoints(cylinder).map((p) => new T.Vector3(...p)),
+    0.18,
+  );
+}
+
+/** Reused for fixture extensions: finite circular elbows, not overshooting
+ * splines whose centreline radius can become smaller than the pipe wall. */
+export function roundedExhaustPath(points: T.Vector3[], radius: number) {
   const path = new T.CurvePath<T.Vector3>();
   let previous = points[0];
   for (let i = 1; i < points.length - 1; i++) {
