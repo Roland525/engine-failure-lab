@@ -70,6 +70,7 @@ try {
       ],
       ["s85-3000", base],
       ["s85-8250", { ...base, rpm: 8250, throttle: 1, load: 1 }],
+      ["s85-recorded-handoff", { ...base, recordedTone: 1 }],
       [
         "s85-overrun",
         {

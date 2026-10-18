@@ -54,6 +54,22 @@ function difference(a: Float32Array, b: Float32Array) {
   return a.map((value, i) => value - b[i]);
 }
 
+it("hands healthy S85 tonal sound to recordings while retaining a stopped hammer transient", () => {
+  const healthy = frame(10, 6000);
+  const recorded = { ...healthy, recordedTone: 1 };
+  expect(rms(render(recorded))).toBeLessThan(rms(render(healthy)) * 0.5);
+  const stopped: ModelFrame = {
+    ...healthy,
+    rpm: 0,
+    status: "OFF",
+    impact: 0.8,
+    damageEvents: [{ kind: "hammer-cast", strength: 0.8 }],
+  };
+  expect(render({ ...stopped, recordedTone: 1 } as ModelFrame)).toEqual(
+    render(stopped),
+  );
+});
+
 it.each([
   [4, 3000, 100],
   [10, 1500, 125],

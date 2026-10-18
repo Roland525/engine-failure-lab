@@ -33,8 +33,7 @@ export function applyEngineSurfaces(zones: Zone[]) {
     if (!visited.has(material)) {
       visited.add(material);
       if (finish === "cast" && zone.zone !== "exhaust") {
-        material.normalMap =
-          map("Metal027_NormalGL", 9) ?? material.normalMap;
+        material.normalMap = map("Metal027_NormalGL", 9) ?? material.normalMap;
         material.roughnessMap =
           map("cast_roughness", 6) ?? material.roughnessMap;
         // Metal050C is stained sheet metal. Multiplying its photographed
@@ -46,8 +45,7 @@ export function applyEngineSurfaces(zones: Zone[]) {
         material.roughness = 0.78;
         material.envMapIntensity = 0.95;
       } else if (finish === "machined" || finish === "steel") {
-        material.normalMap =
-          map("Metal050C_NormalGL", 5) ?? material.normalMap;
+        material.normalMap = map("Metal050C_NormalGL", 5) ?? material.normalMap;
         material.roughnessMap =
           map(
             finish === "steel" ? "cast_roughness" : "machined_roughness",
@@ -87,15 +85,27 @@ export function applyS85SurfaceResponse(zones: Zone[]) {
   for (const zone of zones) {
     const material = zone.mesh.material as T.MeshStandardMaterial;
     if (/^S85 bank [12] intake air collector$/.test(zone.mesh.name)) {
-      material.normalMap = map("Plastic012A_NormalGL", 12) ?? material.normalMap;
-      material.normalScale.setScalar(0.18);
-      material.roughness = 0.74;
-      material.envMapIntensity = 0.55;
+      material.normalMap =
+        map("Plastic012A_NormalGL", 12) ?? material.normalMap;
+      // The shared grey roughness map multiplied .74 down into a smooth
+      // lacquer response. The factory collector is uncoated moulded polymer.
+      material.roughnessMap = null;
+      material.normalScale.setScalar(0.14);
+      material.roughness = 0.87;
+      material.envMapIntensity = 0.38;
+      material.color.setHex(0x171b1e);
+      zone.base.copy(material.color);
       zone.roughness = material.roughness;
     }
-    if (/^S85 cast aluminum cam cover bank/.test(zone.mesh.name)) {
-      material.roughness = 0.72;
-      material.normalScale.setScalar(0.1);
+    if (
+      /^S85 (cast aluminum cam cover bank|cylinder head bank|bored bank|timing chest bank)/.test(
+        zone.mesh.name,
+      )
+    ) {
+      material.roughnessMap = null;
+      material.roughness = 0.79;
+      material.envMapIntensity = 0.65;
+      material.normalScale.setScalar(0.12);
       zone.roughness = material.roughness;
     }
     if (
@@ -103,8 +113,9 @@ export function applyS85SurfaceResponse(zones: Zone[]) {
         zone.mesh.name,
       )
     ) {
-      material.roughness = 0.56;
-      material.envMapIntensity = 0.9;
+      material.roughnessMap = null;
+      material.roughness = 0.64;
+      material.envMapIntensity = 0.7;
       zone.roughness = material.roughness;
     }
   }

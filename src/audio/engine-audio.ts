@@ -1,6 +1,11 @@
 import type { EngineState, Status, FailureType, Failure } from "../core/types";
 import { revMatchTarget } from "../simulation/transmission";
 import { accessoryCondition } from "../simulation/electrical";
+import { approvedS85Recordings, type S85RecordingBank } from "./s85-recordings";
+import {
+  S85RecordingPlayer,
+  createS85RecordingOutput,
+} from "./s85-recording-player";
 export type DamageSound =
   | FailureType
   | "gear"
@@ -14,6 +19,8 @@ export interface DamageSoundEvent {
 }
 
 export interface AudioFrame {
+  /** Runtime S85 recording handoff, 0..1; absent/legacy keeps procedural tone. */
+  recordedTone?: number;
   /** Legacy frames default to I4; ten/six-cylinder arrays identify S85/Audi. */
   engineId?: "i4-turbo" | "bmw-s85" | "audi-ea837";
   /** Recorded rotor revolutions/minute; absent/legacy means 0, not crank-derived. */
@@ -609,6 +616,7 @@ function createEngineSynth(sampleRate: number) {
   let rotorRpm = 0,
     rotorPhase = 0,
     rotorBypass = 1;
+  let recordedTone = 0;
   let ringIndex = 0,
     rpm = 0,
     throttle = 0,
@@ -677,6 +685,7 @@ function createEngineSynth(sampleRate: number) {
     afterfireStrength = 0;
     rotorRpm = rotorPhase = 0;
     rotorBypass = 1;
+    recordedTone = 0;
     impact = blowoff = starterClunk = shiftClunk = 0;
     gearBand = gearLow = gearLoad = clutchSlip = 0;
     damageAge = 1;
@@ -794,6 +803,11 @@ function createEngineSynth(sampleRate: number) {
           continue;
         }
         rpm += ((rotating ? frame.rpm : 0) - rpm) * rpmSmooth;
+        recordedTone +=
+          ((s85 ? Math.max(0, Math.min(1, frame.recordedTone ?? 0)) : 0) -
+            recordedTone) *
+          gainSmooth;
+        const tonal = 1 - recordedTone;
         throttle += (frame.throttle - throttle) * loadSmooth;
         boost += ((s85 ? 0 : frame.boost) - boost) * loadSmooth;
         load += ((frame.load ?? 0) - load) * loadSmooth;
@@ -1250,9 +1264,9 @@ function createEngineSynth(sampleRate: number) {
             : 0;
         }
         const common =
-          exhaustVoice +
+          exhaustVoice * tonal +
           shaftNoise * (s85 ? 0.6 : 1) +
-          crank +
+          crank * tonal +
           knock +
           pop +
           charger;
@@ -1260,7 +1274,8 @@ function createEngineSynth(sampleRate: number) {
           s85 || audi
             ? (bankA - bankB) *
               (audi ? 0.2 : 0.38) *
-              (1 - exhaustRestriction * 0.45)
+              (1 - exhaustRestriction * 0.45) *
+              tonal
             : 0;
         const reflected = reflection[reflectionIndex];
         reflection[reflectionIndex] = common;
@@ -1268,11 +1283,11 @@ function createEngineSynth(sampleRate: number) {
         const rawLeft =
           common +
           bankSide +
-          gas +
+          gas * tonal +
           mouth +
           leak +
-          intake * 1.2 +
-          induction +
+          intake * 1.2 * tonal +
+          induction * tonal +
           turbo +
           burst +
           spray +
@@ -1281,10 +1296,10 @@ function createEngineSynth(sampleRate: number) {
         const rawRight =
           common * 0.97 +
           -bankSide +
-          intake * (s85 ? 1.15 : 0.67) +
-          induction * 0.65 +
+          intake * (s85 ? 1.15 : 0.67) * tonal +
+          induction * 0.65 * tonal +
           turbo * 0.8 +
-          gas * 0.9 +
+          gas * 0.9 * tonal +
           mouth * 0.78 +
           leak * 0.73 +
           burst * 0.76 +
@@ -1374,6 +1389,12 @@ export function engineWorkletSource() {
 }
 
 export class EngineAudio {
+  private recordingPlayer?: S85RecordingPlayer;
+  private recordingOutput?: GainNode;
+  private synthDestination?: AudioNode;
+  constructor(
+    private recordingBank: S85RecordingBank | undefined = approvedS85Recordings,
+  ) {}
   private context?: AudioContext;
   private node?: AudioWorkletNode | ScriptProcessorNode;
   private fallback?: EngineSynth;
@@ -1385,6 +1406,7 @@ export class EngineAudio {
   /** Rebuild starts a new event timeline; seeking replay deliberately does not. */
   reset() {
     this.timeline.reset();
+    this.recordingPlayer?.reset();
     if (this.frame && this.node)
       this.sendFrame({ ...this.frame, audible: false, impact: 0, blowoff: 0 });
     this.frame = undefined;
@@ -1439,12 +1461,39 @@ export class EngineAudio {
         );
       this.node = node;
     }
-    this.node.connect(ctx.destination);
+    this.recordingOutput = this.recordingBank
+      ? createS85RecordingOutput(ctx, ctx.destination)
+      : undefined;
+    this.synthDestination = ctx.destination;
+    this.node.connect(this.synthDestination);
+    if (this.recordingBank) {
+      this.recordingPlayer ??= new S85RecordingPlayer(
+        ctx,
+        this.recordingBank,
+        this.recordingOutput!,
+      );
+      await this.recordingPlayer.load();
+    }
     if (this.frame) this.sendFrame(this.frame);
     await resume;
   }
 
   private sendFrame(frame: AudioFrame) {
+    if (this.recordingPlayer) {
+      const recorded = this.recordingPlayer.update(frame);
+      frame = { ...frame, recordedTone: recorded ? 1 : 0 };
+    }
+    // A configured S85 bank must not put the I4/Audi paths through the new
+    // limiter. Engine changes reset their sound before this graph re-route.
+    const destination =
+      frame.engineId === "bmw-s85" && this.recordingOutput
+        ? this.recordingOutput
+        : this.context?.destination;
+    if (this.node && destination && this.synthDestination !== destination) {
+      if (this.synthDestination) this.node.disconnect(this.synthDestination);
+      this.node.connect(destination);
+      this.synthDestination = destination;
+    }
     if (
       typeof AudioWorkletNode !== "undefined" &&
       this.node instanceof AudioWorkletNode

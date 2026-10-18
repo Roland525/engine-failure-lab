@@ -202,19 +202,39 @@ export function addS85BankDetail(
     "block",
     `water-jacket bank ${bank + 1}`,
   );
+  const wall = body.getObjectByName(
+    `S85 bored bank ${bank + 1} water jacket`,
+  ) as T.Mesh;
+  const probeMaterial = new T.MeshBasicMaterial(),
+    probe = new T.Mesh(wall.geometry, probeMaterial);
+  probe.updateMatrixWorld(true);
   for (let c = 0; c < 5; c++) {
     const x = s85LocalX(c);
     for (const sign of [-1, 1]) {
-      cast.cylinder(0.086, 0.024, [x, 0.9, sign * 0.435], 0x9ba7aa, "cast", [
-        Math.PI / 2,
-        0,
-        0,
-      ]);
-      cast.cylinder(0.063, 0.005, [x, 0.9, sign * 0.451], 0x637277, "steel", [
-        Math.PI / 2,
-        0,
-        0,
-      ]);
+      // Seat the cast boss and press-fit core plug on the actual profiled wall.
+      // This probe is construction-only; no frame/strike raycasting is added.
+      const hit = new T.Raycaster(
+        new T.Vector3(x, 0.9, sign),
+        new T.Vector3(0, 0, -sign),
+      ).intersectObject(probe)[0];
+      if (!hit) throw new Error("S85 core plug needs a water-jacket wall");
+      const outer = Math.abs(hit.point.z);
+      cast.cylinder(
+        0.086,
+        0.024,
+        [x, 0.9, sign * (outer + 0.009)],
+        0x9ba7aa,
+        "cast",
+        [Math.PI / 2, 0, 0],
+      );
+      cast.cylinder(
+        0.063,
+        0.005,
+        [x, 0.9, sign * (outer + 0.022)],
+        0x637277,
+        "steel",
+        [Math.PI / 2, 0, 0],
+      );
       cast.box(
         [0.042, 0.58, 0.024],
         [x + 0.29, 0.85, sign * 0.438],
@@ -224,6 +244,7 @@ export function addS85BankDetail(
       cast.box([0.55, 0.026, 0.025], [x, 0.57, sign * 0.442], 0x9ba7aa, "cast");
     }
   }
+  probeMaterial.dispose();
   cast.flush();
   const deck = new DetailBatch(b, head, "head", `head flange bank ${bank + 1}`);
   const sign = bank ? -1 : 1;
