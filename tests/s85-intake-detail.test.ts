@@ -100,7 +100,13 @@ it("preserves all 926 prior impact IDs and keeps new clamps/loom on their origin
       expect(p.rotation.z).toBeCloseTo(throttle * Math.PI * 0.46, 7),
     );
   }
-  const fittings = m.zones.slice(926);
+  // Only external intake fittings belong to this visibility contract. Later
+  // appended moving internals (for example clutch leaves) stay visible in X-Ray.
+  const fittings = m.zones
+    .slice(926)
+    .filter((z) =>
+      /intake|loom retention|coil|upper cover|VANOS/.test(z.mesh.name),
+    );
   expect(fittings.length).toBeGreaterThan(0);
   m.setView("X-Ray");
   fittings.forEach((z) => expect(z.mesh.visible).toBe(false));

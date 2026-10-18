@@ -10,6 +10,15 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-18-s85-full-remaster-design.md`, approved by the user on 18 October 2026 with autonomous execution.
 
+**Continuation status:** PR22 delivered the collector/material and recording-player
+work, PR23 the headers/fasteners, and PR24 the stationary shaft passage. The
+current rear casting/diaphragm-clutch continuation is tracked in
+`2026-10-18-s85-rear-assembly.md`. The original checklist below remains the full
+acceptance scope, rather than evidence that every line is now complete. Rear
+bank faces and exhaust/catalyst likeness remain open. The user explicitly chose
+continued authored development without acquired sources on18 October; do not
+stop geometry work awaiting a purchase. Real recorded audio is still absent.
+
 ## Global constraints
 
 - Preserve SaveData v1, replay, actual damage and operating-state animation.

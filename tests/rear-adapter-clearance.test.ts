@@ -24,10 +24,10 @@ it.each([
     const axis = model.crank.getWorldPosition(new T.Vector3());
     const through = (y: number, z: number) =>
       new T.Raycaster(
-        new T.Vector3(1.6, axis.y + y, axis.z + z),
+        new T.Vector3(1.3, axis.y + y, axis.z + z),
         new T.Vector3(1, 0, 0),
         0,
-        0.5,
+        0.8,
       ).intersectObject(isolated);
     // A bore must clear the entire rotating shaft, not just an infinitesimal
     // centre ray. These literal radii include clearance over the .09 S85 shaft.
