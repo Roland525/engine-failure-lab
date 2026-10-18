@@ -39,13 +39,14 @@ it("keeps the primary exhaust bundle beside the engine rather than extending alo
       `S85 bank ${i < 5 ? 1 : 2} primary header cylinder ${i + 1}`,
     ) as T.Mesh<T.TubeGeometry>;
     expect(mesh.geometry.parameters.radius).toBeGreaterThan(0.1);
-    const points = (mesh.geometry.parameters.path as T.CatmullRomCurve3).points;
-    for (let j = 1; j < points.length; j++)
-      expect(points[j].x).toBeGreaterThanOrEqual(points[j - 1].x);
-    for (let j = 0; j <= 80; j++)
-      expect(mesh.geometry.parameters.path.getPointAt(j / 80).x).toBeLessThan(
-        1.72,
-      );
+    // OEM return bends intentionally reverse X. Keep the real packaging
+    // limits, rather than enforcing the old monotonic procedural route.
+    for (let j = 0; j <= 80; j++) {
+      const point = mesh.geometry.parameters.path.getPointAt(j / 80);
+      expect(point.x).toBeLessThan(1.72);
+      expect(point.x).toBeGreaterThan(-1.95);
+      expect(point.y - mesh.geometry.parameters.radius).toBeGreaterThan(0.253);
+    }
   }
   m.dispose();
 });

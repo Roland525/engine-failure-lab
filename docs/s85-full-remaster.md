@@ -1,5 +1,9 @@
 # S85 reconstruction: implementation and remaining acceptance
 
+The later exhaust reconstruction and its current verification are documented in
+[`s85-exhaust-reconstruction.md`](s85-exhaust-reconstruction.md). Counts and
+header-routing descriptions below describe the first integrated stage, PR22.
+
 18 October 2026. Branch `codex/s85-full-remaster`, base `5be4a30`.
 
 **The full remaster is not complete.** The current engine remains an authored,
