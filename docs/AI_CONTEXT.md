@@ -1,5 +1,11 @@
 # AI CONTEXT BLOCK — ENGINE FAILURE LAB
 
+## 18 октября: реконструкция задних стенок банков после PR25
+
+Текущая ветка `codex/s85-bank-casting`, база0151583 (PR25), прежний собственный worktree. Повторно изучен BMW P0015116 high-res; вместо плоской прямоугольной задней поверхности water-jacket созданы4 глухие округлённые выемки/банк с центральной/поперечной перемычкой. `s85-bank-rear.ts` заменяет только16 rear-plane triangles;14,076 остальных triangle сохранены verbatim. Первую heightfield-версию отклонили по screenshot из-за ступенчатых скосов; final matched outline loops/fillets/floors. Глубина .052, запас до последнего bore>.28. Gasket/rod-fracture lower panel/side faces не меняются. Все1010 IDs/имена/parents/local frames совпадают, без новых zones/media/state/audio/dependencies. Это авторские пропорции, не measured CAD. Report `docs/s85-bank-rear.md`, ignored `artifacts/s85-bank-casting`. Проверки и PR/main смотреть по текущему отчёту/Git; полный goal остаётся открыт.
+
+Stable tree642/642 tests,74files; typecheck/harness7/7/build pass, прежнее chunk warning. Independent review3/3 плюс численный winding/seam аудит без blocker. Browser пять сторон/close rear/X-Ray/390px осмотрены; UI idle779/cut8260/coast4976/gear2/repair, both-bank damage/rupture/oil/rewind/tuning/swaps безpageerrors. Phone397geometry/47textures/1765calls неизменны;1,599,925→1,611,517triangles(+.72%, неFPS). Warm S85 swaps398/47 stable. Следующий конкретный пробел: после merge трубы идут прямо в test-cell silencer; заводские close-coupled catalysts и их крепления/датчики ещё отсутствуют. Не называть нынешний стендовой выпуск полным заводским exhaust. Аудио по-прежнему procedural.
+
 ## 18 октября: пользователь поручил продолжать без приобретённых ассетов
 
 Последнее прямое поручение: проект некоммерческий; если права сторонних ассетов мешают, обходиться без них и продолжать разработку. Это разрешает авторскую реконструкцию, не превращает restricted/game-rip материалы в разрешённые. Не останавливать оставшуюся геометрию только из-за отсутствия покупного скана/записей. DomiWorks пользователь связывается сам (прямой отказ от нашей отправки), писем/покупок/принятия EULA нет. Approved S85 bank undefined; текущий звук procedural, не называть настоящей записью.
