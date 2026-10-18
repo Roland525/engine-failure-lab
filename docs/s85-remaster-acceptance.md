@@ -1,5 +1,13 @@
 # S85 full remaster — acceptance remains open
 
+18 October continuation: the user explicitly asks to proceed without acquired
+assets if rights are an obstacle. Source acquisition is now optional for ongoing
+authored development, not a reason to stop geometry work. The external-source
+statements below describe the earlier audit, not a mandatory purchase gate.
+[Rear assembly reconstruction](s85-rear-assembly.md) supersedes the generic
+clutch/adapter evidence below; original rear bank and exhaust fidelity and real
+recorded sound still require honest acceptance. No unauthorized media is used.
+
 This is the acceptance audit for the original full-remaster request, not a
 redefinition of success around the implemented stages. Tests do not establish
 factory visual fidelity or authentic sound. The current model is authored from

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { S85RearAssembly } from "./s85-rear-assembly";
 import { addS85UpperCovers } from "./s85-upper-covers";
 import { S85ThrottleLinkage } from "./s85-throttle-linkage";
 import {
@@ -262,6 +263,7 @@ export class S85EngineModel {
   private explodedAmount = 0;
   private selectedCylinder = -1;
   private latestState?: EngineState;
+  private rearAssembly: S85RearAssembly;
   view: View = "Normal";
   damageChanged = false;
 
@@ -304,6 +306,7 @@ export class S85EngineModel {
     addS85UpperCovers(b, this.group);
     this.throttleLinkage = new S85ThrottleLinkage(b, this.group, this.cover);
     addS85ExhaustFasteners(b, this.powertrain);
+    this.rearAssembly = new S85RearAssembly(b, this.crank, this.gearbox);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -1848,6 +1851,7 @@ export class S85EngineModel {
     this.damageChanged = this.damage.update(s, this.view);
     this.damageChanged = this.impacts.update(s.impacts) || this.damageChanged;
     this.gearbox.update(s, a);
+    this.rearAssembly.update(s.clutch ?? 0);
     this.gearbox.damage.highlight(s);
     this.impactLeaks.update(s, this.group);
     if (this.impactLeaks.hasOilPool) this.oilSystem.puddle.visible = false;
