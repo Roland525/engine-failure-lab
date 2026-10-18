@@ -1,5 +1,6 @@
 import * as T from "three";
 import { S85RearAssembly } from "./s85-rear-assembly";
+import { s85RearJacketWall } from "./s85-bank-rear";
 import { addS85UpperCovers } from "./s85-upper-covers";
 import { S85ThrottleLinkage } from "./s85-throttle-linkage";
 import {
@@ -224,7 +225,12 @@ function bankCasting(depth = s85DeckHeight - 0.45, height = 0.45) {
       positions.setZ(i, Math.sign(z) * (0.43 + (Math.abs(z) - 0.43) * fade));
     }
   }
-  const result = toCreasedNormals(g, Math.PI / 5);
+  const sculpted =
+    depth > 0.1
+      ? s85RearJacketWall(g, 1.82 - s85Shortening, height, height + depth)
+      : g;
+  const result = toCreasedNormals(sculpted, Math.PI / 5);
+  if (sculpted !== g) sculpted.dispose();
   g.dispose();
   return result;
 }
