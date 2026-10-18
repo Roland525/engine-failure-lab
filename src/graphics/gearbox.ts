@@ -241,6 +241,11 @@ export class Gearbox {
           [-0.4, -0.62],
         ].forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
         shape.closePath();
+        // The stationary bench adapter surrounds the crankshaft. It cannot
+        // have a solid centre across the rotating shaft's path.
+        const crankBore = new T.Path();
+        crankBore.absarc(0, 0, 0.13, 0, Math.PI * 2, true);
+        shape.holes.push(crankBore);
         const g = new T.ExtrudeGeometry(shape, {
           depth: 0.15,
           bevelEnabled: true,
