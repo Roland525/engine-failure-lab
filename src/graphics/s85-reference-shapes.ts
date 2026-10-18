@@ -207,7 +207,7 @@ export function s85SumpGeometry() {
 /** Shared plan perimeter used by the shell, its rolled seam and retaining
  * clips. In model units; positive-Z collector, mirrored by its assembly. */
 export function s85CollectorPoint(u: number, v: number) {
-  const front = -1.88 + 0.62 * v * v + 0.06 * Math.exp(-v * 20),
+  const front = -2.1 + 0.32 * v * v + 0.06 * Math.exp(-v * 20),
     back = 1.7 - 0.24 * v * v,
     edge = Math.exp(-u * 35) + Math.exp(-(1 - u) * 35),
     inner = 0.045 + 0.045 * edge,
@@ -219,9 +219,48 @@ export function s85CollectorPoint(u: number, v: number) {
   );
 }
 
-/** Procedural interpretation of BMW P0015115 and the factory S85 engine-bay
- * photograph. Two broad clamshells meet at a narrow straight valley seam;
- * their outer shoulders and end corners are sculpted, rather than tubular. */
+/** Height sections traced from the broad faces/rolled shoulders in BMW
+ * P0015808. These are authored proportions, not measured factory CAD. Keep
+ * the mounting perimeter and local origin for existing impact coordinates. */
+function collectorSection(
+  t: number,
+  points: readonly (readonly [number, number])[],
+) {
+  for (let i = 1; i < points.length; i++) {
+    const [a, y0] = points[i - 1],
+      [b, y1] = points[i];
+    if (t <= b) {
+      const f = (t - a) / (b - a);
+      return T.MathUtils.lerp(y0, y1, f * f * (3 - 2 * f));
+    }
+  }
+  return points[points.length - 1][1];
+}
+const collectorCrossSections = [
+  [0, 0.2],
+  [0.05, 0.29],
+  [0.13, 0.34],
+  [0.35, 0.346],
+  [0.6, 0.342],
+  [0.78, 0.335],
+  [0.9, 0.29],
+  [0.97, 0.22],
+  [1, 0.15],
+] as const;
+const collectorEndSections = [
+  [0, 0.28],
+  [0.035, 0.65],
+  [0.09, 0.92],
+  [0.18, 1],
+  [0.45, 1],
+  [0.72, 1],
+  [0.9, 0.95],
+  [0.97, 0.65],
+  [1, 0.25],
+] as const;
+
+/** Separate clamshells with a broad moulded roof, a rounded end shoulder and
+ * a lower mounting seam. The old all-over sine dome inflated the entire lid. */
 export function s85AirCollectorGeometry() {
   const nx = 32,
     nz = 16,
@@ -238,13 +277,11 @@ export function s85AirCollectorGeometry() {
             ? s85ShellX(-0.09) + (plan.x - s85ShellX(-0.09)) * 0.975
             : plan.x,
           z = top ? 0.68 + (plan.z - 0.68) * 0.965 : plan.z;
-        const dome =
-            0.225 +
-            0.105 * Math.sin(v * Math.PI) +
-            0.065 * Math.sin(u * Math.PI) -
-            0.045 * (Math.exp(-u * 45) + Math.exp(-(1 - u) * 45)) -
-            0.055 * Math.pow(v, 16),
-          y = top ? dome : 0.015;
+        const roof =
+            0.1 +
+            (collectorSection(v, collectorCrossSections) - 0.1) *
+              collectorSection(u, collectorEndSections),
+          y = top ? roof : 0.015;
         positions.push(x, y, z);
         uv.push(u * 3.58, v * 1.2);
       }
@@ -336,7 +373,7 @@ export function s85CamCoverGeometry() {
 
 /** The timing chest wraps the two phaser bosses and narrows into the crank
  * drive; it is not a rectangular plate spanning the entire front of the V. */
-export function s85TimingCoverGeometry() {
+function timingCoverOutline() {
   const s = new T.Shape();
   s.moveTo(-0.19, 0.05);
   s.lineTo(0.19, 0.05);
@@ -350,7 +387,27 @@ export function s85TimingCoverGeometry() {
   s.quadraticCurveTo(-0.49, 1.4, -0.36, 1.34);
   s.lineTo(-0.235, 0.95);
   s.closePath();
-  const face = new T.ExtrudeGeometry(s, {
+  return s;
+}
+
+export function s85TimingCoverGeometry() {
+  const s = timingCoverOutline(),
+    profile = s.clone();
+  // Blind cast relief between the stiff fastener/oil-gallery lands. The old
+  // constant-depth plate made the whole chain enclosure read as a flat panel.
+  // Photo-based sculpting, not measured BMW pocket dimensions.
+  const pocket = new T.Shape();
+  pocket.moveTo(-0.1, 0.3);
+  pocket.quadraticCurveTo(-0.12, 0.35, -0.11, 0.48);
+  pocket.lineTo(-0.1, 1.08);
+  pocket.quadraticCurveTo(-0.09, 1.2, 0, 1.34);
+  pocket.quadraticCurveTo(0.09, 1.2, 0.1, 1.08);
+  pocket.lineTo(0.11, 0.48);
+  pocket.quadraticCurveTo(0.12, 0.35, 0.1, 0.3);
+  pocket.closePath();
+  const hole = new T.Path(pocket.getPoints(20).reverse());
+  profile.holes.push(hole);
+  const face = new T.ExtrudeGeometry(profile, {
     depth: 0.04,
     steps: 1,
     bevelEnabled: true,
@@ -359,6 +416,12 @@ export function s85TimingCoverGeometry() {
     bevelSegments: 2,
     curveSegments: 16,
   });
+  const floor = new T.ExtrudeGeometry(pocket, {
+    depth: 0.012,
+    bevelEnabled: false,
+    curveSegments: 20,
+  });
+  floor.translate(0, 0, 0.028);
   const rim = s.clone(),
     cavity = new T.Path();
   // A deep, open-backed casting encloses the gears from the side as well as
@@ -380,10 +443,35 @@ export function s85TimingCoverGeometry() {
     curveSegments: 16,
   });
   walls.translate(0, 0, 0.04);
-  const g = mergeGeometries([face, walls])!;
+  const g = mergeGeometries([face, walls, floor])!;
   face.dispose();
   walls.dispose();
+  floor.dispose();
   g.rotateY(Math.PI / 2);
   g.translate(-2.12, 0, 0);
   return toCreasedNormals(g, Math.PI / 6);
+}
+
+/** Flat cast mounting land, seated in the actual perimeter. A round spline
+ * floating ahead of the chest looked like a wire rather than an alloy flange. */
+export function s85TimingCoverLandGeometry() {
+  const s = timingCoverOutline();
+  const inner = new T.Path(
+    s
+      .getPoints(24)
+      .reverse()
+      .map((p) => new T.Vector2(p.x * 0.93, 1 + (p.y - 1) * 0.97)),
+  );
+  s.holes.push(inner);
+  const geometry = new T.ExtrudeGeometry(s, {
+    depth: 0.021,
+    bevelEnabled: true,
+    bevelSize: 0.003,
+    bevelThickness: 0.002,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  geometry.rotateY(Math.PI / 2);
+  geometry.translate(-2.14, 0, 0);
+  return toCreasedNormals(geometry, Math.PI / 5);
 }

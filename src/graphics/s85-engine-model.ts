@@ -1,5 +1,6 @@
 import * as T from "three";
 import { addS85UpperCovers } from "./s85-upper-covers";
+import { S85ThrottleLinkage } from "./s85-throttle-linkage";
 import {
   applyEngineSurfaces,
   applyS85SurfaceResponse,
@@ -27,7 +28,10 @@ import { Gearbox } from "./gearbox";
 import { ImpactDamage } from "./impact-damage";
 import { ImpactLeaks } from "./impact-leaks";
 import { getThermalColor } from "./thermal";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import {
+  mergeGeometries,
+  toCreasedNormals,
+} from "three/addons/utils/BufferGeometryUtils.js";
 import { TuningVisuals } from "./tuning-visuals";
 import { S85Damage } from "./s85-damage";
 import { getEngineSpec } from "../data/engines";
@@ -36,6 +40,7 @@ import {
   s85AirCollectorGeometry,
   s85CamCoverGeometry,
   s85TimingCoverGeometry,
+  s85TimingCoverLandGeometry,
   s85HeadGeometry,
   s85SumpGeometry,
   s85CrankcaseGeometry,
@@ -157,6 +162,11 @@ function bankCasting(depth = s85DeckHeight - 0.45, height = 0.45) {
   const shape = new T.Shape();
   shape.moveTo(-1.91, -0.31);
   shape.quadraticCurveTo(-1.91, -0.43, -1.79, -0.43);
+  for (let c = 0; c < 5; c++) {
+    const x = s85LocalX(c);
+    shape.lineTo(x - 0.22, -0.43);
+    shape.quadraticCurveTo(x, -0.53, x + 0.22, -0.43);
+  }
   shape.lineTo(1.68 - s85Shortening, -0.43);
   shape.quadraticCurveTo(
     1.82 - s85Shortening,
@@ -171,6 +181,11 @@ function bankCasting(depth = s85DeckHeight - 0.45, height = 0.45) {
     1.68 - s85Shortening,
     0.43,
   );
+  for (let c = 4; c >= 0; c--) {
+    const x = s85LocalX(c);
+    shape.lineTo(x + 0.22, 0.43);
+    shape.quadraticCurveTo(x, 0.53, x - 0.22, 0.43);
+  }
   shape.lineTo(-1.79, 0.43);
   shape.quadraticCurveTo(-1.91, 0.43, -1.91, 0.31);
   shape.closePath();
@@ -181,18 +196,37 @@ function bankCasting(depth = s85DeckHeight - 0.45, height = 0.45) {
   }
   const g = new T.ExtrudeGeometry(shape, {
     depth,
-    steps: 1,
+    steps: depth > 0.1 ? 8 : 1,
     bevelEnabled: false,
     curveSegments: 32,
   });
   g.rotateX(-Math.PI / 2);
   g.translate(0, height, 0);
-  return g;
+  // BMW's Alusil crankcase has a common lower land and a profiled water jacket
+  // around the bores (M Engines p18). Keep the apertures circular: only the
+  // external side wall changes. Gasket depth uses the matching upper outline.
+  const positions = g.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const z = positions.getZ(i),
+      y = positions.getY(i);
+    if (Math.abs(z) > 0.425) {
+      // Keep the lower skirt planar through the complete recorded rod-breach
+      // envelope (~0.50..0.94). Its established through-wall fracture builder
+      // replaces that panel; profiling it would leave intact faces over a hole.
+      const t = T.MathUtils.clamp((y - 0.96) / 0.12, 0, 1),
+        fade = t * t * (3 - 2 * t);
+      positions.setZ(i, Math.sign(z) * (0.43 + (Math.abs(z) - 0.43) * fade));
+    }
+  }
+  const result = toCreasedNormals(g, Math.PI / 5);
+  g.dispose();
+  return result;
 }
 
 /** Separate authored V10 assembly. Animation and damage read the same ten
  * cylinder states; no duplicated inline-four rig or independent visual health. */
 export class S85EngineModel {
+  private throttleLinkage: S85ThrottleLinkage;
   readonly engineId = "bmw-s85";
   readonly group = new T.Group();
   readonly powertrain = new T.Group();
@@ -263,6 +297,7 @@ export class S85EngineModel {
     ).name = "S85 A/C accessory belt";
     addS85IntakeConnections(b, this.group);
     addS85UpperCovers(b, this.group);
+    this.throttleLinkage = new S85ThrottleLinkage(b, this.group, this.cover);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -868,22 +903,15 @@ export class S85EngineModel {
       -1,
       false,
     ).name = `S85 timing chest bank ${bank + 1}`;
-    const lip: Point[] = [
-      [-2.145, 0.1, -0.18],
-      [-2.145, 0.1, 0.18],
-      [-2.145, 0.95, 0.22],
-      [-2.145, 1.43, 0.36],
-      [-2.145, 1.63, 0.34],
-      [-2.145, 1.76, 0.22],
-      [-2.145, 1.71, 0],
-      [-2.145, 1.76, -0.22],
-      [-2.145, 1.63, -0.34],
-      [-2.145, 1.43, -0.36],
-      [-2.145, 0.95, -0.22],
-      [-2.145, 0.1, -0.18],
-    ];
-    b.pipe(lip, 0.018, 0x747f7e, "block", body, "machined", true).name =
-      "S85 timing chest raised perimeter land";
+    b.mesh(
+      b.geometry("s85-cast-timing-perimeter", s85TimingCoverLandGeometry),
+      [0, 0, 0],
+      0x747f7e,
+      "block",
+      body,
+      "cast",
+      true,
+    ).name = "S85 timing chest raised perimeter land";
     const fasteners: Point[] = [];
     for (const y of [0.35, 0.78, 1.2])
       for (const z of [-0.18, 0.18]) {
@@ -1814,6 +1842,7 @@ export class S85EngineModel {
       }
       this.throttles[i].rotation.z = (s.throttle ?? 0) * Math.PI * 0.46;
     }
+    this.throttleLinkage.update(s.throttle ?? 0);
     this.crank.rotation.x = -a;
     this.accessoryDrive.update(a + (s.crankCycles ?? 0) * Math.PI * 4);
     for (const spindle of this.camSpindles)
