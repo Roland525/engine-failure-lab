@@ -42,7 +42,9 @@ try {
     ["front", [-0.3, 1.65, 0], [-7.5, 2.1, 0.001]],
     ["rear", [0, 1.7, 0], [7.4, 2.2, 0.001]],
     ["left", [-0.2, 1.7, 0], [-0.2, 2.0, 6.2]],
-    ["right", [-0.2, 1.7, 0], [-0.2, 2.0, -6.2]],
+    // Stay in front of the workshop wall at z=-5; the old complete right
+    // view captured its opaque back face instead of the engine.
+    ["right", [-0.2, 1.7, 0], [-0.2, 2.0, -4.6]],
     ["top", [-0.2, 1.8, 0], [-0.2, 8, 0.001]],
     ["three-quarter", [-0.3, 1.8, 0], [-4.9, 4.5, 5.7]],
   ];
