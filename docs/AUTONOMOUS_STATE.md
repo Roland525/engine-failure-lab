@@ -122,14 +122,24 @@ than `main`. The live runtime state remains
 | `enginedurability-28` | Supervisor cycle                    | `opencode/minimax-m3.1-flash-free`     | Active — branch `codex/supervisor-cycle-20261020` |
 
 Task dispatch state at this checkpoint (live file
-`supervisor.json` → `tasks`, `updatedAtUtc 2026-10-19T21:31:20Z`):
+`supervisor.json` → `tasks`, `updatedAtUtc 2026-10-19T22:51:55Z`):
 
 | Task      | Status                 | Task      | Status                 |
 | --------- | ---------------------- | --------- | ---------------------- |
-| `W2-T1`   | `ACTIVE`               | `W2-T2`   | `READY`                |
-| `W3-U1`   | `ACTIVE`               | `W3-U2`   | `READY`                |
+| `W2-T1`   | `AWAITING_INDEPENDENT_GATE` | `W2-T2`   | `READY` — unblocked by the recorded `W4-TUNE-001` decision |
+| `W3-U1`   | `AWAITING_INDEPENDENT_GATE` | `W3-U2`   | `AWAITING_INDEPENDENT_GATE` |
 | `W1-T1`   | `READY`                | `W4-2`    | `READY`                |
 | `W1-T2`   | `PRESERVED_WIP_DECIDED`| `W2-T3`   | `PRESERVED_WIP_DECIDED`|
+| `W2-T6`   | `READY` — added to the approved backlog 2026-10-20 | `W5-VIEWPORT-001` | `ACTIVE` |
+
+`W2-T6` (transmission bearing temperature ceiling) is now in
+`docs/AUTONOMOUS_BACKLOG.md` as a `READY` P1 row owned by W2, so it can be
+dispatched and merged. `W4-TUNE-001` is `DONE`: the engine-tune decision and the
+engine-aware policy P1–P4 are recorded in `docs/DECISIONS.md` → "W4-TUNE-001 —
+engine-tune decision and policy".
+
+The W5 gate window belongs to W5R (`enginedurability-34`) this cycle; W5
+(`enginedurability-19`) is `deferred-provider`.
 
 Legacy sessions `enginedurability-2` … `enginedurability-7` ran on
 `opencode/deepseek-v4.1-flash-free` whose free quota is exhausted. They are
