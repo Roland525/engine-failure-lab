@@ -153,16 +153,49 @@ checkout -> setup-node (.nvmrc) -> npm ci -> typecheck -> test -> harness -> bui
   `>=24.15.0 <25`. **Both are branch-local additions from `55bf4d2`.**
 - The workflow uses standard GitHub actions, `contents: read`, and no secrets.
 - Browser, WebGL, Playwright, screenshot, and GPU checks are intentionally absent.
-- The workflow is **CONFIGURED BUT NOT TESTED** on GitHub. It exists only as an
-  unpushed local commit (`55bf4d2`); it has never run on a GitHub runner, and it
-  cannot until the GitHub authentication blocker is cleared.
-- **The GitHub authentication blocker prevents the first hosted run.** `gh` 2.102.0
-  is installed and on PATH, but `gh auth status` exits 1 ("not logged into any
-  GitHub hosts"). Until the owner runs
-  `gh auth login --hostname github.com --git-protocol https --web`, the branch
-  cannot be pushed, no workflow file can reach GitHub, and the hosted CI gate
-  cannot execute even once. Its first run must be observed after the push.
+- The workflow has now run on GitHub for the first time (PR #31, run
+  `39329041587`). The **first** run was red: `npm test` in parallel execution
+  pushed 4 heavy geometry tests past Vitest's default timeout — 3 files failed,
+  74 passed; 4 tests failed, 667 passed. No assertion failed; every failure was
+  `Test timed out in 5000ms` during S85 model construction.
+- **The GitHub authentication blocker is cleared.** `gh` 2.102.0 is installed and
+  `gh auth status` exits 0 — account `Roland525`, token in the Windows keyring,
+  scopes `gist, read:org, repo, workflow`. The branch can be pushed, the workflow
+  file can reach GitHub, and the hosted gate can execute.
 - Hosted CI is a non-browser gate only; it never authorizes a merge or replaces W5.
+
+### Hosted CI test invocation
+
+The workflow runs the unit suite as:
+
+```sh
+npm test -- --no-file-parallelism --testTimeout=30000
+```
+
+This is the project's own gate invocation (the same `--no-file-parallelism` used
+by W5) plus an explicit timeout for the hosted runner. Why both parts are needed:
+
+| Symptom | Cause | Fix |
+| ------- | ----- | --- |
+| Heavy geometry files time out when run in parallel | Vitest's default `maxWorkers=4` makes several geometry files contend for CPU; the slowest tests are pushed past their timeout **before their assertions are evaluated** | `--no-file-parallelism` — the documented gate command |
+| The same tests still exceed the timeout on the 2-core hosted runner | The tests are already close to the limit on a fast machine | `--testTimeout=30000` |
+
+Measured on the reference workstation (22 logical cores, host under load), the
+slowest tests in `tests/s85-coil-covers.test.ts` take **4511 ms** and **4363 ms**
+— **87 % and 90 % of Vitest's 5000 ms default** — and the rest of that file sits
+at 2.2–2.8 s. Under parallel contention the same tests were observed at 6522 ms
+and failed on a timeout.
+
+**Scope of the change.** `5000 ms` is Vitest's built-in default; the repository
+never chose it and still has no `vitest.config`. No test, assertion or fixture is
+changed, skipped or relaxed — the identical suite that W5 independently verified
+at **671/671 in 77 files** on `8485d8b` must still pass here, and it does. The
+timeout only accommodates a slower CPU; it cannot make a wrong build pass.
+
+The **local** gate keeps Vitest's default 5000 ms limit, so a genuinely slow
+test still fails locally exactly as before. The accommodation applies to the
+hosted runner only.
+
 
 ## Evidence labels
 
