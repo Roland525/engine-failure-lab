@@ -30,6 +30,7 @@ and worktrees are **preserved** — see "Preserved legacy work" below.
 | Worker harness                  | `opencode-v2`                                                                                            |
 | Primary worker model            | `opencode/minimax-m3.1-flash-free`                                                                       |
 | Fallback chain                  | `opencode/minimax-m3.1-flash-free` → `opencode/longcat-2.5-preview-free` → `opencode/nemotron-3-ultra-free` |
+| CTO / strategic expert          | `opencode`-hosted workers; CTO is `gpt-6.1-sol` (effort `high`) via the Codex CLI — **on demand**, never a permanent worker |
 | Model change mechanism          | Replacement session only (`ao spawn --model …`); a live session's model is immutable                    |
 | Paid models                     | None used; no billing enabled, no credits purchased                                                      |
 | Session isolation               | One AO session per worktree; no shared checkout edits                                                    |
@@ -51,21 +52,46 @@ Model names are configuration, not evidence of quality. The AO public session
 metadata does not expose a worker's model; per-role attribution comes from the
 supervisor's live model probes recorded in `supervisor.json`.
 
-### Codex expert (on demand only)
+## CTO — Strategic Technical Architect (Codex, on demand)
+
+`GPT-6.1-Sol High` on the Codex CLI is the **CTO / Strategic Technical Architect**
+of the project.
+
+**It is an on-demand expert, never a permanent worker.** MAIN (MiniMax) stays the
+lead of daily development, and W1–W6 keep their roles. The CTO is called in; it
+does not take a permanent seat in the team and it does not own a worktree.
 
 | Item                | Value                                                        |
 | ------------------- | ------------------------------------------------------------ |
+| Role                | **CTO / Strategic Technical Architect**                      |
 | Harness / CLI       | `codex`, `codex-cli 0.163.0` (verified locally)              |
 | Model / effort      | `gpt-6.1-sol`, reasoning effort `high`                       |
 | Auth                | ChatGPT account, **no API billing**                          |
-| Budget              | **2 invocations per rolling 24 h** (1 used at the checkpoint)|
+| Budget              | **4 invocations per rolling 24 h in total** — up to **3** for strategy / architecture / hard problems / unblocking a stall, **1 reserved** for critical recovery |
 | Concurrency         | Max **1** Codex session at a time                            |
-| Escalation rule     | Only after 3 failed free-model attempts, or a genuinely hard architectural/simulation/Three.js problem, or an unexplained serious regression. Never to bypass a free-provider quota. |
+| Counter             | One deterministic counter; the history of already-used invocations is **never reset** |
+| Escalation rule     | On-demand by the supervisor's objective stall detection and by strategic-participation triggers — see `docs/AUTONOMOUS_OPERATIONS.md` §10 |
 
-Give Codex only the relevant files, logs, prior attempts and acceptance criteria —
-never the whole repository. It works in its own task-specific workspace and must
-pass the same QA gates. If Codex hits its own subscription quota: stop, mark the
-task deferred, continue other work; never bypass the quota.
+### What the CTO is for
+
+- technical-direction control;
+- architecture review;
+- realism of engine physics;
+- Three.js, damage systems, graphics, audio and core-mechanics review;
+- analysis of hard technical decisions;
+- **diagnosis of team stalls**;
+- judging the quality of substantial changes;
+- correcting the technical ROADMAP **inside the owner's requirements**;
+- handing MAIN concrete recommendations, tasks and verifiable acceptance criteria.
+
+**Hard limit:** the CTO must **not** change the core concept of the game without
+the owner's approval.
+
+Give the CTO only the relevant files, logs, prior attempts and acceptance criteria
+— never the whole repository. It works in its own task-specific workspace and any
+change it proposes must still pass the same QA gates. If it hits its own
+subscription quota: stop, mark the task deferred, continue other work; never
+bypass the real ChatGPT Plus limits and never switch to a paid API.
 
 ## Session roster and worktrees
 
