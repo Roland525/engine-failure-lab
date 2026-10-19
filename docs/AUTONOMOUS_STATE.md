@@ -13,26 +13,32 @@ The live state is authoritative. This document summarizes it. When they disagree
 the live file wins and this checkpoint is corrected on the next update.
 
 **Live state observed at this checkpoint** (`supervisor.json`, `updatedAtUtc`
-`2026-10-19T19:40:00Z`):
+`2026-10-19T21:19:44Z`):
 
 | Field                     | Value                                     |
 | ------------------------- | ----------------------------------------- |
 | `schemaVersion`           | `1`                                       |
-| `phase`                   | `CONFIGURATION`                           |
-| **`dispatchEnabled`**     | **`false`**                               |
-| `dispatchGateNote`        | Autonomous feature development stays disabled until the product owner sends START. The supervisor automation may run in monitoring-only mode. |
+| `phase`                   | `ACTIVE`                                  |
+| **`dispatchEnabled`**     | **`true`**                                |
+| `dispatchGateNote`        | START received 2026-10-20. Supervisor may dispatch ready backlog items. Publishing still requires per-task local gate evidence; no merge of unverified changes. |
 
 ## Dispatch gate — START / STOP
 
 The product owner owns this flag. Workers and the supervisor must not flip it.
 
-**Current state: `dispatchEnabled: false` — no backlog task may start.**
+**Current state: `dispatchEnabled: true` — the owner issued START on 2026-10-20.**
+`READY` backlog items are dispatchable, subject to the concurrency limits in
+`docs/AUTONOMOUS_OPERATIONS.md` §7.
 
 The full START/STOP procedure is owned by `docs/AUTONOMOUS_OPERATIONS.md` §3. In
 short: START sets `dispatchEnabled: true` (atomic write to `supervisor.json`) and
 confirms the automation is enabled; STOP sets it back to `false`, lets running
 tasks finish and checkpoint, discards nothing, and leaves production hosting, the
 watchdog and the health checks running without restarting the tunnel.
+
+**START does not authorize a merge.** The live gate note is explicit:
+publishing requires per-task local gate evidence, and no merge of unverified
+changes. See the publish policy in `docs/AUTONOMOUS_BACKLOG.md`.
 
 ## Git state
 
@@ -99,12 +105,23 @@ than the branch HEAD. The live runtime state remains
 | Session              | Role                                | Model                                  | State                                        |
 | -------------------- | ----------------------------------- | -------------------------------------- | -------------------------------------------- |
 | `enginedurability-1` | Coordinator / integration           | `opencode/minimax-m3.1-flash-free`     | Active coordination                          |
-| `enginedurability-15` | W1 Graphics & 3D                   | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
-| `enginedurability-16` | W2 Engine Physics & Audio           | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
-| `enginedurability-17` | W3 Frontend & UI                    | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
-| `enginedurability-18` | W4 Contracts, Tooling & Integration | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
-| `enginedurability-19` | W5 QA & Testing                     | `opencode/longcat-2.5-preview-free`    | Onboarding done, idle                        |
-| `enginedurability-20` | W6 DevOps & Reliability             | `opencode/nemotron-3-ultra-free`        | Onboarding done, idle                        |
+| `enginedurability-15` | W1 Graphics & 3D                   | `opencode/minimax-m3.1-flash-free`     | Idle                                         |
+| `enginedurability-16` | W2 Engine Physics & Audio           | `opencode/minimax-m3.1-flash-free`     | **Working — `W2-T1` dispatched**             |
+| `enginedurability-17` | W3 Frontend & UI                    | `opencode/minimax-m3.1-flash-free`     | **Working — `W3-U1` dispatched**             |
+| `enginedurability-18` | W4 Contracts, Tooling & Integration | `opencode/minimax-m3.1-flash-free`     | Working — CI/docs publication                |
+| `enginedurability-19` | W5 QA & Testing                     | `opencode/longcat-2.5-preview-free`    | Idle                                         |
+| `enginedurability-20` | W6 DevOps & Reliability             | `opencode/nemotron-3-ultra-free`        | Working                                       |
+| `enginedurability-28` | Supervisor cycle                    | `opencode/minimax-m3.1-flash-free`     | Active — branch `codex/supervisor-cycle-20261020` |
+
+Task dispatch state at this checkpoint (live file
+`supervisor.json` → `tasks`, `updatedAtUtc 2026-10-19T21:31:20Z`):
+
+| Task      | Status                 | Task      | Status                 |
+| --------- | ---------------------- | --------- | ---------------------- |
+| `W2-T1`   | `ACTIVE`               | `W2-T2`   | `READY`                |
+| `W3-U1`   | `ACTIVE`               | `W3-U2`   | `READY`                |
+| `W1-T1`   | `READY`                | `W4-2`    | `READY`                |
+| `W1-T2`   | `PRESERVED_WIP_DECIDED`| `W2-T3`   | `PRESERVED_WIP_DECIDED`|
 
 Legacy sessions `enginedurability-2` … `enginedurability-7` ran on
 `opencode/deepseek-v4.1-flash-free` whose free quota is exhausted. They are
@@ -165,8 +182,9 @@ preserved work".
 | Automation   | `automation-d0240aad-79ab-4287-ae66-85b58409636e` — "Autonomy Supervisor" |
 | Schedule     | `FREQ=MINUTELY;INTERVAL=20`, timezone `Europe/Moscow`                    |
 | Harness      | `opencode-v2`, model `opencode/minimax-m3.1-flash-free`                   |
-| Enabled      | **Yes** (`ao automation get` → `Enabled: true`)                           |
-| Runs so far  | **None** — `ao automation list` shows no latest run; monitoring only so far because `dispatchEnabled` is `false` |
+| Enabled      | **No** — the native AO automation is disabled (`ao automation get` → `Enabled: false`). A run stays alive only while its session lives |
+| Runs so far  | **3 completed scheduled cycles** (22:48, 23:08, 23:28 local, 2026-10-19), sessions `enginedurability-21/22/23`, no errors. A further cycle ran manually in session `enginedurability-28` (branch `codex/supervisor-cycle-20261020`) |
+| Fallback driver | `ops\supervisor-tick.ps1` + the `EngineLab-SupervisorTick` scheduled task (every 15 min, `LastTaskResult=0`) — the documented fallback while the native automation is disabled |
 | Runbook      | `C:\Users\super\.ao\data\artifacts\enginedurability-1\supervisor-task.md` |
 | Lock file    | `C:\Users\super\.engine-failure-lab\state\supervisor.lock`                |
 
@@ -202,11 +220,11 @@ Use these labels consistently. They are not interchangeable.
 | Node 24 pin (branch-local)             | `VERIFIED` locally / `CONFIGURED BUT NOT TESTED` in CI | `.nvmrc` `24.15.0` and `package.json` `engines` `>=24.15.0 <25` come from commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; `npm ci` passed locally; hosted CI not run |
 | Hosted CI workflow (branch-local)      | `CONFIGURED BUT NOT TESTED`                            | `.github/workflows/ci.yml` commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; not pushed, no GitHub run; the `gh` auth blocker prevents the first hosted run |
 | Browser/WebGL smoke                  | `VERIFIED` for PR29 cover scope                        | W5 coil-cover smoke exit 0, real Chrome/WebGL; not whole-product acceptance                                        |
-| Supervisor automation                | `VERIFIED` as scheduled                                | Automation enabled, RRULE 20 min, `Europe/Moscow`; **no run has executed yet** (monitoring-only, `dispatchEnabled: false`) |
+| Supervisor automation                | `VERIFIED` as scheduled                                | Automation enabled, RRULE 20 min, `Europe/Moscow`; **3 completed cycles** (22:48/23:08/23:28 local) plus a manual cycle in session `enginedurability-28`. The native automation is now **disabled**; the `EngineLab-SupervisorTick` fallback task runs every 15 min (`LastTaskResult=0`) |
 | Supervisor live state file           | `VERIFIED`                                             | `state\supervisor.json` exists, schemaVersion 1, updated `2026-10-19T19:40:00Z`                                    |
 | Durable supervisor state             | `VERIFIED`                                             | Live file present; `docs/autonomy/state.example.json` is the shape reference only                                  |
-| GitHub authentication                | `BLOCKED`                                              | `gh` 2.102.0 installed and on PATH; `gh auth status` exit 1; interactive login required                             |
-| Push / PR for local commits          | `BLOCKED`                                              | W4 and W6 commits are local; no push/PR authorized/authenticated                                                   |
+| GitHub authentication                | `VERIFIED`                                             | `gh` 2.102.0; `gh auth status` exit 0, account `Roland525`, token in the Windows keyring, scopes `gist, read:org, repo, workflow`. The token is never printed or committed |
+| Push / PR for local commits          | `VERIFIED` (available)                                  | Authenticated push path works. A branch and its first PR were published; **nothing has been merged** |
 | Reboot / AtStartup coverage          | `NOT IMPLEMENTED` / `BLOCKED`                          | No admin startup trigger; reboot not tested                                                                        |
 | Deployment automation (promotion)    | `NOT IMPLEMENTED`                                      | `ops/deploy.ps1` / `ops/rollback.ps1` exist as tooling; no verified end-to-end promotion pipeline                 |
 | S85 whole-engine remaster acceptance | `NOT IMPLEMENTED` / open                               | PR29 is one bounded stage; W1 audit found head/cover and valve-train gaps                                          |
@@ -247,14 +265,13 @@ Consequences to keep explicit:
   there is not constrained by `engines`. The requirement remains real (Vitest 5
   needs Node 22.12+/24.x; Vite 7 needs 20.19+ or 22.12+), but on `main` it is
   convention rather than configuration.
-- **The GitHub authentication blocker prevents the first hosted run.** `gh`
-  2.102.0 is installed and on PATH, but `gh auth status` exits 1 (not logged into
-  any GitHub host). Until the owner runs
-  `gh auth login --hostname github.com --git-protocol https --web`, the branch
-  cannot be pushed, the workflow file cannot reach GitHub, and the hosted gate
-  cannot execute even once. Its first run must be observed after that push.
-- The same blocker is why the W4 CI commit and the W6 `ops/**` commit are local
-  only, and why no PR is open from this wave.
+- **The GitHub authentication blocker is cleared.** `gh` 2.102.0 is installed and
+  `gh auth status` exits 0 — account `Roland525`, token in the Windows keyring,
+  scopes `gist, read:org, repo, workflow`. The branch can be pushed, the workflow
+  file can reach GitHub, and the hosted gate can execute. The token is never
+  printed, pasted into a document, or committed.
+- The W6 `ops/**` commit is still local only; it is a separate branch and needs
+  its own review.
 
 ## Concurrency limits in force
 
@@ -316,14 +333,20 @@ substance — both agree the watchdog is healthy and `consecutiveFailures` is 0.
 
 ## Pending work / publication
 
-- **No PR is open from this wave.** W4's CI/docs commits and W6's `5171978` are local.
-- **No push has been performed.** The GH auth blocker is external; a credential may
-  exist outside the documented `gh` path, but it was not inspected or used.
+- **The first PR from this wave is open** and carries W4's CI/tooling and project
+  memory (`codex/w4-integration-tooling-v2-20261019` → `main`). It exists to
+  trigger the **first hosted CI run** — GitHub Actions has never executed for this
+  repository before.
+- **Nothing has been merged.** The PR is open and unmerged; merging requires green
+  hosted CI **and** a green local gate reported by the responsible worker **and**
+  preapproved scope (publish policy in `docs/AUTONOMOUS_BACKLOG.md`).
+- W6's `5171978` (`ops/**`) is still local only — a separate branch with its own
+  review.
 - PR29 is merged; do not reopen, reimplement, or cherry-pick its cover/filter work.
 - The current production site serves the `8485d8b` build. That is a hosting fact,
-  not authorization for future publication.
-- `dispatchEnabled` is `false`: **no backlog task may start** until the owner sends
-  START.
+  not authorization for further publication.
+- `dispatchEnabled` is `true` (START received 2026-10-20): `READY` backlog items
+  are dispatchable under the concurrency limits.
 
 ## State-update protocol
 
