@@ -63,7 +63,7 @@ in monitoring-only mode meanwhile. See `docs/AUTONOMOUS_OPERATIONS.md`.
 | `W3-U2`          | P1 | W3               | READY_AFTER_START  | Restoring the setup panel's limiter switch must keep the engine's own limiter instead of writing a hardcoded 7000 (S85 must return to 8250)                                  | `src/ui/lab-ui.ts`, `src/ui/diagnosis.ts`, `src/ui/layout.ts`, `src/ui/aux-instruments.ts`                               | W4 for the engine-spec source; W2 label wording         | 0/3   | Not started; W3 audit U2 |
 | `W4-2`           | P1 | W4               | READY_AFTER_START  | Save v1 compatibility fixtures: legacy I4, S85/Audi optional fields, invalid bounds, transactional import, unknown-key policy; engine-aware defaults/bounds                 | `src/persistence/save.ts`, `src/ui/lab-ui.ts` (W3 edit), new test file via W5                                         | W3 for UI max; W5 for test file                         | 0/3   | Not started; W4 audit F3/F4, W4-2/W4-3 |
 | `W1-T2`          | P2 | W1               | PRESERVED_WIP      | S85 valve lift/seat plane proportionate; closed face near chamber roof; full lift inside bore; stuck-valve pose consistent                                                 | `src/graphics/s85-engine-model.ts`, graphics tests via W5                                                           | `W1-T1` may change head height; W4/W5 verification      | 0/3   | Unfinished pilot work preserved on `codex/w1-s85-visual-20261019` as untracked `scripts/s85-valvetrain-smoke.mjs` (the tracked-file patch `checkpoint/W1-uncommitted.patch` is **0 bytes** — there were no tracked modifications). New owner `enginedurability-15` must recover it before redoing the task |
-| `W2-T3`          | P2 | W2               | PRESERVED_WIP      | Discrete failure/impact/afterfire audio events survive replay rewind and fire once; pause/zero-volume/stale frames stay silent                                                  | `src/audio/engine-audio.ts`, audio tests via W5                                                                      | W5 replay-audio test                                    | 0/3   | Unfinished pilot work preserved on `codex/w2-physics-audio-20261019` (modified `src/audio/engine-audio.ts`, `tests/audio.test.ts`; new `tests/audio-replay.test.ts`) and as `checkpoint/W2-uncommitted.patch` (12 616 B). New owner `enginedurability-16` must recover it before redoing the task |
+| `W2-T3`          | P2 | W2               | PRESERVED_WIP      | Discrete failure/impact/afterfire audio events survive replay rewind and fire once; pause/zero-volume/stale frames stay silent                                                  | `src/audio/engine-audio.ts`, audio tests via W5                                                                      | W5 replay-audio test                                    | 0/3   | **CONFIGURATION-phase decision recorded — see "Recorded decisions on preserved work" below.** Work is **not** committed and **not** re-implemented during CONFIGURATION; it stays preserved on legacy branch `codex/w2-physics-audio-20261019` (dirty worktree `enginedurability-5`). Read-only patches: `checkpoint/W2-prev-replay-audio.patch` (12 616 B) and `checkpoint/W2-prev-audio-replay-test.patch` (8 948 B). After START it is resumed as a normal task by `enginedurability-16` using restore-and-finish on `codex/w2-physics-audio-v2-20261019`, with `tests/audio.test.ts` treated as a **W5-owned shared file** |
 | `W3-U3`          | P2 | W3               | READY_AFTER_START  | Drawer dialog semantics/focus trap/restore; live regions for warning/status; failure card announced; tabs semantically wired                                                 | `src/ui/layout.ts`, `src/ui/lab-ui.ts`                                                                              | W5 accessibility/browser check                          | 0/3   | Not started; W3 audit U7/W3-4 |
 | `W3-U4`          | P2 | W3               | READY_AFTER_START  | Speedometer covers drivetrain top speed; boost display policy handles unbounded save values and non-turbo engines                                                          | `src/ui/cockpit-layout.ts`, `src/ui/lab-ui.ts`, `src/ui/instruments.ts`, `src/ui/aux-instruments.ts`                      | W4 only if a new spec field is chosen (avoid)           | 0/3   | Not started; W3 audit U3/U6 |
 | `W4-TUNE-001`    | P1 | W4               | READY_AFTER_START  | Decide whether to restore engine-tune buttons or delete the dead path; require engine-aware limiter/oil/boost/parts policy before exposure                                     | `src/game/lab.ts`, `src/data/tuning.ts` (W2), `src/ui/layout.ts` (W3), `src/ui/lab-ui.ts` (W3)                        | W2 resolver design; W3 labels; coordinator decision     | 0/3   | Not started; W4 F6, W2 F4/F5, W3 U8 |
@@ -77,6 +77,39 @@ in monitoring-only mode meanwhile. See `docs/AUTONOMOUS_OPERATIONS.md`.
 | `W2-T5`          | P3 | W2               | READY_AFTER_START  | Engine-aware integrity list includes Audi supercharger belt; add S85 limiter/dry-coolant/restart and replay-audio coverage                                                    | `src/core/engine-readings.ts`, tests via W5, harness via W4                                                         | W3 labels; W4 harness; W5 tests                         | 0/3   | Not started; W2 audit F10/F11/T5 |
 | `W1-T5`          | P4 | W1               | BLOCKED            | Measure render calls/triangles before trimming; only reduce material keys if a real frame-time problem exists                                                                  | `src/graphics/geometry.ts` and affected builders                                                                    | W5 measured frame-time/render budget                    | 0/3   | Blocked on measurement; W1 audit F5/T5 |
 
+## Recorded decisions on preserved work
+
+### `W2-T3` — replay-aware discrete audio
+
+**Decision (recorded 20 October 2026).** During the CONFIGURATION phase the interrupted
+`W2-T3` work-in-progress is **not committed** and **not re-implemented**.
+
+- The work **remains preserved** on legacy branch `codex/w2-physics-audio-20261019`,
+  in the dirty worktree `enginedurability-5`
+  (`M src/audio/engine-audio.ts`, `M tests/audio.test.ts`,
+  `?? tests/audio-replay.test.ts`).
+- Read-only patch copies live outside Git at
+  `C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\`:
+  - `W2-prev-replay-audio.patch` (12 616 B) — the tracked modifications to
+    `src/audio/engine-audio.ts` **and** `tests/audio.test.ts`. Byte-identical to
+    the older `W2-uncommitted.patch`.
+  - `W2-prev-audio-replay-test.patch` (8 948 B) — the new untracked file
+    `tests/audio-replay.test.ts`.
+  - The raw copy of the new test file is also kept at
+    `checkpoint/W2-untracked/tests/audio-replay.test.ts` (8 271 B).
+- **After START**, `W2-T3` is resumed as a normal task by W2
+  (`enginedurability-16`) using **restore-and-finish** on
+  `codex/w2-physics-audio-v2-20261019` (currently at `8485d8b`, 0 commits ahead of
+  `origin/main`). The legacy branch and dirty worktree are read-only inputs; the
+  new work lands on the V2 branch.
+- **`tests/audio.test.ts` is a W5-owned shared file.** W2 restores the W2-owned
+  `src/audio/engine-audio.ts` change itself, but any modification to
+  `tests/audio.test.ts` must be coordinated with W5 (see the ownership matrix in
+  `docs/AI_TEAM.md`). The new file `tests/audio-replay.test.ts` is a new test file
+  and follows the same W5 coordination rule.
+- Restored code is **unverified work**: it still has to pass the full gate before
+  any claim is made about it.
+
 ## Preserved-branch index
 
 | Branch                                  | Preserved content                                                                              |
@@ -84,7 +117,7 @@ in monitoring-only mode meanwhile. See `docs/AUTONOMOUS_OPERATIONS.md`.
 | `codex/w4-integration-tooling-20261019` | `55bf4d2` CI/Node pin, `849625f` autonomy docs                                                   |
 | `codex/w6-devops-reliability-20261019` | `5171978` `ops/**`; plus uncommitted `ops/README.md`, `ops/install-tasks.ps1`, `ops/daily-report.ps1`, `ops/deploy.ps1`, `ops/lib-deploy.ps1`, `ops/rollback.ps1` |
 | `codex/w1-s85-visual-20261019`         | untracked `scripts/s85-valvetrain-smoke.mjs`                                                    |
-| `codex/w2-physics-audio-20261019`      | modified `src/audio/engine-audio.ts`, `tests/audio.test.ts`; new `tests/audio-replay.test.ts`   |
+| `codex/w2-physics-audio-20261019`      | modified `src/audio/engine-audio.ts`, `tests/audio.test.ts`; new `tests/audio-replay.test.ts` — preserved under the `W2-T3` decision above; read-only patches `checkpoint/W2-prev-replay-audio.patch`, `checkpoint/W2-prev-audio-replay-test.patch` |
 | `codex/w3-ui-20261019`                 | modified `src/compact-cockpit.css`, `src/laboratory.css`                                       |
 
 Checkpoint backups: `C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\`.

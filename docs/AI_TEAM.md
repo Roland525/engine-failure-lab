@@ -106,7 +106,7 @@ Their branches and worktrees are preserved, not deleted:
 | `codex/w4-integration-tooling-20261019` | `enginedurability-3` | `55bf4d2` CI/Node pin + `849625f` autonomy docs (2 commits ahead of `origin/main`)         |
 | `codex/w6-devops-reliability-20261019` | `enginedurability-7` | `5171978` `ops/**` watchdog, health check, deploy/rollback/daily-report tooling (1 ahead)    |
 | `codex/w1-s85-visual-20261019`       | `enginedurability-4` | Untracked `scripts/s85-valvetrain-smoke.mjs`; **no tracked modifications**                   |
-| `codex/w2-physics-audio-20261019`    | `enginedurability-5` | Modified `src/audio/engine-audio.ts`, `tests/audio.test.ts`; new `tests/audio-replay.test.ts` |
+| `codex/w2-physics-audio-20261019`    | `enginedurability-5` | Modified `src/audio/engine-audio.ts`, `tests/audio.test.ts` (W5-owned shared file); new `tests/audio-replay.test.ts`. Preserved under the `W2-T3` decision — see `docs/AUTONOMOUS_BACKLOG.md` |
 | `codex/w3-ui-20261019`               | `enginedurability-6` | Modified `src/compact-cockpit.css`, `src/laboratory.css`                                     |
 
 Backup copies of the uncommitted pilot work live outside Git under

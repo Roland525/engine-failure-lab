@@ -115,7 +115,7 @@ redoing a preserved task, the owner recovers the saved material:
 | Task  | Owner | Preserved material                                                                              |
 | ----- | ----- | ---------------------------------------------------------------------------------------------- |
 | `W1-T2` | W1 (`enginedurability-15`) | untracked `scripts/s85-valvetrain-smoke.mjs` on `codex/w1-s85-visual-20261019`; the tracked-file patch is 0 bytes because there were no tracked modifications |
-| `W2-T3` | W2 (`enginedurability-16`) | modified `src/audio/engine-audio.ts`, `tests/audio.test.ts`, new `tests/audio-replay.test.ts` on `codex/w2-physics-audio-20261019`; patch `checkpoint/W2-uncommitted.patch` (12 616 B) |
+| `W2-T3` | W2 (`enginedurability-16`) | restore-and-finish on `codex/w2-physics-audio-v2-20261019` after START, from legacy `codex/w2-physics-audio-20261019`; patches `checkpoint/W2-prev-replay-audio.patch` (12 616 B, tracked changes to `src/audio/engine-audio.ts` **and** `tests/audio.test.ts`) and `checkpoint/W2-prev-audio-replay-test.patch` (8 948 B, new `tests/audio-replay.test.ts`). `tests/audio.test.ts` is a **W5-owned shared file** — coordinate before editing it |
 | `W3-U1` | W3 (`enginedurability-17`) | modified `src/compact-cockpit.css`, `src/laboratory.css` on `codex/w3-ui-20261019`; patch `checkpoint/W3-uncommitted.patch` (18 878 B) |
 
 Backups: `C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\`.

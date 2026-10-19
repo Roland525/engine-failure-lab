@@ -84,6 +84,21 @@ Legacy sessions `enginedurability-2` … `enginedurability-7` ran on
 assigned tasks. Their branches, worktrees and audit artifacts are preserved and
 remain the authoritative source for the backlog.
 
+### Recorded decision — `W2-T3` preserved work (20 October 2026)
+
+The interrupted `W2-T3` (replay-aware discrete audio) work-in-progress is **not
+committed** and **not re-implemented** during the CONFIGURATION phase. It remains
+preserved on legacy branch `codex/w2-physics-audio-20261019` in the dirty
+worktree `enginedurability-5`, with read-only patch copies at
+`C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\W2-prev-replay-audio.patch`
+and `…\W2-prev-audio-replay-test.patch`. After START it is resumed as a normal
+task by W2 (`enginedurability-16`) using restore-and-finish on
+`codex/w2-physics-audio-v2-20261019`, with `tests/audio.test.ts` treated as a
+**W5-owned shared file**.
+
+Full decision text, file list and verification: `docs/AUTONOMOUS_BACKLOG.md` →
+"Recorded decisions on preserved work".
+
 ## Scheduler
 
 | Item         | Value                                                                     |
