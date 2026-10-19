@@ -1,0 +1,50 @@
+# Progress and Git snapshot
+
+Verified19October2026. This is a snapshot; recheck Git before continuing.
+
+## Repository state at migration
+
+- Private origin: `https://github.com/Roland525/engine-failure-lab.git`.
+- Main/local origin main: `2da898a49f8f3845f40c572b11730d2de53f0130`, merge of PR28. Primary checkout clean. No reset, merge or publication performed during migration.
+- Latest feature: `codex/s85-ignition-covers`, commit `7a39a5b04384a00366f38bff42594e6f94aab649`, pushed and clean in `s85-full-remaster` worktree.
+- [PR29](https://github.com/Roland525/engine-failure-lab/pull/29) **open, not merged**; API inspection reported mergeable/clean and no check-runs. No hosted CI result is implied by local tests.
+- Handoff branch: `docs/codex-handoff`, created from main2da898a in its own `codex-handoff` worktree. Only handoff documentation belongs in its commit. Its final commit is available through `git log -1 docs/codex-handoff`; a document cannot contain its own final commit hash without changing it.
+- User explicitly forbids changing main or automatic merge for this migration. Leave both branches available for review.
+
+## Implemented on main
+
+Three engine profiles/rigs (I4 turbo, S85 NA V10, EA837 supercharged V6); immediate free sandbox; conditions/fault experiments and tuning; five-speed automatic-clutch H-shifter; state-driven thermal/electrical/lubrication/air/drivetrain simulation; persistent failures/local impacts and leaks; diagnostics/X-Ray/Thermal/exploded views; procedural audio; recent-state replay; validated v1 setup saves/import/export; desktop/mobile UI. Architecture and caveats: `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`.
+
+S85 stages through PR28: reference dimensions and cam drive, closed crankcase, PBR/accessory/intake details, collector/block forms, ten throttle linkages, recording infrastructure, return headers/flanges, rear adapter bore, rear clutch/castings, bank reliefs, close catalysts/probes and mechanically connected moving exhaust. These are implemented stages, **not full S85 acceptance**.
+
+## Latest completed implementation, awaiting integration: PR29
+
+Black hollow five-lobed coil lids, bank-aware inlet/oil-filler cutouts and formed mounting feet; concealed/mirrored wiring; correction of old filter/first-coil overlap with hollow ported bins on explicit test-cell cradles and rounded ducts. Two old filter positions intentionally change, other old frames preserved;1037→1041 zones. No simulation/audio/save/replay/dependency change. The feature report exists on that branch as `docs/s85-ignition-covers.md`, not yet in main-based handoff branch.
+
+Observed on frozen7a39a5b source before this migration:
+
+| Check | Result / limits |
+| --- | --- |
+| Full unit/geometry suite |671/671,77files,259.03s using `npm test -- --no-file-parallelism` |
+| Typecheck / harness / build | Pass /7of7 / pass; existing large-chunk warning |
+| Independent review | Earlier2P2 cover collisions corrected; no significant remaining finding in changed scope; zero nonadjacent shell self-intersections |
+| Geometry/compatibility | Both shells/bin/lid closed winding checks; exact obstruction/loom/foot checks; all12 rebaked fittings match independent world reconstruction within4.59e-8; exactly2 filter pose exceptions |
+| Running game | Multiangle/close/X-Ray/exploded/390px; actual mouse damage on1037/1038 and rewind to zero owned geometry; no page errors |
+| Controls | Idle~796, fuel-cut~8223, release~4900RPM, gear2/repair; audioRPM=simRPM, boost0 |
+| Existing graphics interactions | Both-bank impacts, rupture/oil/puddle/rewind/tuning/swaps pass |
+| Cost | Matched phone1,733,341→1,797,661 scene triangles (+3.71%),1805→1813calls;47textures unchanged; warm geometry436 stable. Not an FPS measurement |
+
+Main PR28 historical/previous-session verification:659/659 in76files, typecheck/harness7/build pass; moving exhaust gap<=5.6e-16 through tested poses. These totals differ because PR29 is not merged. No full runtime suite was rerun for this documentation-only migration.
+
+## Work still open
+
+1. Whole-engine S85 likeness and complete assembled mechanical clearance acceptance, especially front cooling/VANOS dressing and manufactured silhouette.
+2. Real S85 recording source/identity/rights and six-role bank. `approvedS85Recordings` is undefined; current sound procedural. No authentic-sound listening acceptance.
+3. Review/integration decision for PR29 and handoff branch by new team/user. Migration does not merge them.
+4. Targeted visual/performance polish, CSS/smoke-script maintenance; see `KNOWN_ISSUES.md` and `ROADMAP.md`.
+
+## Other local worktrees
+
+All accessible checkouts inspected with `git status --porcelain` were clean at snapshot. Existing engine-* worktrees remain attached to older branches: `codex/logic-unlimited-boost`, `codex/visual-audi-ea837`, `codex/visual-failure-variants`, `codex/logic-fault-audit`, `codex/logic-audi-ea837`, `codex/visual-engine-surface-quality`, `codex/logic-audi-acoustics`. They are not automatically pending/unmerged merely because their branch names remain. Many older S85/visual branches also exist; use ancestry/PR status before cherry-picking. A stale prunable desktop worktree registration exists; its directory was unavailable, so its contents were not inspected or cleaned up. Do not delete unrelated worktrees during onboarding.
+
+Ignored local screenshots/audio/research under `artifacts/` and temporary review ledgers are not in a fresh clone. Preserve the original feature worktree if those are needed. No unrelated files were staged for handoff.
