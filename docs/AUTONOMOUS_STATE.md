@@ -45,13 +45,16 @@ changes. See the publish policy in `docs/AUTONOMOUS_BACKLOG.md`.
 | Item                           | Value                                                                                                      |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | Repository                     | `https://github.com/Roland525/engine-failure-lab.git` (private)                                            |
-| `origin/main`                  | `8485d8b8192c342b292d402032e9eb0897fb7db6` — merge of PR29                                                 |
-| Human checkout                 | `C:\Users\super\Desktop\enginedurability`, branch `main`, clean                                             |
-| Integration base for this wave | `8485d8b`                                                                                                  |
+| `origin/main`                  | `a4d05105ed03ef0db72dbfdaf91deb5c548d7d20` — merge of PR #31 (W4 CI + project memory), 2026-10-20          |
+| Previous base                  | `8485d8b8192c342b292d402032e9eb0897fb7db6` — merge of PR29                                                |
+| Human checkout                 | `C:\Users\super\Desktop\enginedurability`, branch `main` — needs a refresh to `a4d0510`                   |
+| Integration base for this wave | `a4d0510`                                                                                                  |
 | PR29                           | **Merged**; `8485d8b` is `Merge pull request #29 from Roland525/codex/s85-ignition-covers`                     |
 | PR30                           | Merged earlier at `7c36bef`; included in `8485d8b` history                                                  |
+| PR31                           | **Merged** by the owner (`Roland525`) at `2026-10-19T21:54:12Z` as `a4d0510`; hosted CI green on the merge     |
 | Open PRs from this wave        | None                                                                                                       |
-| Local commits not pushed       | W4 `55bf4d2` + `849625f` (on `codex/w4-integration-tooling-v2-20261019`); W6 `5171978` (on `codex/w6-devops-v2-20261019`) |
+| Local commits not pushed       | W6 `5171978` (on `codex/w6-devops-v2-20261019`)                                                              |
+| Branch-only, post-merge        | W4 `5ae66a5` (docs delta) on `codex/w4-integration-tooling-v2-20261019` — needs a follow-up PR                |
 | Force-push / main rewrite      | None; prohibited                                                                                           |
 
 ### Branch inventory (V2 team)
@@ -61,7 +64,7 @@ changes. See the publish policy in `docs/AUTONOMOUS_BACKLOG.md`.
 | `codex/w1-s85-visual-v2-20261019`       | `enginedurability-15` | `8485d8b` | 0                            |
 | `codex/w2-physics-audio-v2-20261019`    | `enginedurability-16` | `8485d8b` | 0                            |
 | `codex/w3-ui-v2-20261019`               | `enginedurability-17` | `8485d8b` | 0                            |
-| `codex/w4-integration-tooling-v2-20261019` | `enginedurability-18` | `849625f` | 2                          |
+| `codex/w4-integration-tooling-v2-20261019` | `enginedurability-18` | `5ae66a5` | 1                            |
 | `codex/w5-qa-v2-20261019`               | `enginedurability-19` | `8485d8b` | 0                            |
 | `codex/w6-devops-v2-20261019`           | `enginedurability-20` | `5171978` | 1                            |
 
@@ -77,11 +80,16 @@ work are indexed in `docs/AUTONOMOUS_BACKLOG.md` → "Preserved-branch index".
 The canonical project memory — this document, `docs/AUTONOMOUS_BACKLOG.md`,
 `docs/AUTONOMOUS_OPERATIONS.md`, `docs/AUTONOMOUS_BACKLOG.md`'s task decisions,
 `docs/AI_TEAM.md`, `docs/DECISIONS.md`, `docs/QUALITY_GATES.md` and
-`docs/DEPLOYMENT.md` — currently lives **in the W4 branch**
-`codex/w4-integration-tooling-v2-20261019` **at its HEAD**, and is **not yet
-merged into `main`**.
+`docs/DEPLOYMENT.md` — is **now in `main`**.
 
-Until it is merged, other workers read it **read-only** from the branch:
+PR #31 (`chore: Node 24 pin, hosted CI gate and autonomous team memory`) was
+merged by the owner as `a4d0510` on 2026-10-20, so the memory is readable
+directly from `main` at `a4d0510` and from every later commit.
+
+Only the newest documentation delta is still branch-only: commit `5ae66a5`
+("docs: record the first hosted CI runs and PR #31") sits on
+`codex/w4-integration-tooling-v2-20261019` and is **not** in `main` yet. Until it
+is merged, read it read-only with:
 
 ```powershell
 git show codex/w4-integration-tooling-v2-20261019:docs/AUTONOMOUS_STATE.md
@@ -97,7 +105,7 @@ these files this way is **read-only**: it never touches another worktree and
 never modifies the W4 branch.
 
 Do not treat a worker's own checkout copy as authoritative — it may be older
-than the branch HEAD. The live runtime state remains
+than `main`. The live runtime state remains
 `C:\Users\super\.engine-failure-lab\state\supervisor.json`.
 
 ## Sessions
@@ -217,8 +225,8 @@ Use these labels consistently. They are not interchangeable.
 | Watchdog / health tasks              | `VERIFIED`                                             | `EngineLab-Watchdog` 5 min, `EngineLab-HealthCheck` 15 min, `EngineLab-DailyReport` 08:00 — all `LastTaskResult=0` |
 | Watchdog recovery                    | `VERIFIED`                                             | `watchdog.json` recovery history: 3 recoveries, each `verifiedHealthy: true`; last `2026-10-19T19:33:46Z` (`origin-and-tunnel-down`) |
 | Watchdog circuit breaker             | `CONFIGURED BUT NOT TESTED`                            | `consecutiveFailures: 0`, `quarantineUntilUtc: null`; the 3-failure/3-per-hour threshold path is configured but never triggered |
-| Node 24 pin (branch-local)             | `VERIFIED` locally / `CONFIGURED BUT NOT TESTED` in CI | `.nvmrc` `24.15.0` and `package.json` `engines` `>=24.15.0 <25` come from commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; `npm ci` passed locally; hosted CI not run |
-| Hosted CI workflow (branch-local)      | `CONFIGURED BUT NOT TESTED`                            | `.github/workflows/ci.yml` commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; not pushed, no GitHub run; the `gh` auth blocker prevents the first hosted run |
+| Node 24 pin (now on `main`)             | `VERIFIED` locally / `VERIFIED` in CI                 | `.nvmrc` `24.15.0` and `package.json` `engines` `>=24.15.0 <25` came from commit `55bf4d2`; **merged into `main` as `a4d0510` on 2026-10-20**; `npm ci` passed locally and on the hosted runner |
+| Hosted CI workflow (now on `main`)      | `VERIFIED`                                             | `.github/workflows/ci.yml` commit `55bf4d2` — **merged into `main` as `a4d0510` on 2026-10-20**. Hosted runs: `39329041587` red (4 heavy geometry tests hit Vitest's 5000 ms default under parallel execution), `39330302029` **green** — 671/671 tests in 77/77 files, harness 7/7, build pass — and `39331069499` green on `main` after the merge |
 | Browser/WebGL smoke                  | `VERIFIED` for PR29 cover scope                        | W5 coil-cover smoke exit 0, real Chrome/WebGL; not whole-product acceptance                                        |
 | Supervisor automation                | `VERIFIED` as scheduled                                | Automation enabled, RRULE 20 min, `Europe/Moscow`; **3 completed cycles** (22:48/23:08/23:28 local) plus a manual cycle in session `enginedurability-28`. The native automation is now **disabled**; the `EngineLab-SupervisorTick` fallback task runs every 15 min (`LastTaskResult=0`) |
 | Supervisor live state file           | `VERIFIED`                                             | `state\supervisor.json` exists, schemaVersion 1, updated `2026-10-19T19:40:00Z`                                    |
@@ -234,17 +242,24 @@ Use these labels consistently. They are not interchangeable.
 
 ## Branch-local files that are NOT on `origin/main`
 
-The following exist **only on the W4 branch**
-`codex/w4-integration-tooling-v2-20261019` (and its legacy predecessor
-`codex/w4-integration-tooling-20261019`), in commit `55bf4d2`. They are **absent
-from `origin/main` (`8485d8b`)** and must never be reported as present on `main`.
+> **Resolved 2026-10-20.** The files listed below were branch-local while the
+> integration base was `8485d8b`. PR #31 was merged by the owner as **`a4d0510`**,
+> so `.github/workflows/ci.yml`, `.nvmrc` and the `package.json` `engines` block
+> **are now on `main`**. The section is kept as the audit trail of how the branch
+> was verified before publication.
 
-| File / field                       | Introduced by | On `origin/main` (`8485d8b`)? | Label |
-| ---------------------------------- | ------------- | ---------------------------- | ----- |
-| `.github/workflows/ci.yml`         | `55bf4d2`     | **No** — no `.github/` directory exists there at all | `CONFIGURED BUT NOT TESTED` |
-| `.nvmrc`                           | `55bf4d2`     | **No** — path does not exist in the tree | `CONFIGURED BUT NOT TESTED` |
-| `package.json` → `engines`         | `55bf4d2`     | **No** — `git show origin/main:package.json` has no `engines` field | `CONFIGURED BUT NOT TESTED` |
-| `docs/AI_TEAM.md`, `docs/AUTONOMOUS_*.md`, `docs/DECISIONS.md`, `docs/QUALITY_GATES.md`, `docs/DEPLOYMENT.md`, `docs/autonomy/**` | `849625f` | **No** | checkpoint documents, branch-local until merged |
+The following existed **only** on the W4 branch
+`codex/w4-integration-tooling-v2-20261019` (and its legacy predecessor
+`codex/w4-integration-tooling-20261019`), in commit `55bf4d2`. They were
+**absent from `origin/main` (`8485d8b`)** and must never be reported as present
+on `main`.
+
+| File / field                       | Introduced by | On `origin/main` (`8485d8b`)? | Label at the time | Now on `main`? |
+| ---------------------------------- | ------------- | ---------------------------- | ----------------- | -------------- |
+| `.github/workflows/ci.yml`         | `55bf4d2`     | **No** — no `.github/` directory exists there at all | `CONFIGURED BUT NOT TESTED` | **Yes** (`a4d0510`) |
+| `.nvmrc`                           | `55bf4d2`     | **No** — path does not exist in the tree | `CONFIGURED BUT NOT TESTED` | **Yes** (`a4d0510`) |
+| `package.json` → `engines`         | `55bf4d2`     | **No** — `git show origin/main:package.json` has no `engines` field | `CONFIGURED BUT NOT TESTED` | **Yes** (`a4d0510`) |
+| `docs/AI_TEAM.md`, `docs/AUTONOMOUS_*.md`, `docs/DECISIONS.md`, `docs/QUALITY_GATES.md`, `docs/DEPLOYMENT.md`, `docs/autonomy/**` | `849625f` | **No** | checkpoint documents, branch-local until merged | **Yes** (`a4d0510`) |
 
 Verified on 19 October 2026:
 
@@ -261,10 +276,14 @@ Consequences to keep explicit:
 
 - The hosted CI gate **does not exist on `main`**. It can only ever be a
   branch-local capability until the branch is merged.
+  → **Resolved 2026-10-20:** PR #31 merged as `a4d0510`; the gate is now on
+  `main` and has run green there (`39331069499`).
 - On `main` the Node 24 requirement is **not enforced by the manifest** — `npm ci`
   there is not constrained by `engines`. The requirement remains real (Vitest 5
   needs Node 22.12+/24.x; Vite 7 needs 20.19+ or 22.12+), but on `main` it is
   convention rather than configuration.
+  → **Resolved 2026-10-20:** `main` now carries `.nvmrc` and the `engines` block
+  from `a4d0510`.
 - **The GitHub authentication blocker is cleared.** `gh` 2.102.0 is installed and
   `gh auth status` exits 0 — account `Roland525`, token in the Windows keyring,
   scopes `gist, read:org, repo, workflow`. The branch can be pushed, the workflow
@@ -333,13 +352,20 @@ substance — both agree the watchdog is healthy and `consecutiveFailures` is 0.
 
 ## Pending work / publication
 
-- **The first PR from this wave is open** and carries W4's CI/tooling and project
-  memory (`codex/w4-integration-tooling-v2-20261019` → `main`). It exists to
-  trigger the **first hosted CI run** — GitHub Actions has never executed for this
-  repository before.
-- **Nothing has been merged.** The PR is open and unmerged; merging requires green
-  hosted CI **and** a green local gate reported by the responsible worker **and**
-  preapproved scope (publish policy in `docs/AUTONOMOUS_BACKLOG.md`).
+- **PR #31 is MERGED.** <https://github.com/Roland525/engine-failure-lab/pull/31>
+  — `chore: Node 24 pin, hosted CI gate and autonomous team memory`,
+  `codex/w4-integration-tooling-v2-20261019` → `main`, merged by the owner
+  (`Roland525`) at `2026-10-19T21:54:12Z` as merge commit **`a4d0510`**.
+  The worker that opened the PR did **not** merge it; the merge was performed
+  externally with owner authorization.
+- **`main` is now `a4d0510`** and carries the hosted CI workflow, the Node 24 pin
+  and the project memory. The post-merge `push` run `39331069499` on `main` is
+  **green**.
+- Hosted CI history: `39329041587` red (first run, parallel-execution timeouts),
+  `39330302029` green on head `a8a7d3e` (671/671 tests in 77/77 files), and
+  `39331069499` green on `main` after the merge.
+- The newest documentation delta (`5ae66a5`, "docs: record the first hosted CI
+  runs and PR #31") is still **branch-only** and needs a follow-up PR.
 - W6's `5171978` (`ops/**`) is still local only — a separate branch with its own
   review.
 - PR29 is merged; do not reopen, reimplement, or cherry-pick its cover/filter work.

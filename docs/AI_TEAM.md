@@ -83,11 +83,13 @@ before assigning a new directory; do not edit another session's checkout.
 | `enginedurability-20` | W6 — DevOps & Reliability             | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-20`                   | `codex/w6-devops-v2-20261019`            | `5171978`          | Onboarding done, idle          |
 
 `enginedurability-18` (W4) is the only V2 branch ahead of `origin/main`: it carries
-`55bf4d2` (Node 24 pin + hosted CI) and `849625f` (autonomy docs). **Both commits
-are branch-local** — `.github/workflows/ci.yml`, `.nvmrc` and the `package.json`
-`engines` block exist on this branch only and are **absent from `origin/main`
-(`8485d8b`)**. `enginedurability-20` (W6) carries `5171978` (`ops/` watchdog,
-health check and deployment tooling), also local only. None of these is pushed.
+`55bf4d2` (Node 24 pin + hosted CI), `849625f` (autonomy docs) and the V2 memory
+update. **Those commits were merged into `main` as `a4d0510` on 2026-10-20**
+(PR #31, merged by the owner), so `.github/workflows/ci.yml`, `.nvmrc` and the
+`package.json` `engines` block are now on `main`. Only the newest documentation
+delta (`5ae66a5`) is still branch-only. `enginedurability-20` (W6) carries
+`5171978` (`ops/` watchdog, health check and deployment tooling), still local
+only.
 
 The human checkout is `C:\Users\super\Desktop\enginedurability` on `main` at
 `8485d8b`, clean. It is the production checkout, not a feature worktree.
@@ -199,8 +201,8 @@ The single-writer list is also mirrored in `supervisor.json` →
 - `docs/autonomy/state.example.json` — shape example for the live state file.
 - Live state: `C:\Users\super\.engine-failure-lab\state\supervisor.json`.
 - Supervisor runbook: `C:\Users\super\.ao\data\artifacts\enginedurability-1\supervisor-task.md`.
-- **These docs are not yet merged into `main`.** They currently live in the W4
-  branch `codex/w4-integration-tooling-v2-20261019` at its HEAD; until merged,
-  read them read-only with
+- **These docs are now in `main`** (PR #31 merged as `a4d0510` on 2026-10-20). The
+  newest documentation delta is still branch-only; until it is merged, read it
+  read-only with
   `git show codex/w4-integration-tooling-v2-20261019:docs/<file>`. See
   `docs/AUTONOMOUS_STATE.md` → "Where the canonical project memory lives".
