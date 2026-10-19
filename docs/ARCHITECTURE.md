@@ -1,6 +1,6 @@
 # Current architecture
 
-Snapshot19October2026, main2da898a; PR29 differences are identified separately. This is a static browser application, with no application backend, database service, account system or required runtime API key.
+Snapshot19October2026, delivery combines PR30 documentation and PR29 code after explicit user authorization. Original baseline main2da898a is historical; PR29 additions are identified below. This is a static browser application, with no application backend, database service, account system or required runtime API key.
 
 ## Stack and dependency baseline
 
@@ -80,6 +80,6 @@ Materials use bundled ambientCG WebP derivatives:1024px normals and512px color/r
 - Audi supercharger RPM/angle/bypass default0/0/1 on missing/non-Audi frames. S85 actual boost is0.
 - Recording loop points=seconds, anchors=RPM, load normalized, gain linear; decoded buffers/playheads runtime-only. Optional AudioFrame recorded tone default0 is not save data. Rights booleans validate manifest shape, not legal proof.
 
-## PR29 delta, not yet main
+## PR29 additions included in this delivery
 
 Commit7a39a5b adds `s85-coil-covers.ts`, `s85-filter-housing.ts`, focused mesh-crossing tests and cover smoke; adjusts S85-only dressing/routes and Vite artifact watching. Two black hollow five-lobed shells and two bench filter cradles append after main's1037 zones (1041 total). All prior IDs/names/parents/quaternions remain; filter roots431/467 deliberately move from[-1.7,2.08,±1.61] to[-2.3,2.08,±2.11], all1035 other positions stay exact. Socket surfaces are baked inside old frames. No state/schema/audio/dependency change. See that branch's report before integrating.

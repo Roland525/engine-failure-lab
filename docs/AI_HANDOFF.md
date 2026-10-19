@@ -1,15 +1,15 @@
 # OpenCode onboarding and safe continuation
 
-Prepared19October2026 from repository inspection and available Codex context. **Start here.** The most recent user request is safe documentation/migration, not further implementation or merge authorization.
+Prepared19October2026 from repository inspection and available Codex context. **Start here.** Delivery follow-up: the user explicitly authorized finishing/merging PR29 so the entire saved implementation can transfer. This revision combines the PR30 handoff documentation with PR29 code; confirm the final integration on GitHub, then continue from current main. No new feature work or public deployment is part of this finalization.
 
 ## Read in this order
 
-1. `AGENTS.md`: permanent project invariants and latest no-merge migration rule.
-2. `PROGRESS.md`: exact main/open-feature distinction and executed checks.
+1. `AGENTS.md`: permanent project invariants and latest explicit PR29 integration authorization.
+2. `PROGRESS.md`: delivery revisions, integration evidence and executed checks.
 3. `PROJECT_CONTEXT.md`, `USER_FEEDBACK.md`: intended product and rejected approaches.
 4. `ARCHITECTURE.md`, `KNOWN_ISSUES.md`, `ROADMAP.md`.
 5. `AI_CONTEXT.md`: preserved detailed chronological journal. Its lower old sections contain obsolete facts/test totals; do not blindly replay them.
-6. `docs/superpowers/specs/2026-10-18-s85-full-remaster-design.md`, `docs/s85-remaster-acceptance.md`, relevant `docs/s85-*.md` and code/tests. PR29's cover report/plan are on its branch, absent from main-based docs branch until integrated.
+6. `docs/superpowers/specs/2026-10-18-s85-full-remaster-design.md`, `docs/s85-remaster-acceptance.md`, relevant `docs/s85-*.md` and code/tests. This delivery includes PR29's cover report/plan and implementation; do not reimplement them.
 
 ## First Git actions
 
@@ -25,7 +25,7 @@ git log --oneline origin/main..origin/codex/s85-ignition-covers
 git diff --stat origin/main...origin/codex/s85-ignition-covers
 ```
 
-Expected migration baseline: main2da898a; feature7a39a5b; PR29 open. Verify again rather than assume it remains so. Handoff branch is `docs/codex-handoff`. User said not to change main or merge automatically during migration. Review/merge decisions are for the next continuation/user policy, not a task to finish by guessing.
+Initial migration baseline was main2da898a and feature7a39a5b. Handoff PR30 subsequently merged at7c36bef. The user then explicitly authorized PR29 integration; its final merge commit is discoverable with `git log --oneline --merges origin/main` and the PR page. After integration, use fresh main containing both PRs, not the older docs-only branch. Verify ancestry with `git merge-base --is-ancestor 7a39a5b origin/main` (exit0 means included). No force-push or public deployment is authorized.
 
 Working copies live in the existing project's dedicated worktree area outside the desktop. Use `git worktree list` to resolve local paths; do not hardcode the previous user's machine paths into portable scripts. Do not use an occupied checkout or clean up other agents' folders. New feature branches normally use `codex/*`; `docs/codex-handoff` is the user-requested exception. No reset/force-push.
 
@@ -62,7 +62,7 @@ node scripts/s85-remaster-smoke.mjs
 node scripts/s85-operation-smoke.mjs
 node scripts/s85-graphics-smoke.mjs
 node scripts/s85-exhaust-motion-smoke.mjs
-# Only after checking out/integrating PR29:
+# Present in the PR29 delivery:
 node scripts/s85-coil-cover-smoke.mjs
 ```
 
@@ -86,4 +86,4 @@ The original `s85-full-remaster` worktree holds ignored `artifacts/s85-*` screen
 
 ## First useful continuation task
 
-Review the two unmerged branches and original acceptance report, then choose a concrete remaining S85 discrepancy with before evidence. PR29 already contains the black coil covers/filter fix—do not rebuild it. Keep real-audio absence explicit; continue independent geometry work without repeated purchase/approval requests. Report commit, scope, executed checks, screenshots and actual integration status after each bounded stage. The full remaster remains open.
+Fetch fresh main, confirm it includes PR30 and PR29, and read the original acceptance report before choosing a concrete remaining S85 discrepancy with before evidence. The black coil covers/filter fix is already in this delivery—do not rebuild it or cherry-pick it twice. Keep real-audio absence explicit; continue independent geometry work without repeated purchase/approval requests. Report commit, scope, executed checks, screenshots and actual integration status after each bounded stage. Handoff/integration completion does not assert full-remaster visual/audio acceptance.

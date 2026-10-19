@@ -1,15 +1,15 @@
 # Progress and Git snapshot
 
-Verified19October2026. This is a snapshot; recheck Git before continuing.
+Verified19October2026. Delivery follow-up combines PR30 documentation and PR29 implementation after the user's explicit request to finish PR29 for transfer. Recheck Git/PR status before continuing.
 
-## Repository state at migration
+## Delivery state and original migration baseline
 
 - Private origin: `https://github.com/Roland525/engine-failure-lab.git`.
-- Main/local origin main: `2da898a49f8f3845f40c572b11730d2de53f0130`, merge of PR28. Primary checkout clean. No reset, merge or publication performed during migration.
-- Latest feature: `codex/s85-ignition-covers`, commit `7a39a5b04384a00366f38bff42594e6f94aab649`, pushed and clean in `s85-full-remaster` worktree.
-- [PR29](https://github.com/Roland525/engine-failure-lab/pull/29) **open, not merged**; API inspection reported mergeable/clean and no check-runs. No hosted CI result is implied by local tests.
+- Initial main was `2da898a49f8f3845f40c572b11730d2de53f0130` (PR28). Documentation PR30 then merged at `7c36bef07f5ea8a62456b091887de9b995fa9985`.
+- Latest implementation began at `7a39a5b04384a00366f38bff42594e6f94aab649` on `codex/s85-ignition-covers`; this delivery also includes merged PR30 documents and the present integration notes.
+- [PR29](https://github.com/Roland525/engine-failure-lab/pull/29) is the integration record for this delivery. The user explicitly authorized finishing and merging it after the initial no-merge migration. Obtain the final merge SHA/status from Git/PR, not the superseded open-PR snapshot. Local checks are not hosted CI results.
 - Handoff branch: `docs/codex-handoff`, created from main2da898a in its own `codex-handoff` worktree. Only handoff documentation belongs in its commit. Its final commit is available through `git log -1 docs/codex-handoff`; a document cannot contain its own final commit hash without changing it.
-- User explicitly forbids changing main or automatic merge for this migration. Leave both branches available for review.
+- Initial documentation-only no-merge restriction was superseded specifically for PR29 by the user's later direct instruction. No force-push, unrelated cleanup or public publication is authorized.
 
 ## Implemented on main
 
@@ -17,11 +17,13 @@ Three engine profiles/rigs (I4 turbo, S85 NA V10, EA837 supercharged V6); immedi
 
 S85 stages through PR28: reference dimensions and cam drive, closed crankcase, PBR/accessory/intake details, collector/block forms, ten throttle linkages, recording infrastructure, return headers/flanges, rear adapter bore, rear clutch/castings, bank reliefs, close catalysts/probes and mechanically connected moving exhaust. These are implemented stages, **not full S85 acceptance**.
 
-## Latest completed implementation, awaiting integration: PR29
+## Latest completed implementation delivered through PR29
 
 Black hollow five-lobed coil lids, bank-aware inlet/oil-filler cutouts and formed mounting feet; concealed/mirrored wiring; correction of old filter/first-coil overlap with hollow ported bins on explicit test-cell cradles and rounded ducts. Two old filter positions intentionally change, other old frames preserved;1037→1041 zones. No simulation/audio/save/replay/dependency change. The feature report exists on that branch as `docs/s85-ignition-covers.md`, not yet in main-based handoff branch.
 
 Observed on frozen7a39a5b source before this migration:
+
+Final integration rerun after merging main7c36bef into the PR29 branch:671/671 tests in77files,208.89s; typecheck, harness7/7 and production build pass. Application source/tests/scripts/config match7a39a5b exactly; only handoff documentation changes further. The existing production chunk-size warning remains. Final Git/PR29 merge status identifies the delivered main commit.
 
 | Check | Result / limits |
 | --- | --- |
@@ -40,7 +42,7 @@ Main PR28 historical/previous-session verification:659/659 in76files, typecheck/
 
 1. Whole-engine S85 likeness and complete assembled mechanical clearance acceptance, especially front cooling/VANOS dressing and manufactured silhouette.
 2. Real S85 recording source/identity/rights and six-role bank. `approvedS85Recordings` is undefined; current sound procedural. No authentic-sound listening acceptance.
-3. Review/integration decision for PR29 and handoff branch by new team/user. Migration does not merge them.
+3. New team must fetch fresh main and confirm both PR30 and PR29 ancestry before starting; do not duplicate this delivery. Earlier migration notes describing two pending branches are historical.
 4. Targeted visual/performance polish, CSS/smoke-script maintenance; see `KNOWN_ISSUES.md` and `ROADMAP.md`.
 
 ## Other local worktrees

@@ -10,6 +10,12 @@ clutch/adapter evidence below. Subsequent [bank castings](s85-bank-rear.md),
 supersede the earlier missing-part findings. Whole-assembly likeness and real
 recorded sound still require honest acceptance. No unauthorized media is used.
 
+19 October: [ignition covers](s85-ignition-covers.md) restore the missing black
+five-lobed shells, correct under-cover wiring and remove the old first-coil/filter
+overlap. The two relocated filters/cradles are explicitly test-cell equipment.
+Exactly two old filter positions change;1037 old IDs/parents remain and four new
+zones append. Full-engine fidelity is still not established by this repair.
+
 This is the acceptance audit for the original full-remaster request, not a
 redefinition of success around the implemented stages. Tests do not establish
 factory visual fidelity or authentic sound. The current model is authored from
@@ -21,7 +27,7 @@ photographs; the current audio remains procedural.
 | --- | --- | --- |
 | Study multiple real S85 photographs before authoring | BMW P0015118 front/trumpets, P0015810 top, P0015808 three-quarter, P0015116 rear; BMW M Engines training; original7836402 manifold photographs | Done for the implemented stages |
 | Original S85 proportions and mechanical arrangement | Correct90°/ten-cylinder layout and documented bore/stroke/spacing; photo-guided collectors, bank profiles and castings | Partial: whole-assembly reference comparison remains; an external purchase is not mandatory |
-| Both banks, valve covers, plenums and ten throttles | Present, actual throttle drives ten linkages; five-angle captures | Present, exterior fidelity not fully accepted |
+| Both banks, valve covers, plenums and ten throttles | Present, actual throttle drives ten linkages; hollow black five-lobed coil lids, cast covers and under-cover loom; five-angle captures | Present, exterior fidelity not fully accepted |
 | Accessory drive, block and exhaust | Rebuilt rear casting/clutch/bank reliefs, return headers, open flanges and near-engine catalysts/probes; moving exhaust connects to bench silencer | Implemented in stages; complete factory likeness remains unaccepted; fixture is explicitly bench geometry |
 | Bolts, brackets, hoses, wiring, clamps and connections | Added in prior stages; compatible impact zones | Present, not proof every attachment is factory correct |
 | No forced induction or fictional engine components | S85 has no turbo/supercharger; actual boost0 | Pass for forced induction; retained five-speed test-cell gearbox is explicitly not E60 SMG |
@@ -37,11 +43,11 @@ photographs; the current audio remains procedural.
 | Real S85 licensed recordings replace current sound | `approvedS85Recordings` is still `undefined` | Blocked by missing source recordings/rights; not implemented |
 | Startup/idle/low/mid/high/deceleration layers | Recording manifest/mixer/player supports and validates all roles | Infrastructure only; no real recordings loaded |
 | Smooth RPM/load transitions and authentic V10 character | Browser/player tests cover transitions; no licensed matched reference bank | Authentic character/listening acceptance missing |
-| Throttle response, limiter and RPM decay | Latest actual UI idle808, fuel-cut8262, release4992 and gear2 tested | Functional controls pass; original simulation retained |
+| Throttle response, limiter and RPM decay | Latest actual UI idle796, fuel-cut8223, release4900 and gear2 tested | Functional controls pass; original simulation retained |
 | Avoid one pitch-shifted sample/generic V8/turbo/game audio | No such replacement sample shipped | Pass for provenance; real S85 sound remains missing |
 | 5.0L NA V10, approximately8250RPM | Existing S85 simulation/profile; runtime fuel cut near8250, boost0 | Retained and tested |
 | Sound/animation use actual simulated RPM | Actual audioRPM equals stateRPM through idle/limiter/release; snapshot-driven mechanics retained | Functional synchronization passes; sound authenticity missing |
-| Preserve damage, interaction, saves and replays |659 tests and runtime rupture/oil/rewind/tuning/swaps; all1036 prior zone identities/local rest frames match main | Pass for the current bounded stage; no schema changes; historical scars can miss reshaped surfaces |
+| Preserve damage, interaction, saves and replays |671 tests and runtime rupture/oil/rewind/tuning/swaps; all1037 prior zone identities/parents match main, only two filter root positions deliberately move | Pass for the current bounded stage; no schema changes; historical scars can miss reshaped surfaces |
 | Final multiangle screenshots and clear report | Current-stage captures and reports below | Current progress documented; no final accepted model exists yet |
 
 ## Current bounded repair: stationary rear adapter
@@ -111,6 +117,12 @@ authorized by that enquiry.
 
 Free candidates have not established both S85 identity and compatible rights;
 see the header report for the68-file CC0 metadata audit and rejected game rips.
+Additional19October primary-source checks: [Freesound718130](https://freesound.org/people/C-R-I-X-U-S/sounds/718130/)
+is CC0 but identifies only an E60, without M5/S85 confirmation;
+[Freesound755507](https://freesound.org/people/Omidzamani/sounds/755507/)
+permits attributed noncommercial adaptation but identifies only “BMW M5 Rev”,
+without generation/engine confirmation. Neither page supplies verified S85
+startup/idle/load/deceleration coverage. No media from either was imported.
 There is no approved source bank in the repository. Do not close the goal until
 whole-model fidelity and authentic audio pass the original acceptance checks.
 An external model purchase is optional; absent real sound must remain an explicit

@@ -16,6 +16,7 @@ Snapshot19October2026. **Direct** entries below are visible in this conversation
 - User says the game is noncommercial and, if source rights are a problem, **skip those sources and continue development**. Do not stall geometry on purchases; do not treat noncommercial intent as an asset licence.
 - Latest task: preserve knowledge for OpenCode; create/update8handoff documents; commit only docs in `docs/codex-handoff`, push if authorized, no force-push/main changes/automatic merge or new features.
 - Latest steering: **“просто быстро создай контекст и все”** — finish context promptly; no further feature research/testing needed for migration.
+- Subsequent direct instruction supersedes the initial no-merge restriction specifically for the saved feature: **“заверши цель уже pr29 чтобы перенести проект поллностью”**. Finish verification/integration of PR29 and transfer code plus documentation; do not restart unrelated feature development or claim absent authentic audio was supplied.
 
 ## Historical product preferences retained in repository
 
