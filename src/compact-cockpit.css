@@ -1213,8 +1213,25 @@
 @media (min-width: 701px) and (max-width: 780px) and (max-height: 540px) {
   .cockpit-row {
     grid-template-columns:
-      minmax(186px, 1.4fr) 66px 102px 111px minmax(132px, 0.8fr);
+      minmax(186px, 1fr) 66px 102px 111px minmax(184px, 1fr);
     gap: 6px;
+  }
+  .cockpit-actions {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .cockpit-actions > button {
+    font-size: 9px;
+    padding: 3px;
+    gap: 3px;
+    min-width: 0;
+  }
+  .cockpit-actions > button span {
+    font-size: 9px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .cockpit-actions > div {
     min-width: 0;
