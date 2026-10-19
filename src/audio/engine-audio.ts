@@ -17,6 +17,12 @@ export interface DamageSoundEvent {
   kind: DamageSound;
   strength: number;
 }
+/**
+ * A backwards jump past this much simulation time is a replay rewind (Lab
+ * replays a recorded window), not the single stale frame the timeline guards
+ * against. Only a rewind re-announces the discrete events the replay passes.
+ */
+const REWIND_THRESHOLD = 0.5;
 
 export interface AudioFrame {
   /** Runtime S85 recording handoff, 0..1; absent/legacy keeps procedural tone. */
@@ -91,6 +97,13 @@ export class AudioTimeline {
   private boxFaults = new Set<string>();
   private rejectHighWater = -1;
   private afterfireHighWater = 0;
+  /** Scopes failure identities to one forward pass, so a rewind re-announces
+   * them without firing them again when replay hands control back to the
+   * live engine. */
+  private pass = 0;
+  /** Set by a rewind; the first forward frame re-baselines the transient
+   * detectors instead of fabricating a blowoff or starter clunk. */
+  private primedEdges = false;
 
   reset() {
     this.engineKey = "";
@@ -105,6 +118,27 @@ export class AudioTimeline {
     this.boxFaults.clear();
     this.rejectHighWater = -1;
     this.afterfireHighWater = 0;
+    this.pass = 0;
+    this.primedEdges = false;
+  }
+
+  /**
+   * Re-arm the discrete event timeline after the simulation time jumps back,
+   * which is what a replay start or scrub looks like from here. Continuous
+   * synthesis state and the shift/selector/gearbox latches are kept: those
+   * decisions are already consumed and must not repeat, while failures, hammer
+   * strikes and afterfire belong to a simulation time and are heard again when
+   * the replay passes them.
+   */
+  private rewind(time: number) {
+    this.pass += 1;
+    this.highWater = time;
+    this.failures.clear();
+    this.hammerHighWater = 0;
+    this.afterfireHighWater = 0;
+    // The previous pass's event tail must not keep frames audible in the replay.
+    this.eventUntil = -1;
+    this.primedEdges = true;
   }
 
   update(
@@ -122,8 +156,13 @@ export class AudioTimeline {
           : "i4-turbo");
     if (this.engineKey && this.engineKey !== engineId) this.reset();
     this.engineKey = engineId;
-    // A rewind may include OFF/time=0; only an explicit rebuild starts a new
-    // event timeline (EngineAudio.reset is called by the coordinator).
+    // Lab replays a recorded window without rebuilding the timeline, so a
+    // replay start or scrub reaches here as a large backwards jump. A jump to
+    // the stale OFF/time=0 frame is not a replay and stays silent; only an
+    // explicit rebuild starts a new timeline (EngineAudio.reset is called by
+    // the coordinator).
+    if (s.time > 0 && s.time < this.highWater - REWIND_THRESHOLD)
+      this.rewind(s.time);
     const forward = s.time > this.highWater;
     // Older replay snapshots may predate the explicit starter/fault fields.
     const mechanical = s as EngineState & {
@@ -144,6 +183,15 @@ export class AudioTimeline {
     );
     const starter =
       voltage > 2 && (mechanical.starterEngaged ?? s.status === "CRANKING");
+    if (this.primedEdges && forward) {
+      // The rewind itself is not an operator action: re-baseline the transient
+      // detectors so resuming a replay cannot fabricate a blowoff or a starter
+      // clunk from the state the live run ended in.
+      this.starter = starter;
+      this.throttle = throttle;
+      this.boost = s.boost;
+      this.primedEdges = false;
+    }
     const starterEdge =
       forward && !paused && volume > 0
         ? starter && !this.starter
@@ -231,7 +279,10 @@ export class AudioTimeline {
         ? [s.failure]
         : [];
     for (const fault of faults) {
-      const key = `${fault.time}:${fault.type}:${fault.cylinder}`;
+      // The pass number keeps one failure identity per forward pass: a replay
+      // re-announces it, while the live engine resuming after a replay does
+      // not fire it a second time.
+      const key = `${this.pass}:${fault.time}:${fault.type}:${fault.cylinder}`;
       if (!this.failures.has(key)) {
         if (forward && this.highWater >= 0 && !paused && volume > 0) {
           impact = fault.type === "rod" || fault.type === "piston" ? 1 : 0.65;
