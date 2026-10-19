@@ -1,192 +1,147 @@
 {
   "schemaVersion": 1,
   "kind": "supervisor-state-example",
-  "timestampUtc": "2026-10-19T17:30:00Z",
-  "statePath": "C:/Users/super/.engine-failure-lab/state/supervisor.json",
+  "updatedAtUtc": "2026-10-19T19:40:00Z",
+  "phase": "CONFIGURATION",
+  "dispatchEnabled": false,
+  "dispatchGateNote": "Autonomous feature development stays disabled until the product owner sends START. The supervisor automation may run in monitoring-only mode.",
   "project": {
-    "name": "engine-failure-lab",
-    "repository": "https://github.com/Roland525/engine-failure-lab.git",
-    "defaultBranch": "main"
-  },
-  "git": {
-    "baseSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+    "id": "enginedurability",
+    "name": "ENGINE FAILURE LAB",
+    "repo": "https://github.com/Roland525/engine-failure-lab",
+    "primaryCheckout": "C:\\Users\\super\\Desktop\\enginedurability",
     "mainSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+    "originMainSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
     "mainClean": true,
-    "pr29Merged": true,
-    "localCommits": [
-      {
-        "sessionId": "enginedurability-3",
-        "sha": "55bf4d2e4a61baec56aa3ffe3f9379deca32f33e",
-        "purpose": "CI workflow and Node 24 pin",
-        "pushed": false
-      },
-      {
-        "sessionId": "enginedurability-7",
-        "sha": "5171978d02f1174bc692e4599c9bb4e8e89dd5c0",
-        "purpose": "hosting watchdog and health checks",
-        "pushed": false
-      }
-    ]
+    "pr29": {
+      "state": "MERGED",
+      "mergedCommit": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+      "formerHead": "7a39a5b"
+    }
   },
-  "sessions": [
-    {
-      "sessionId": "enginedurability-1",
-      "role": "coordinator",
-      "state": "ACTIVE",
-      "branch": "ao/enginedurabi-orchestrator",
-      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/orchestrator/enginedurabi-orchestrator",
-      "head": "7c36bef07f5ea8a62456b091887de9b995fa9985",
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    },
-    {
-      "sessionId": "enginedurability-4",
-      "role": "W1-graphics",
-      "state": "IDLE",
-      "branch": "codex/w1-s85-visual-20261019",
-      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-4",
-      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    },
-    {
-      "sessionId": "enginedurability-5",
-      "role": "W2-physics-audio",
-      "state": "IDLE",
-      "branch": "codex/w2-physics-audio-20261019",
-      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-5",
-      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    },
-    {
-      "sessionId": "enginedurability-6",
-      "role": "W3-ui",
-      "state": "IDLE",
-      "branch": "codex/w3-ui-20261019",
-      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-6",
-      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    },
-    {
-      "sessionId": "enginedurability-3",
-      "role": "W4-contracts-tooling",
-      "state": "ACTIVE",
-      "branch": "codex/w4-integration-tooling-20261019",
-      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-3",
-      "head": "55bf4d2e4a61baec56aa3ffe3f9379deca32f33e",
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    },
-    {
-      "sessionId": "enginedurability-2",
-      "role": "W5-qa",
-      "state": "IDLE",
-      "branch": "codex/w5-qa-canary-20261019",
-      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-2",
-      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    },
-    {
-      "sessionId": "enginedurability-7",
-      "role": "W6-devops",
-      "state": "IDLE",
-      "branch": "codex/w6-devops-reliability-20261019",
-      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-7",
-      "head": "5171978d02f1174bc692e4599c9bb4e8e89dd5c0",
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    }
+  "team": [
+    { "role": "MAIN", "session": "enginedurability-1", "harness": "opencode-v2", "model": "opencode/minimax-m3.1-flash-free", "branch": "ao/enginedurabi-orchestrator", "status": "active" },
+    { "role": "W1", "name": "Graphics & 3D", "session": "enginedurability-15", "harness": "opencode-v2", "model": "opencode/minimax-m3.1-flash-free", "branch": "codex/w1-s85-visual-v2-20261019", "status": "onboarding-done" },
+    { "role": "W2", "name": "Engine Physics & Audio", "session": "enginedurability-16", "harness": "opencode-v2", "model": "opencode/minimax-m3.1-flash-free", "branch": "codex/w2-physics-audio-v2-20261019", "status": "onboarding-done" },
+    { "role": "W3", "name": "Frontend & UI", "session": "enginedurability-17", "harness": "opencode-v2", "model": "opencode/minimax-m3.1-flash-free", "branch": "codex/w3-ui-v2-20261019", "status": "onboarding-done" },
+    { "role": "W4", "name": "Integration & Tooling", "session": "enginedurability-18", "harness": "opencode-v2", "model": "opencode/minimax-m3.1-flash-free", "branch": "codex/w4-integration-tooling-v2-20261019", "status": "onboarding-done" },
+    { "role": "W5", "name": "QA Testing", "session": "enginedurability-19", "harness": "opencode-v2", "model": "opencode/longcat-2.5-preview-free", "branch": "codex/w5-qa-v2-20261019", "status": "onboarding-done", "modelNote": "requested GLM-5.3-Flash Free is unresponsive in probes; nearest verified free alternative" },
+    { "role": "W6", "name": "DevOps & Reliability", "session": "enginedurability-20", "harness": "opencode-v2", "model": "opencode/nemotron-3-ultra-free", "branch": "codex/w6-devops-v2-20261019", "status": "onboarding-done", "modelNote": "requested GLM-5.3-Flash Free is unresponsive in probes; nearest verified free alternative" }
   ],
-  "activeTasks": [
-    {
-      "taskId": "W4-DOC-001",
-      "ownerSessionId": "enginedurability-3",
-      "state": "ACTIVE",
-      "baseSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
-      "startedUtc": "2026-10-19T17:00:00Z",
-      "allowedPaths": [
-        "docs/AI_TEAM.md",
-        "docs/AUTONOMOUS_BACKLOG.md",
-        "docs/AUTONOMOUS_STATE.md",
-        "docs/DECISIONS.md",
-        "docs/QUALITY_GATES.md",
-        "docs/DEPLOYMENT.md",
-        "docs/AUTONOMOUS_OPERATIONS.md",
-        "docs/autonomy/state.example.json"
-      ],
-      "retryCount": 0,
-      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
-    }
-  ],
-  "blockedTasks": [
-    {
-      "taskId": "W6-GH-AUTH",
-      "ownerSessionId": "enginedurability-7",
-      "state": "BLOCKED",
-      "category": "authentication",
-      "reason": "gh is installed but unauthenticated; interactive login or PAT required",
-      "externalAction": "gh auth login --hostname github.com --git-protocol https --web",
-      "retryCount": 0,
-      "blockedSinceUtc": "2026-10-19T16:00:00Z"
+  "legacySessions": {
+    "ids": ["enginedurability-2", "enginedurability-3", "enginedurability-4", "enginedurability-5", "enginedurability-6", "enginedurability-7"],
+    "model": "opencode/deepseek-v4.1-flash-free",
+    "state": "INERT_QUOTA_EXHAUSTED",
+    "note": "Cannot execute turns. Branches and worktrees preserved; do not assign tasks. Their audit artifacts remain valid and are the authoritative source for the backlog."
+  },
+  "models": {
+    "primary": "opencode/minimax-m3.1-flash-free",
+    "fallbackChain": ["opencode/longcat-2.5-preview-free", "opencode/nemotron-3-ultra-free"],
+    "verifiedFree": ["opencode/minimax-m3.1-flash-free", "opencode/longcat-2.5-preview-free", "opencode/nemotron-3-ultra-free"],
+    "unavailable": {
+      "opencode/glm-5.3-flash-free": "two probes, no response (listed $0)",
+      "opencode/mimo-v2.6-flash-free": "probe, no response",
+      "opencode/deepseek-v4.1-flash-free": "free quota exhausted (root cause of the previous outage)"
     },
-    {
-      "taskId": "W6-DEPLOY-AUTO",
-      "ownerSessionId": "enginedurability-7",
-      "state": "BLOCKED",
-      "category": "dependency",
-      "reason": "deployment automation is not implemented or end-to-end verified; ops branch is local",
-      "retryCount": 0,
-      "blockedSinceUtc": "2026-10-19T17:00:00Z"
-    }
-  ],
-  "lastCheckpoint": {
-    "utc": "2026-10-19T17:30:00Z",
-    "bySessionId": "enginedurability-3",
-    "source": "docs/AUTONOMOUS_STATE.md",
-    "w5Gate": {
-      "status": "VERIFIED",
-      "baseSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
-      "testFiles": 77,
-      "tests": 671,
-      "failures": 0
-    }
+    "paidModelsUsed": "none",
+    "switchingNote": "AO cannot change the model of a live session (switch-agent refuses same harness; exit/resume keeps the original override). Model change requires a replacement session."
+  },
+  "codex": {
+    "harness": "codex",
+    "cliVersion": "codex-cli 0.163.0",
+    "auth": "ChatGPT account (no API billing)",
+    "model": "gpt-6.1-sol",
+    "reasoningEffort": "high",
+    "budgetPerRolling24h": 2,
+    "usedInCurrent24h": 1,
+    "maxConcurrentSessions": 1,
+    "verifiedAtUtc": "2026-10-19T19:28:22Z",
+    "verificationSession": "enginedurability-14",
+    "verificationEvidence": "C:\\Users\\super\\.codex\\sessions\\2026\\10\\19\\rollout-<session-id>.jsonl",
+    "escalationPolicy": "only after 3 failed free-model attempts or an architectural/simulation/Three.js hard problem; never to bypass a free-provider quota"
+  },
+  "concurrency": {
+    "maxHeavyAiTasks": 2,
+    "maxFullTestSuites": 1,
+    "maxBrowserWebglAcceptance": 1,
+    "maxActiveCodexSessions": 1,
+    "singleWriterFiles": ["src/core/types.ts", "src/game/lab.ts", "src/persistence/save.ts", "src/data/engines.ts", "src/data/catalog.ts"]
+  },
+  "scheduler": {
+    "automationId": "automation-d0240aad-79ab-4287-ae66-85b58409636e",
+    "name": "Autonomy Supervisor",
+    "rrule": "FREQ=MINUTELY;INTERVAL=20",
+    "timezone": "Europe/Moscow",
+    "harness": "opencode-v2",
+    "model": "opencode/minimax-m3.1-flash-free",
+    "runbook": "C:\\Users\\super\\.ao\\data\\artifacts\\enginedurability-1\\supervisor-task.md",
+    "lockFile": "C:\\Users\\super\\.engine-failure-lab\\state\\supervisor.lock"
+  },
+  "watchdog": {
+    "scriptRoot": "C:\\Users\\super\\.engine-failure-lab\\ops",
+    "stateDir": "C:\\Users\\super\\.engine-failure-lab",
+    "tasks": [
+      { "name": "EngineLab-Watchdog", "interval": "5 min", "lastResult": 0 },
+      { "name": "EngineLab-HealthCheck", "interval": "15 min", "lastResult": 0 },
+      { "name": "EngineLab-DailyReport", "schedule": "08:00", "lastResult": 0 }
+    ],
+    "recoveriesVerified": 3,
+    "lastRecoveryUtc": "2026-10-19T19:33:46Z",
+    "circuitBreaker": { "failureThreshold": 3, "maxRecoveriesPerHour": 3, "quarantineMinutes": 30 }
   },
   "deployment": {
+    "provider": "cloudflare",
     "publicUrl": "https://engine.webproject.id.lv/",
     "localOrigin": "http://127.0.0.1:4173/",
-    "status": "VERIFIED",
-    "lastVerifiedUtc": "2026-10-19T16:42:43Z",
-    "publicHttpStatus": 200,
-    "titleMatch": true,
-    "watchdog": "VERIFIED",
-    "deploymentAutomation": "NOT_IMPLEMENTED",
-    "atStartupCoverage": "NOT_IMPLEMENTED",
-    "rebootTested": false,
-    "opsTasksPointAtW6Worktree": true
+    "tunnelId": "33dd3150-6097-4c70-94d2-47d08d686391",
+    "tunnelConfigPath": "%USERPROFILE%\\.cloudflared\\engine-lab.yml",
+    "deployedCommit": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+    "deployedAtUtc": "2026-10-19T16:53:25Z",
+    "releasePath": "C:\\Users\\super\\.engine-failure-lab\\releases\\20261019T165311Z-8485d8b",
+    "rollbackVerified": true,
+    "rollbackEvidence": "deploy 5171978 -> rollback -> deploy 8485d8b recorded in deploy.json history",
+    "publicStatus": "200 OK, title ENGINE FAILURE LAB"
   },
-  "recovery": {
-    "consecutiveFailures": 0,
-    "quarantineUntilUtc": null,
-    "lastHealthyUtc": "2026-10-19T16:42:43Z",
-    "lastRecoveryUtc": "2026-10-19T16:35:47Z",
-    "lastRecoveryOutcome": "started",
-    "recoveryCountLastHour": 0,
-    "circuitBreaker": {
-      "failureThreshold": 3,
-      "maxRecoveriesPerHour": 3,
-      "quarantineMinutes": 30
-    },
-    "retryLimitPerCategory": 3
+  "tasks": [
+    { "id": "W1-T1", "owner": "W1", "priority": "P1", "status": "BLOCKED_BY_PR29_DECISION", "summary": "Close the S85 head/cam-cover joint", "evidence": "artifacts/enginedurability-4/w1-s85-visual-audit.md" },
+    { "id": "W1-T2", "owner": "W1", "priority": "P2", "status": "PRESERVED_WIP", "summary": "Valve-train motion proportions", "branch": "codex/w1-s85-visual-20261019", "patch": "artifacts/enginedurability-1/checkpoint/W1-untracked/scripts/s85-valvetrain-smoke.mjs" },
+    { "id": "W2-T3", "owner": "W2", "priority": "P2", "status": "PRESERVED_WIP", "summary": "Replay-aware discrete audio", "branch": "codex/w2-physics-audio-20261019", "patch": "artifacts/enginedurability-1/checkpoint/W2-uncommitted.patch" },
+    { "id": "W3-U1", "owner": "W3", "priority": "P1", "status": "PRESERVED_WIP", "summary": "Engine view on narrow-and-short viewports", "branch": "codex/w3-ui-20261019", "patch": "artifacts/enginedurability-1/checkpoint/W3-uncommitted.patch" },
+    { "id": "W2-T1", "owner": "W2", "priority": "P1", "status": "READY_AFTER_START", "summary": "Physical ceiling for the thermal model" },
+    { "id": "W2-T2", "owner": "W2", "priority": "P1", "status": "READY_AFTER_START", "summary": "Engine-aware tune/experiment patches" },
+    { "id": "W3-U2", "owner": "W3", "priority": "P1", "status": "READY_AFTER_START", "summary": "Restore the engine's own limiter in the setup panel" },
+    { "id": "W4-2", "owner": "W4", "priority": "P1", "status": "READY_AFTER_START", "summary": "Save v1 compatibility fixtures" }
+  ],
+  "preservedBranches": {
+    "codex/w4-integration-tooling-20261019": ["55bf4d2 ci: add node 24 pin and hosted quality gate", "849625f docs: add autonomous team state and operations"],
+    "codex/w6-devops-reliability-20261019": ["5171978 ops: deterministic hosting watchdog, health check and current-user tasks"],
+    "codex/w1-s85-visual-20261019": ["uncommitted pilot work (untracked smoke script; tracked-file patch is 0 bytes)"],
+    "codex/w2-physics-audio-20261019": ["uncommitted pilot work (patch + new test)"],
+    "codex/w3-ui-20261019": ["uncommitted pilot work (patch)"]
   },
-  "locks": {
-    "supervisor": "free",
-    "watchdog": "free"
+  "blockers": [
+    { "id": "GH-AUTH", "severity": "blocker", "impact": "no push, no PR, no merge, hosted CI never ran", "manualStep": "gh auth login --hostname github.com --git-protocol https --web" },
+    { "id": "GLM-UNAVAILABLE", "severity": "degraded", "impact": "W5/W6 run on verified free alternatives instead of the requested GLM-5.3-Flash Free", "manualStep": "none; re-check the OpenCode registry later" },
+    { "id": "ADMIN-ATSTARTUP", "severity": "degraded", "impact": "watchdog covers 5-min interval + logon only, not boot-time", "manualStep": "administrator task/service for AtStartup" },
+    { "id": "REBOOT-UNTESTED", "severity": "degraded", "impact": "full reboot recovery not verified", "manualStep": "manual reboot test by the owner" },
+    { "id": "CI-NOT-RUN", "severity": "degraded", "impact": "the hosted CI workflow exists only as an unpushed local commit", "manualStep": "push after gh auth" }
+  ],
+  "artifacts": {
+    "roster": "C:\\Users\\super\\.ao\\data\\artifacts\\enginedurability-1\\team-roster.md",
+    "supervisorRunbook": "C:\\Users\\super\\.ao\\data\\artifacts\\enginedurability-1\\supervisor-task.md",
+    "checkpointBackups": "C:\\Users\\super\\.ao\\data\\artifacts\\enginedurability-1\\checkpoint",
+    "reports": "C:\\Users\\super\\.ao\\data\\artifacts\\enginedurability-*\\*.md"
   },
-  "publication": {
-    "pushed": false,
-    "openPr": null,
-    "pushBlockedBy": "W6-GH-AUTH",
-    "authorized": false
+  "lastCheckpoint": {
+    "atUtc": "2026-10-19T19:40:00Z",
+    "by": "main-orchestrator configuration phase"
   },
   "notes": [
-    "This is a schema example, not a live state file.",
-    "No secrets, tokens, credentials, pairing codes, or tunnel configuration contents belong in supervisor state.",
-    "Repo docs are periodic checkpoints; supervisor.json is the live state."
+    "This is a schema example, not a live state file. The live state is C:\\Users\\super\\.engine-failure-lab\\state\\supervisor.json and it does not carry the 'kind' or 'notes' keys.",
+    "Key names and nesting mirror the live file. Values here are representative checkpoints, not live readings.",
+    "No secrets, tokens, credentials, pairing codes, or tunnel configuration contents belong in supervisor state. The tunnel ID is an identifier, not a credential; the config file contents are never read or stored.",
+    "Repo docs are periodic checkpoints; supervisor.json is the live state.",
+    "dispatchEnabled=false means monitoring-only: no backlog task may be dispatched until the product owner sends START.",
+    "Task status values in use: READY, READY_AFTER_START, ACTIVE, PRESERVED_WIP, BLOCKED, BLOCKED_BY_PR29_DECISION, DEFERRED_PROVIDER, DONE."
   ]
 }

@@ -1,8 +1,13 @@
 # Quality gates and verification protocol
 
-Checkpoint: **19 October 2026**. Baseline: `8485d8b8192c342b292d402032e9eb0897fb7db6`
-(PR29 merged). This document defines what must be run and what each result proves.
-It does not claim that a gate ran on a branch unless the branch's report records it.
+Checkpoint: **19 October 2026** (V2 rebuild). Baseline:
+`8485d8b8192c342b292d402032e9eb0897fb7db6` (PR29 merged).
+
+This document defines what must be run and what each result proves. It does not
+claim that a gate ran on a branch unless that branch's report records it.
+
+Team and ownership live in `docs/AI_TEAM.md`; the current facts live in
+`docs/AUTONOMOUS_STATE.md`.
 
 ## Gate matrix
 
@@ -20,6 +25,21 @@ It does not claim that a gate ran on a branch unless the branch's report records
 `npm test` normally uses `--maxWorkers=4`; W5's independent gate uses
 `--no-file-parallelism` to reduce timing pressure on heavy geometry tests.
 
+## Concurrency limits for gates
+
+Only one of these may run at a time, project-wide:
+
+| Resource                                | Limit |
+| --------------------------------------- | ----- |
+| Full repository test suite              | 1     |
+| Browser/WebGL visual acceptance run     | 1     |
+| Heavy AI development tasks              | 2     |
+| Active Codex sessions                   | 1     |
+
+A full sequential suite and a browser capture must never run concurrently —
+contention produces false timeouts and misleading screenshots. Documentation-only
+work may run alongside one heavy job.
+
 ## Current verified result
 
 W5 independently ran the full gate on `8485d8b`:
@@ -35,8 +55,11 @@ W5 independently ran the full gate on `8485d8b`:
 | Public `https://engine.webproject.id.lv/` | HTTP 200, expected title and fresh asset hash |
 
 Evidence: `C:\Users\super\.ao\data\artifacts\enginedurability-2\w5-main-8485d8b-report.md`
-(AO artifact, outside Git). This result belongs to `8485d8b`; do not transfer it to
-a later branch.
+(AO artifact, outside Git). This result belongs to `8485d8b`; do not transfer it
+to a later branch.
+
+No gate has been re-run on any V2 branch: every V2 branch except W4's and W6's is
+still at `8485d8b` with no product change.
 
 ## Local full-gate protocol
 
@@ -56,14 +79,18 @@ it. If it is not run, say so; do not imply it passed.
 
 ## Test integrity rules
 
-- Do not weaken an assertion, timeout, worker count, or skip a test to get green.
-- Fix the cause or report the blocker. If a test is genuinely obsolete, change it
+- **Never weaken tests, timeouts, worker counts or assertions to get green.**
+  Fix the cause or report the blocker. If a test is genuinely obsolete, change it
   only with W5 review and a documented reason.
+- A failure in one category must not reset another category's retry counter; see
+  `docs/AUTONOMOUS_OPERATIONS.md` §8.
 - A passing suite does not prove visual likeness, authentic audio, target-hardware
   FPS, or whole-model clearance. Those require separate evidence.
 - Keep test additions in new files unless W5 explicitly assigns a shared test file.
-- Do not run browser captures concurrently with a heavy sequential suite; resource
-  contention produces false timeouts and misleading screenshots.
+- Do not run browser captures concurrently with a heavy sequential suite.
+- A provider-quota or rate-limit error is **not** a test failure: mark the task
+  `DEFERRED_PROVIDER` and use the replacement-session fallback instead of burning
+  retries.
 
 ## Browser / WebGL / screenshot rules
 
@@ -80,6 +107,21 @@ it. If it is not run, say so; do not imply it passed.
   remain usable and must not cover the engine view or instrument cluster.
 - Source edits or HMR during a capture invalidate the frozen-head result.
 
+## Recovering preserved pilot work
+
+Three V2 owners inherit unfinished work from the inert legacy sessions. Before
+redoing a preserved task, the owner recovers the saved material:
+
+| Task  | Owner | Preserved material                                                                              |
+| ----- | ----- | ---------------------------------------------------------------------------------------------- |
+| `W1-T2` | W1 (`enginedurability-15`) | untracked `scripts/s85-valvetrain-smoke.mjs` on `codex/w1-s85-visual-20261019`; the tracked-file patch is 0 bytes because there were no tracked modifications |
+| `W2-T3` | W2 (`enginedurability-16`) | modified `src/audio/engine-audio.ts`, `tests/audio.test.ts`, new `tests/audio-replay.test.ts` on `codex/w2-physics-audio-20261019`; patch `checkpoint/W2-uncommitted.patch` (12 616 B) |
+| `W3-U1` | W3 (`enginedurability-17`) | modified `src/compact-cockpit.css`, `src/laboratory.css` on `codex/w3-ui-20261019`; patch `checkpoint/W3-uncommitted.patch` (18 878 B) |
+
+Backups: `C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\`.
+Recovered code still has to pass the full gate — a recovered patch is unverified
+work, not a passing result.
+
 ## Hosted CI scope
 
 `.github/workflows/ci.yml` runs on `push` and `pull_request` to `main`:
@@ -92,13 +134,14 @@ checkout -> setup-node (.nvmrc) -> npm ci -> typecheck -> test -> harness -> bui
   `>=24.15.0 <25`.
 - The workflow uses standard GitHub actions, `contents: read`, and no secrets.
 - Browser, WebGL, Playwright, screenshot, and GPU checks are intentionally absent.
-- The workflow is **CONFIGURED BUT NOT TESTED** on GitHub as of this checkpoint.
-  Its first hosted run must be observed after the branch is pushed.
+- The workflow is **CONFIGURED BUT NOT TESTED** on GitHub. It exists only as an
+  unpushed local commit (`55bf4d2`); it has never run on a GitHub runner, and it
+  cannot until the GitHub authentication blocker is cleared.
 - Hosted CI is a non-browser gate only; it never authorizes a merge or replaces W5.
 
 ## Evidence labels
 
-Use the labels from `docs/PROJECT_CONTEXT.md`:
+Use the labels from `docs/PROJECT_CONTEXT.md` and `docs/AUTONOMOUS_STATE.md`:
 
 - **Verified repository fact** — inspected code/config/Git.
 - **Observed execution** — command/browser run at a stated commit.

@@ -1,16 +1,38 @@
 # Autonomous state checkpoint
 
-Checkpoint: **19 October 2026**. This is a periodic, human-readable checkpoint, not
-the live scheduler state. The live state belongs at:
+Checkpoint: **19 October 2026** (V2 rebuild). This is a periodic, human-readable
+checkpoint, not the live scheduler state.
+
+**Live state file:**
 
 ```text
 C:\Users\super\.engine-failure-lab\state\supervisor.json
 ```
 
-At this checkpoint `supervisor.json` **did not exist**; the state directory contained
-only W6's `health.json` and `watchdog.json`. The schema is defined in
-`docs/autonomy/state.example.json`; the supervisor/20-minute loop is **NOT
-IMPLEMENTED** yet. Do not treat this document as a live task queue.
+The live state is authoritative. This document summarizes it. When they disagree,
+the live file wins and this checkpoint is corrected on the next update.
+
+**Live state observed at this checkpoint** (`supervisor.json`, `updatedAtUtc`
+`2026-10-19T19:40:00Z`):
+
+| Field                     | Value                                     |
+| ------------------------- | ----------------------------------------- |
+| `schemaVersion`           | `1`                                       |
+| `phase`                   | `CONFIGURATION`                           |
+| **`dispatchEnabled`**     | **`false`**                               |
+| `dispatchGateNote`        | Autonomous feature development stays disabled until the product owner sends START. The supervisor automation may run in monitoring-only mode. |
+
+## Dispatch gate — START / STOP
+
+The product owner owns this flag. Workers and the supervisor must not flip it.
+
+**Current state: `dispatchEnabled: false` — no backlog task may start.**
+
+The full START/STOP procedure is owned by `docs/AUTONOMOUS_OPERATIONS.md` §3. In
+short: START sets `dispatchEnabled: true` (atomic write to `supervisor.json`) and
+confirms the automation is enabled; STOP sets it back to `false`, lets running
+tasks finish and checkpoint, discards nothing, and leaves production hosting, the
+watchdog and the health checks running without restarting the tunnel.
 
 ## Git state
 
@@ -18,29 +40,61 @@ IMPLEMENTED** yet. Do not treat this document as a live task queue.
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | Repository                     | `https://github.com/Roland525/engine-failure-lab.git` (private)                                            |
 | `origin/main`                  | `8485d8b8192c342b292d402032e9eb0897fb7db6` — merge of PR29                                                 |
-| Human checkout                 | `C:\Users\super\Desktop\enginedurability`, branch `main`, clean                                            |
+| Human checkout                 | `C:\Users\super\Desktop\enginedurability`, branch `main`, clean                                             |
 | Integration base for this wave | `8485d8b`                                                                                                  |
-| PR29                           | **Merged**; `8485d8b` is `Merge pull request #29 from Roland525/codex/s85-ignition-covers`                 |
-| PR30                           | Merged earlier at `7c36bef`; included in `8485d8b` history                                                 |
+| PR29                           | **Merged**; `8485d8b` is `Merge pull request #29 from Roland525/codex/s85-ignition-covers`                     |
+| PR30                           | Merged earlier at `7c36bef`; included in `8485d8b` history                                                  |
 | Open PRs from this wave        | None                                                                                                       |
-| Local commits not pushed       | W4 `55bf4d2` (CI/Node pin) plus the W4 docs commit described in its report; W6 `5171978` (`ops/` watchdog) |
+| Local commits not pushed       | W4 `55bf4d2` + `849625f` (on `codex/w4-integration-tooling-v2-20261019`); W6 `5171978` (on `codex/w6-devops-v2-20261019`) |
 | Force-push / main rewrite      | None; prohibited                                                                                           |
 
-The W4 worktree is on `codex/w4-integration-tooling-20261019` at `55bf4d2` before
-the docs commit. W6 is on `codex/w6-devops-reliability-20261019` at `5171978`. Both
-worktrees were clean at the checkpoint.
+### Branch inventory (V2 team)
+
+| Branch                                  | Session              | Tip       | Commits ahead of `origin/main` |
+| --------------------------------------- | -------------------- | --------- | ------------------------------ |
+| `codex/w1-s85-visual-v2-20261019`       | `enginedurability-15` | `8485d8b` | 0                            |
+| `codex/w2-physics-audio-v2-20261019`    | `enginedurability-16` | `8485d8b` | 0                            |
+| `codex/w3-ui-v2-20261019`               | `enginedurability-17` | `8485d8b` | 0                            |
+| `codex/w4-integration-tooling-v2-20261019` | `enginedurability-18` | `849625f` | 2                          |
+| `codex/w5-qa-v2-20261019`               | `enginedurability-19` | `8485d8b` | 0                            |
+| `codex/w6-devops-v2-20261019`           | `enginedurability-20` | `5171978` | 1                            |
+
+### Legacy branches (preserved, not deleted)
+
+`codex/w1-s85-visual-20261019`, `codex/w2-physics-audio-20261019`,
+`codex/w3-ui-20261019`, `codex/w4-integration-tooling-20261019`,
+`codex/w6-devops-reliability-20261019`. Their content and the unfinished pilot
+work are indexed in `docs/AUTONOMOUS_BACKLOG.md` → "Preserved-branch index".
 
 ## Sessions
 
-| Session              | Role                                | Branch                                  | State                                                     |
-| -------------------- | ----------------------------------- | --------------------------------------- | --------------------------------------------------------- |
-| `enginedurability-1` | Coordinator / integration           | `ao/enginedurabi-orchestrator`          | Active coordination; worktree at `7c36bef`, behind `main` |
-| `enginedurability-2` | W5 QA & Testing                     | `codex/w5-qa-canary-20261019`           | Idle; gate complete                                       |
-| `enginedurability-3` | W4 Contracts, Tooling & Integration | `codex/w4-integration-tooling-20261019` | Active: autonomy docs; CI commit `55bf4d2`                |
-| `enginedurability-4` | W1 Graphics & 3D                    | `codex/w1-s85-visual-20261019`          | Idle after audit; READY for S85 visual task               |
-| `enginedurability-5` | W2 Physics & Audio                  | `codex/w2-physics-audio-20261019`       | Idle after audit; READY for thermal/audio task            |
-| `enginedurability-6` | W3 Frontend & UI                    | `codex/w3-ui-20261019`                  | Idle after audit; READY for viewport/accessibility task   |
-| `enginedurability-7` | W6 DevOps & Reliability             | `codex/w6-devops-reliability-20261019`  | Idle; local commit `5171978`; GH auth blocked             |
+| Session              | Role                                | Model                                  | State                                        |
+| -------------------- | ----------------------------------- | -------------------------------------- | -------------------------------------------- |
+| `enginedurability-1` | Coordinator / integration           | `opencode/minimax-m3.1-flash-free`     | Active coordination                          |
+| `enginedurability-15` | W1 Graphics & 3D                   | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
+| `enginedurability-16` | W2 Engine Physics & Audio           | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
+| `enginedurability-17` | W3 Frontend & UI                    | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
+| `enginedurability-18` | W4 Contracts, Tooling & Integration | `opencode/minimax-m3.1-flash-free`     | Onboarding done, idle                        |
+| `enginedurability-19` | W5 QA & Testing                     | `opencode/longcat-2.5-preview-free`    | Onboarding done, idle                        |
+| `enginedurability-20` | W6 DevOps & Reliability             | `opencode/nemotron-3-ultra-free`        | Onboarding done, idle                        |
+
+Legacy sessions `enginedurability-2` … `enginedurability-7` ran on
+`opencode/deepseek-v4.1-flash-free` whose free quota is exhausted. They are
+**inert** (`INERT_QUOTA_EXHAUSTED`): they cannot execute turns and must not be
+assigned tasks. Their branches, worktrees and audit artifacts are preserved and
+remain the authoritative source for the backlog.
+
+## Scheduler
+
+| Item         | Value                                                                     |
+| ------------ | ------------------------------------------------------------------------- |
+| Automation   | `automation-d0240aad-79ab-4287-ae66-85b58409636e` — "Autonomy Supervisor" |
+| Schedule     | `FREQ=MINUTELY;INTERVAL=20`, timezone `Europe/Moscow`                    |
+| Harness      | `opencode-v2`, model `opencode/minimax-m3.1-flash-free`                   |
+| Enabled      | **Yes** (`ao automation get` → `Enabled: true`)                           |
+| Runs so far  | **None** — `ao automation list` shows no latest run; monitoring only so far because `dispatchEnabled` is `false` |
+| Runbook      | `C:\Users\super\.ao\data\artifacts\enginedurability-1\supervisor-task.md` |
+| Lock file    | `C:\Users\super\.engine-failure-lab\state\supervisor.lock`                |
 
 ## Status vocabulary
 
@@ -50,7 +104,7 @@ Use these labels consistently. They are not interchangeable.
 | --------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `COMPLETED`                 | The bounded deliverable exists at the stated commit/path.                                                   |
 | `VERIFIED`                  | An independent execution or inspection confirmed the claimed behavior; the scope and commit must be stated. |
-| `CONFIGURED BUT NOT TESTED` | The configuration/file exists, but the relevant runtime/hosted path has not been exercised.                 |
+| `CONFIGURED BUT NOT TESTED` | The configuration/file exists, but the relevant runtime/hosted path has not been exercised. (`CONFIGURED BUT UNTESTED` is accepted as a synonym.) |
 | `BLOCKED`                   | Progress requires an external action, decision, credential, or upstream task.                               |
 | `NOT IMPLEMENTED`           | The capability does not exist; no claim is made.                                                            |
 
@@ -64,22 +118,54 @@ Use these labels consistently. They are not interchangeable.
 | Typecheck                            | `VERIFIED`                                             | W5: exit 0 at `8485d8b`                                                                                            |
 | Harness                              | `VERIFIED` (limited)                                   | W5: 7/7 generic/I4 scenarios; not S85/Audi acceptance                                                              |
 | Production build                     | `VERIFIED`                                             | W5/W6: Vite build pass; existing >500 kB chunk warning                                                             |
-| Public game URL                      | `VERIFIED`                                             | `https://engine.webproject.id.lv/` HTTP 200, title match; W5 at ~16:24 UTC, W6 health `overall: ok` at `16:42:43Z` |
+| Public game URL                      | `VERIFIED`                                             | `https://engine.webproject.id.lv/` HTTP 200, title match; `health.json` `overall: ok`                              |
 | Local production origin              | `VERIFIED`                                             | `http://127.0.0.1:4173/` HTTP 200, title match at checkpoint                                                       |
-| Node 24 pin                          | `VERIFIED` locally / `CONFIGURED BUT NOT TESTED` in CI | `.nvmrc` 24.15.0; `npm ci` passed locally; hosted CI not run                                                       |
+| Deployed commit                      | `VERIFIED`                                             | `8485d8b` deployed `2026-10-19T16:53:25Z`; release `…\releases\20261019T165311Z-8485d8b`                          |
+| Deploy / rollback                    | `VERIFIED`                                             | `deploy.json` history: deploy `5171978` → rollback → deploy `8485d8b`                                             |
+| Watchdog / health tasks              | `VERIFIED`                                             | `EngineLab-Watchdog` 5 min, `EngineLab-HealthCheck` 15 min, `EngineLab-DailyReport` 08:00 — all `LastTaskResult=0` |
+| Watchdog recovery                    | `VERIFIED`                                             | `watchdog.json` recovery history: 3 recoveries, each `verifiedHealthy: true`; last `2026-10-19T19:33:46Z` (`origin-and-tunnel-down`) |
+| Watchdog circuit breaker             | `CONFIGURED BUT NOT TESTED`                            | `consecutiveFailures: 0`, `quarantineUntilUtc: null`; the 3-failure/3-per-hour threshold path is configured but never triggered |
+| Node 24 pin                          | `VERIFIED` locally / `CONFIGURED BUT NOT TESTED` in CI | `.nvmrc` `24.15.0`; `package.json` `engines` `>=24.15.0 <25`; `npm ci` passed locally; hosted CI not run               |
 | Hosted CI workflow                   | `CONFIGURED BUT NOT TESTED`                            | `.github/workflows/ci.yml` commit `55bf4d2`; not pushed, no GitHub run                                             |
 | Browser/WebGL smoke                  | `VERIFIED` for PR29 cover scope                        | W5 coil-cover smoke exit 0, real Chrome/WebGL; not whole-product acceptance                                        |
-| W6 watchdog/health tasks             | `VERIFIED` current-user behavior                       | Tasks `LastTaskResult=0`; recovery tested twice; state `overall: ok`                                               |
-| Reboot / AtStartup coverage          | `NOT IMPLEMENTED` / `BLOCKED`                          | No admin startup trigger; reboot not tested                                                                        |
-| Deployment automation                | `NOT IMPLEMENTED`                                      | W6 watchdog recovers hosting; no build promotion/rollback automation claimed                                       |
-| Supervisor 20-minute loop            | `NOT IMPLEMENTED`                                      | No supervisor process or `supervisor.json` observed                                                                |
-| Durable supervisor state             | `NOT IMPLEMENTED`                                      | Schema example only; live file absent at checkpoint                                                                |
-| GitHub authentication                | `BLOCKED`                                              | `gh` installed, `gh auth status` exit 1; interactive login required                                                |
+| Supervisor automation                | `VERIFIED` as scheduled                                | Automation enabled, RRULE 20 min, `Europe/Moscow`; **no run has executed yet** (monitoring-only, `dispatchEnabled: false`) |
+| Supervisor live state file           | `VERIFIED`                                             | `state\supervisor.json` exists, schemaVersion 1, updated `2026-10-19T19:40:00Z`                                    |
+| Durable supervisor state             | `VERIFIED`                                             | Live file present; `docs/autonomy/state.example.json` is the shape reference only                                  |
+| GitHub authentication                | `BLOCKED`                                              | `gh` 2.102.0 installed and on PATH; `gh auth status` exit 1; interactive login required                             |
 | Push / PR for local commits          | `BLOCKED`                                              | W4 and W6 commits are local; no push/PR authorized/authenticated                                                   |
+| Reboot / AtStartup coverage          | `NOT IMPLEMENTED` / `BLOCKED`                          | No admin startup trigger; reboot not tested                                                                        |
+| Deployment automation (promotion)    | `NOT IMPLEMENTED`                                      | `ops/deploy.ps1` / `ops/rollback.ps1` exist as tooling; no verified end-to-end promotion pipeline                 |
 | S85 whole-engine remaster acceptance | `NOT IMPLEMENTED` / open                               | PR29 is one bounded stage; W1 audit found head/cover and valve-train gaps                                          |
 | Authentic S85 audio                  | `NOT IMPLEMENTED`                                      | `approvedS85Recordings` is `undefined`; current sound is procedural                                                |
 | Whole-model clearance                | `NOT IMPLEMENTED` / unproven                           | Bounded tests exist; no proof for every mesh under all damage/animation states                                     |
 | Target-hardware FPS                  | `NOT IMPLEMENTED` / not measured                       | Render counts are not frame-time acceptance                                                                        |
+
+## Concurrency limits in force
+
+| Limit                          | Value |
+| ------------------------------ | ----- |
+| Heavy AI development tasks     | 2     |
+| Full repository test suites    | 1     |
+| Browser/WebGL acceptance runs  | 1     |
+| Active Codex sessions          | 1     |
+| Single-writer shared files     | `src/core/types.ts`, `src/game/lab.ts`, `src/persistence/save.ts`, `src/data/engines.ts`, `src/data/catalog.ts` |
+
+## Models
+
+| Item                | Value                                                                 |
+| ------------------- | --------------------------------------------------------------------- |
+| Primary             | `opencode/minimax-m3.1-flash-free`                                    |
+| Fallback chain      | `minimax-m3.1-flash-free` → `longcat-2.5-preview-free` → `nemotron-3-ultra-free` |
+| Verified free       | `minimax-m3.1-flash-free`, `longcat-2.5-preview-free`, `nemotron-3-ultra-free` |
+| Unavailable         | `glm-5.3-flash-free` (two probes, no response), `mimo-v2.6-flash-free` (probe, no response), `deepseek-v4.1-flash-free` (quota exhausted) |
+| Paid models used    | None                                                                  |
+| Switching constraint | AO cannot change a live session's model. A model change requires a **replacement session**; the old session is terminated only after the replacement is verified. |
+
+Codex expert: `gpt-6.1-sol`, effort `high`, `codex-cli 0.163.0`, ChatGPT auth with no
+API billing. Budget **2 invocations per rolling 24 h** (1 used at this checkpoint),
+max 1 concurrent session. Escalation only after 3 failed free-model attempts or a
+genuinely hard architectural/simulation/Three.js problem — never to bypass a
+free-provider quota.
 
 ## Known documentation drift
 
@@ -97,8 +183,17 @@ gate. Do not treat these statements as current:
   verified. W5 and W6 did verify HTTP 200/title/fresh assets; deployment automation
   and reboot recovery remain unverified.
 
-These are follow-up documentation corrections. This task did not edit those older
-sources; the current checkpoint is this file.
+These are follow-up documentation corrections. The current checkpoint is this file.
+
+### Drift inside the live state file
+
+`supervisor.json` → `watchdog` records `recoveriesVerified: 2` and
+`lastRecoveryUtc: 2026-10-19T16:35:47Z`. The live W6 state file
+`state\watchdog.json` (updated `2026-10-19T19:34:07Z`) records **3** recoveries,
+the last at `2026-10-19T19:33:46Z` with reason `origin-and-tunnel-down`, each with
+`verifiedHealthy: true`. The live W6 file is the more recent and more specific
+record; the supervisor checkpoint has not yet been reconciled to it. No conflict of
+substance — both agree the watchdog is healthy and `consecutiveFailures` is 0.
 
 ## Pending work / publication
 
@@ -108,6 +203,8 @@ sources; the current checkpoint is this file.
 - PR29 is merged; do not reopen, reimplement, or cherry-pick its cover/filter work.
 - The current production site serves the `8485d8b` build. That is a hosting fact,
   not authorization for future publication.
+- `dispatchEnabled` is `false`: **no backlog task may start** until the owner sends
+  START.
 
 ## State-update protocol
 
@@ -133,4 +230,4 @@ sources; the current checkpoint is this file.
    worktree is clean. If they disagree, mark the task `BLOCKED`, do not guess.
 
 The schema example is `docs/autonomy/state.example.json`. It is a shape example,
-not a live state file and not a claim that the supervisor exists.
+not the live state file.

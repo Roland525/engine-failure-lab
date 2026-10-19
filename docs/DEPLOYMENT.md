@@ -1,7 +1,8 @@
 # Deployment, hosting and recovery
 
-Checkpoint: **19 October 2026**. This document records the existing hosting stack
-and the current limits. It does not authorize publication or a tunnel change.
+Checkpoint: **19 October 2026** (V2 rebuild). This document records the existing
+hosting stack and the current limits. It does not authorize publication or a
+tunnel change.
 
 ## Current hosting
 
@@ -20,49 +21,102 @@ and the current limits. It does not authorize publication or a tunnel change.
 build on `127.0.0.1:4173`; if the engine tunnel process is missing, it starts the
 **existing** config/tunnel. It does not create a hostname or DNS record.
 
-## Current verified state
+## Current deployed state
 
-- W5 verified `http://127.0.0.1:4173/` and `https://engine.webproject.id.lv/` both
-  returned HTTP 200 with `<title>ENGINE FAILURE LAB</title>` on the `8485d8b` build.
-- The public asset hash matched the local build, so the tunnel was serving the
-  fresh bundle rather than a stale one.
-- W6 restored a missing origin/tunnel and recorded HTTP 200 again. Its health state
-  at `2026-10-19T16:42:43Z` reports `overall: ok`.
-- These checks were read-only HTTP/health checks. They are not proof that deployment
-  automation exists.
+| Item              | Value                                                                              | Label       |
+| ----------------- | ---------------------------------------------------------------------------------- | ----------- |
+| Deployed commit   | `8485d8b8192c342b292d402032e9eb0897fb7db6` (PR29 merge)                             | `VERIFIED`  |
+| Deployed at       | `2026-10-19T16:53:25Z`                                                             | `VERIFIED`  |
+| Release path      | `C:\Users\super\.engine-failure-lab\releases\20261019T165311Z-8485d8b`              | `VERIFIED`  |
+| Public response   | HTTP 200, `<title>ENGINE FAILURE LAB</title>`                                       | `VERIFIED`  |
+| Local origin      | HTTP 200, expected title                                                            | `VERIFIED`  |
+| Duplicate engine tunnels | `0`                                                                            | `VERIFIED`  |
+| Source of truth   | `C:\Users\super\.engine-failure-lab\state\deploy.json`                              | —           |
+
+The deployed build is the `8485d8b` tree, served from the production checkout's
+`dist\index.html` (written `2026-10-19T16:53:22Z`). This is a hosting fact, not
+authorization for future publication.
+
+### Deploy / rollback record
+
+`state\deploy.json` history, in order:
+
+| Time (UTC)        | Action              | Commit    | Result                                   |
+| ----------------- | ------------------- | --------- | ---------------------------------------- |
+| `16:49:16`        | dry-run             | —         | no state change                          |
+| `16:49:17`        | rollback refused    | —         | refused (nothing to roll back to)        |
+| `16:50:47`        | deploy              | `5171978` | deployed                                 |
+| `16:51:05`        | rollback            | —         | rolled back to the `8485d8b` baseline    |
+| `16:51:53`        | deploy              | `8485d8b` | deployed                                 |
+| `16:53:00`        | deploy              | `8485d8b` | **recorded as `broken`** (reused the previous release path) |
+| `16:53:25`        | deploy              | `8485d8b` | deployed — current release               |
+
+A deploy → rollback → deploy cycle is therefore **VERIFIED**. One intermediate
+entry is recorded as `broken` and was superseded 25 seconds later by a successful
+deploy; the public site has served HTTP 200 since.
 
 ## Deterministic watchdog and scheduled tasks (W6)
 
-Runtime state is outside Git:
+Runtime state and scripts live outside Git:
 
 ```text
-%USERPROFILE%\.engine-failure-lab\
+C:\Users\super\.engine-failure-lab\
+├── ops\                  runtime copies of the ops scripts (not tracked in Git)
 ├── state\
+│   ├── deploy.json
 │   ├── health.json
+│   ├── supervisor.json
 │   └── watchdog.json
 ├── logs\
+│   ├── deploy.jsonl
 │   ├── health.jsonl
 │   ├── watchdog.jsonl
-│   └── recovery-*.out/.err
+│   └── recovery-*.out/.err.log
+├── releases\             timestamped release directories
+├── reports\              daily report output
 └── watchdog.lock
 ```
 
-| Task                    | Cadence                    | Action                 |
-| ----------------------- | -------------------------- | ---------------------- |
-| `EngineLab-Watchdog`    | every 5 minutes + at logon | `ops/watchdog.ps1`     |
-| `EngineLab-HealthCheck` | every 15 minutes           | `ops/health-check.ps1` |
+| Task                    | Cadence                    | State     | Last result |
+| ----------------------- | -------------------------- | --------- | ----------- |
+| `EngineLab-Watchdog`    | every 5 minutes + at logon | `Ready`   | `0`         |
+| `EngineLab-HealthCheck` | every 15 minutes           | `Ready`   | `0`         |
+| `EngineLab-DailyReport` | 08:00 daily                | `Ready`   | `0`         |
 
-The watchdog takes a single-instance lock, requires a fresh health snapshot, and
-performs bounded recovery of the local origin/tunnel using
-`scripts/start-public.ps1`. It has a circuit breaker (3 consecutive failures or
-3 recoveries/hour → 30-minute quarantine) and never kills a foreign listener.
-`ops/README.md` in the W6 branch is the detailed operational reference; do not
-duplicate it here.
+The tasks run current-user, limited privilege, `MultipleInstances=IgnoreNew`,
+`ExecutionTimeLimit=10 min`, `StartWhenAvailable`, and run on battery.
 
-**Current limitation:** the tasks currently point at the W6 branch worktree
-(`C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-7\ops`).
-After `ops/**` is merged to `main`, re-run `ops/install-tasks.ps1` from the primary
-checkout so the tasks reference tracked files.
+The watchdog takes a single-instance lock, requires a fresh `health.json`, and
+performs bounded recovery of the local origin/tunnel. Its circuit breaker is
+3 consecutive failures or 3 recoveries per hour → 30-minute quarantine. It never
+kills a foreign listener.
+
+Recovery is **VERIFIED**: `state\watchdog.json` records 3 recoveries, each with
+`verifiedHealthy: true` — `16:29:03Z` and `16:35:47Z` (`origin-down`) and
+`19:33:46Z` (`origin-and-tunnel-down`). `consecutiveFailures` is `0` and
+`quarantineUntilUtc` is `null`. The 3-failure / 3-per-hour threshold path itself
+has never been triggered, so the circuit breaker is `CONFIGURED BUT NOT TESTED`.
+
+### ops/ script provenance — drift risk
+
+| File                 | In Git (`5171978`) | Runtime copy | Note                                        |
+| -------------------- | ------------------ | ------------ | ------------------------------------------- |
+| `ops/README.md`      | yes                | yes          | —                                           |
+| `ops/watchdog.ps1`   | yes                | yes          | runtime copy differs in size from the tracked source |
+| `ops/health-check.ps1` | yes             | yes          | runtime copy differs in size from the tracked source |
+| `ops/install-tasks.ps1` | yes            | yes          | —                                           |
+| `ops/deploy.ps1`     | **no**             | yes          | uncommitted in the legacy W6 worktree only   |
+| `ops/rollback.ps1`   | **no**             | yes          | uncommitted in the legacy W6 worktree only   |
+| `ops/lib-deploy.ps1` | **no**             | yes          | uncommitted in the legacy W6 worktree only   |
+| `ops/daily-report.ps1` | **no**           | yes          | uncommitted in the legacy W6 worktree only   |
+
+The scheduled tasks execute the **runtime copies** under
+`C:\Users\super\.engine-failure-lab\ops`, not the tracked sources in a worktree.
+The runtime copies of `watchdog.ps1` and `health-check.ps1` are **not byte-identical**
+to the versions in `5171978`, and four operational scripts are not in Git at all.
+W6 owns re-syncing and committing `ops/**`; until then the tracked tree is not the
+authoritative source of what actually runs. Treat this as a known gap, not as a
+verified deployment pipeline.
 
 **AtStartup is not covered.** Registering a startup trigger requires administrator
 elevation; the current user-level tasks use interval + logon triggers. Boot without
@@ -74,29 +128,32 @@ a user logon is not verified.
 2. Run the quality gates in `docs/QUALITY_GATES.md`; W5 independently verifies the
    frozen head.
 3. `npm run build` into ignored `dist/`.
-4. Only when publication is authorized, start/restore the existing origin/tunnel
-   with `scripts/start-public.ps1`; do not run it merely to "check" a code change.
+4. Only when publication is authorized, promote the build with
+   `ops\deploy.ps1` (which records the release path and commit in
+   `state\deploy.json`); do not run deployment scripts merely to "check" a code
+   change.
 5. Verify `http://127.0.0.1:4173/` and the public URL return HTTP 200 with the
    expected title and fresh asset hash.
 
-## Rollback (manual, not automated)
+## Rollback
 
-There is no verified one-command promotion/rollback system. A safe rollback is:
+`ops\rollback.ps1` restores the previous release directory and records the action
+in `state\deploy.json`. The cycle was exercised successfully on 19 October 2026
+(see the history table). Manual rollback is therefore **VERIFIED** for the
+exercised case.
 
-1. Check out/rebuild the last known-good commit; do not rewrite `main`.
-2. Run the full gate on that commit.
-3. Restart the origin/tunnel with the existing script.
-4. Verify status/title/asset hash.
-
-Do not claim rollback automation until W6 implements and verifies it end-to-end.
+Do not claim a one-command *automatic* promotion or rollback system: promotion is
+triggered by an operator, and the scripts are not yet committed.
 
 ## Current limitations
 
-- **Deployment automation is still being implemented by W6.** The watchdog restores
-  hosting; it is not a build promotion or release system. Do not claim automated
-  deployment, blue/green, canary, or one-command rollback.
-- The W6 commit is local (`5171978`) and not pushed/merged as of this checkpoint.
-- The W6 scheduled tasks point at the W6 worktree until `ops/**` reaches `main`.
+- **No automatic promotion.** Nothing triggers a deploy on merge or on a schedule;
+  an operator runs it.
+- Four operational scripts (`deploy.ps1`, `rollback.ps1`, `lib-deploy.ps1`,
+  `daily-report.ps1`) are **not in Git**, and the two runtime copies that differ
+  from their tracked sources are a drift risk.
+- `ops/**` has not reached `main`; it lives on W6's branches (`5171978`).
+- The public site serves `8485d8b`; that is a hosting fact, not authorization.
 - Hosted CI is not wired to deployment.
 - No new tunnel, DNS record, hostname, or public port is authorized.
 
@@ -106,7 +163,8 @@ Do not claim rollback automation until W6 implements and verifies it end-to-end.
   tunnel exposes the game hostname only.
 - **Never expose port 3001/3011 or AO APIs.** Port 3001 is the AO daemon; a
   pre-existing `cloudflared` quick tunnel for the AO daemon on 3011 is unrelated to
-  the game and must not be repurposed or broadened.
+  the game and must not be repurposed or broadened. The health check reports it as
+  an extra `cloudflared` process and never terminates it.
 - **No secrets in Git or docs.** Use the credentials path; never print, paste, or
   commit the credential file, tokens, pairing codes, or `.data`.
 - **No process killing.** Foreign listeners are reported, not terminated.
