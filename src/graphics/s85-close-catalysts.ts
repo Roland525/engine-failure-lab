@@ -1,4 +1,5 @@
 import * as T from "three";
+import { s85BenchTail } from "./s85-exhaust-motion";
 import {
   mergeGeometries,
   toCreasedNormals,
@@ -310,11 +311,7 @@ export function addS85CloseCatalysts(b: AssemblyBuilder, powertrain: T.Group) {
     cat.userData.outlet = outlet.toArray();
     const lead = new T.LineCurve3(entry, inlet);
     const tail = roundedExhaustPath(
-      [
-        outlet,
-        ...(bank === 2 ? [outlet.clone().addScaledVector(axis, 0.15)] : []),
-        ...original.points.slice(1).map((p) => p.clone()),
-      ],
+      s85BenchTail(bank, outlet, axis),
       0.18,
     );
     const gasPath = new T.CurvePath<T.Vector3>();

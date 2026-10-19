@@ -5,7 +5,9 @@ assets if rights are an obstacle. Source acquisition is now optional for ongoing
 authored development, not a reason to stop geometry work. The external-source
 statements below describe the earlier audit, not a mandatory purchase gate.
 [Rear assembly reconstruction](s85-rear-assembly.md) supersedes the generic
-clutch/adapter evidence below; original rear bank and exhaust fidelity and real
+clutch/adapter evidence below. Subsequent [bank castings](s85-bank-rear.md),
+[close catalysts](s85-close-catalysts.md) and [moving exhaust](s85-exhaust-motion.md)
+supersede the earlier missing-part findings. Whole-assembly likeness and real
 recorded sound still require honest acceptance. No unauthorized media is used.
 
 This is the acceptance audit for the original full-remaster request, not a
@@ -18,14 +20,14 @@ photographs; the current audio remains procedural.
 | Requested result | Current evidence | Acceptance |
 | --- | --- | --- |
 | Study multiple real S85 photographs before authoring | BMW P0015118 front/trumpets, P0015810 top, P0015808 three-quarter, P0015116 rear; BMW M Engines training; original7836402 manifold photographs | Done for the implemented stages |
-| Original S85 proportions and mechanical arrangement | Correct 90°/ten-cylinder layout and documented bore/stroke/spacing; photo-guided collectors and bank profiles | Partial: a verified high-fidelity external model is still required |
+| Original S85 proportions and mechanical arrangement | Correct90°/ten-cylinder layout and documented bore/stroke/spacing; photo-guided collectors, bank profiles and castings | Partial: whole-assembly reference comparison remains; an external purchase is not mandatory |
 | Both banks, valve covers, plenums and ten throttles | Present, actual throttle drives ten linkages; five-angle captures | Present, exterior fidelity not fully accepted |
-| Accessory drive, block and exhaust | Present; return bends, open flanges and hardware; actual triangle/pipe clearance checks | Partial: rear castings, bank-specific factory routing and catalysts remain inaccurate or unverified |
+| Accessory drive, block and exhaust | Rebuilt rear casting/clutch/bank reliefs, return headers, open flanges and near-engine catalysts/probes; moving exhaust connects to bench silencer | Implemented in stages; complete factory likeness remains unaccepted; fixture is explicitly bench geometry |
 | Bolts, brackets, hoses, wiring, clamps and connections | Added in prior stages; compatible impact zones | Present, not proof every attachment is factory correct |
 | No forced induction or fictional engine components | S85 has no turbo/supercharger; actual boost0 | Pass for forced induction; retained five-speed test-cell gearbox is explicitly not E60 SMG |
-| Avoid inaccurate generic geometry; seek a licensed asset if needed | Generic rear bank faces/clutch assembly remain obvious in the rear image | Not accepted; asset acquisition is the next fidelity route |
-| No floating parts or accidental intersections anywhere | Specific header, stud, reducer and shaft/adapter defects fixed and tested | Not proven for the entire assembly at every operating state |
-| No pipes through solid engine parts | Primary paths checked against actual engine/accessory triangles after deliberate port seats | Covered region passes; complete exhaust/catalyst acceptance remains open |
+| Avoid inaccurate generic geometry; seek a licensed asset if needed | Rear bank/casting/clutch/catalysts rebuilt after the original audit; paid scan reviewed but not acquired | Authored model remains under visual review; user selected continued work without acquired assets |
+| No floating parts or accidental intersections anywhere | Header/stud/reducer/shaft/rear clutch fixes, catalyst seating, moving stubs/merge/bellows and return clearance checks | Changed regions pass their checks; not proven for every remaining part at every operating state |
+| No pipes through solid engine parts | Primary paths and new return branches checked against engine/gearbox/fixture and each other; corrected bank2 lower-web crossing | Covered exhaust regions pass; no blanket whole-model collision claim |
 | Correct belts, pulleys, accessories and attachments | Existing mechanical drive tests and multiangle inspection retained | Partial; not a measured factory assembly comparison |
 | Inspect from all camera directions | Front/rear/top/both sides, three-quarter, X-Ray and390px runtime captures | Inspection performed; remaining discrepancies recorded, not waived |
 | Realistic PBR aluminium, steel, paint, rubber and plastic | Existing licensed CC0 maps, differentiated material responses and S85 roughness/normal/reflection adjustments | Implemented; full visual acceptance remains open |
@@ -35,11 +37,11 @@ photographs; the current audio remains procedural.
 | Real S85 licensed recordings replace current sound | `approvedS85Recordings` is still `undefined` | Blocked by missing source recordings/rights; not implemented |
 | Startup/idle/low/mid/high/deceleration layers | Recording manifest/mixer/player supports and validates all roles | Infrastructure only; no real recordings loaded |
 | Smooth RPM/load transitions and authentic V10 character | Browser/player tests cover transitions; no licensed matched reference bank | Authentic character/listening acceptance missing |
-| Throttle response, limiter and RPM decay | Actual game start/idle792, fuel-cut8265, release4984 and gear2 tested | Functional controls pass; original simulation retained |
+| Throttle response, limiter and RPM decay | Latest actual UI idle808, fuel-cut8262, release4992 and gear2 tested | Functional controls pass; original simulation retained |
 | Avoid one pitch-shifted sample/generic V8/turbo/game audio | No such replacement sample shipped | Pass for provenance; real S85 sound remains missing |
 | 5.0L NA V10, approximately8250RPM | Existing S85 simulation/profile; runtime fuel cut near8250, boost0 | Retained and tested |
 | Sound/animation use actual simulated RPM | Actual audioRPM equals stateRPM through idle/limiter/release; snapshot-driven mechanics retained | Functional synchronization passes; sound authenticity missing |
-| Preserve damage, interaction, saves and replays | Full tests and runtime rupture/oil/rewind/tuning/swaps; all991 prior zone identities/local frames match base | Pass for this bounded change; no schema changes |
+| Preserve damage, interaction, saves and replays |659 tests and runtime rupture/oil/rewind/tuning/swaps; all1036 prior zone identities/local rest frames match main | Pass for the current bounded stage; no schema changes; historical scars can miss reshaped surfaces |
 | Final multiangle screenshots and clear report | Current-stage captures and reports below | Current progress documented; no final accepted model exists yet |
 
 ## Current bounded repair: stationary rear adapter
@@ -110,5 +112,6 @@ authorized by that enquiry.
 Free candidates have not established both S85 identity and compatible rights;
 see the header report for the68-file CC0 metadata audit and rejected game rips.
 There is no approved source bank in the repository. Do not close the goal until
-the source/rights dependencies are resolved, the true model/audio are integrated,
-and the original acceptance checks pass.
+whole-model fidelity and authentic audio pass the original acceptance checks.
+An external model purchase is optional; absent real sound must remain an explicit
+limitation rather than silently being replaced by a claimed authentic recording.

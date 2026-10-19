@@ -1,4 +1,5 @@
 import * as T from "three";
+import { S85ExhaustMotion } from "./s85-exhaust-motion";
 import { S85RearAssembly } from "./s85-rear-assembly";
 import { s85RearJacketWall } from "./s85-bank-rear";
 import { addS85CloseCatalysts } from "./s85-close-catalysts";
@@ -271,6 +272,7 @@ export class S85EngineModel {
   private selectedCylinder = -1;
   private latestState?: EngineState;
   private rearAssembly: S85RearAssembly;
+  private exhaustMotion: S85ExhaustMotion;
   view: View = "Normal";
   damageChanged = false;
 
@@ -315,6 +317,7 @@ export class S85EngineModel {
     addS85ExhaustFasteners(b, this.powertrain);
     this.rearAssembly = new S85RearAssembly(b, this.crank, this.gearbox);
     addS85CloseCatalysts(b, this.powertrain);
+    this.exhaustMotion = new S85ExhaustMotion(b, this.powertrain);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -1868,6 +1871,7 @@ export class S85EngineModel {
       Math.max(1, s.cylinders.length);
     this.powertrain.rotation.z =
       Math.sin(a * 5) * Math.min(0.003, (s.rpm / 3000) * 0.002) * firing;
+    this.exhaustMotion.update();
     this.positionSelection();
   }
   dispose() {
