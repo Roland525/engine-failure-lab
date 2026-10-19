@@ -335,7 +335,9 @@ When a failure threatens autonomy:
 watchdog.** The independent scheduler must be able to continue the work after the
 MAIN AI session ends or crashes. **Do not rely on a live MAIN session alone.**
 
-### 10.6 Merge gate — refinement for ops/docs-only branches
+### 10.6 Merge gate and the pre-push base rule
+
+**Merge gate — refinement for ops/docs-only branches.**
 
 For a branch that touches **no application code** — only `ops/**`, `docs/**` or
 CI YAML — **a green hosted CI run on that exact SHA satisfies the independent-gate
@@ -348,6 +350,25 @@ This unblocks ops-only and documentation-only work, which otherwise has no
 product behaviour for a browser/WebGL gate to judge. The other two merge
 conditions are unchanged: preapproved scope, and never merging with failing
 mandatory checks.
+
+**Pre-push base rule.** A branch must **contain `origin/main`** before it is
+pushed.
+
+A branch that does not contain `origin/main` produces a diff against `main` in
+which every file that landed on `main` since the branch forked looks like a
+**deletion**. That diff is not a real change, and it would be reviewed and
+merged as one — deleting files that are already on `main`.
+
+Before pushing:
+
+```powershell
+git fetch origin --prune
+git merge-base --is-ancestor origin/main HEAD   # exit 0 = the branch contains origin/main
+```
+
+If the check fails, bring `origin/main` into the branch first — with a
+fast-forward or a merge, never a rebase of published history and never a
+force-push — and re-run the check. Only then push.
 
 ### 10.7 Safety and continuity scope
 
