@@ -946,9 +946,14 @@ input[type="range"] {
   right: 24px;
   left: auto;
   width: 326px;
-  max-height: calc(
-    100dvh - var(--cockpit-height) - var(--header-height) -
-      var(--readings-height) - 80px
+  /* Study the report in any viewport: the clamp can no longer go negative on
+     short screens, and the narrow short mode sets its own top/bottom box. */
+  max-height: max(
+    120px,
+    calc(
+      100dvh - var(--cockpit-height) - var(--header-height) -
+        var(--readings-height) - 80px
+    )
   );
   padding: 16px;
   border-radius: 5px;
@@ -1186,11 +1191,8 @@ input[type="range"] {
   .lab:has(.failure-card:not([hidden])) .damage-camera {
     display: none;
   }
-  :root {
-    --cockpit-height: 324px;
-    --header-height: 44px;
-    --readings-height: 56px;
-  }
+  /* Deck variables for this width live in compact-cockpit.css; an earlier
+     324 px override here was inert and only hid the real value. */
   .lab {
     min-height: 0;
   }
