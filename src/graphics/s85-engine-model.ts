@@ -1,4 +1,6 @@
 import * as T from "three";
+import { addS85CoilCovers } from "./s85-coil-covers";
+import { s85FilterHousingGeometry } from "./s85-filter-housing";
 import { S85ExhaustMotion } from "./s85-exhaust-motion";
 import { S85RearAssembly } from "./s85-rear-assembly";
 import { s85RearJacketWall } from "./s85-bank-rear";
@@ -9,6 +11,7 @@ import {
   s85ExhaustPrimaryGeometry,
   s85ExhaustFlangeGeometry,
   addS85ExhaustFasteners,
+  roundedExhaustPath,
 } from "./s85-exhaust-manifold";
 import {
   applyEngineSurfaces,
@@ -318,6 +321,7 @@ export class S85EngineModel {
     this.rearAssembly = new S85RearAssembly(b, this.crank, this.gearbox);
     addS85CloseCatalysts(b, this.powertrain);
     this.exhaustMotion = new S85ExhaustMotion(b, this.powertrain);
+    addS85CoilCovers(b);
     for (const z of this.zones) {
       z.castsShadow = z.mesh.castShadow;
       if (z.zone === "exhaust") z.mesh.userData.impactTarget = "exhaust";
@@ -1146,23 +1150,31 @@ export class S85EngineModel {
         "machined",
         true,
       ).name = `S85 bank ${bank + 1} fuel rail`;
-      const filter = b.box(
-        [0.64, 0.48, 0.68],
-        [-1.7, 2.08, sign * 1.61],
+      const filter = b.mesh(
+        b.geometry("s85-hollow-bench-air-filter", s85FilterHousingGeometry),
+        [-2.3, 2.08, sign * 2.11],
         0x252e2d,
         "other",
         this.group,
         "plastic",
         true,
         -1,
-        0.08,
         false,
       );
       filter.name = `S85 bank ${bank + 1} air filter`;
       filter.userData.impactTarget = "intake";
+      const intakePoints: Point[] = [
+        [-2.3, 2.345, sign * 2.11],
+        [-2.3, 2.72, sign * 2.11],
+        [-1.18, 2.72, sign * 1.83],
+        [-1.18, 2.54, sign * 1.58],
+        [-1.18, 2.54, sign * 1.32],
+      ];
       const air = connectedPipe(
         b,
         `S85 filtered air bank ${bank + 1}`,
+        // Retain the historical socket frames used by saved local impacts.
+        // s85IntakeBellows relocates their surfaces onto the new bench route.
         [
           [-1.49, 2.29, sign * 1.61],
           [-1.25, 2.46, sign * 1.59],
@@ -1176,7 +1188,17 @@ export class S85EngineModel {
         0x293131,
       );
       air.userData.impactTarget = "intake";
-      s85IntakeBellows(b, air, bank);
+      air.userData.connection.from.point = intakePoints[0];
+      air.userData.connection.to.point = intakePoints.at(-1);
+      s85IntakeBellows(
+        b,
+        air,
+        bank,
+        roundedExhaustPath(
+          intakePoints.map((p) => new T.Vector3(...p)),
+          0.26,
+        ),
+      );
     }
   }
 

@@ -1,0 +1,27 @@
+# S85 ignition covers and supported test-cell intake
+
+The previous engine omitted the conspicuous black five-lobed covers over both rows of coils. New hollow polymer shells restore that feature, with bank-specific inlet scallops and an oil-filler cutout. The aluminium cam covers and coils remain separate. The loom now sits above the aluminium and below the removable covers; mirrored connectors follow each bank. Formed feet contact the casting while the intervening vented rim clears the existing retaining hardware.
+
+Reference photographs inspected at full resolution before authoring: BMW [P0015116, complete engine from the flywheel side](https://www.press.bmwgroup.com/global/photo/detail/P0015116/complete-engine-from-the-flywheel-side-06/2004?language=en) and [P0015118, basic engine with exposed trumpets](https://www.press.bmwgroup.com/global/photo/detail/P0015118/basic-engine-with-exposed-intake-trumpets-06/2004?language=en). They are research references only, not redistributed game assets. Dimensions and surface detail are authored estimates, not measured factory CAD.
+
+## Intake correction
+
+Independent review found the first cover envelope intersected the intake necks, retaining rails and oil-filler region. Those crossings now have explicit regression tests. The old air-filter boxes also intersected the first coils before the new covers:102/68 exact directed edge crossings. The two test-cell filter housings move forward/outboard onto supported cradles. Their bins are hollow; removable lids have actual outlet holes. Corrugated ducts use continuous rounded paths rather than an overshooting spline. Minimum bend radius0.26 exceeds maximum outer radius0.172. This is test-cell intake equipment, not a claim to reproduce the E60 body-mounted airboxes.
+
+## Compatibility
+
+All1037 prior numeric IDs, names, parents, diagnostic/cylinder/material metadata and local quaternions remain. Exactly two rest positions intentionally change: filter431/467 from `[-1.7,2.08,±1.61]` to `[-2.3,2.08,±2.11]`. Their hardware inherits the move. The other1035 local positions remain exact. Duct sockets/bands keep their historical frames; surfaces are transformed inside those frames to the new route. Four appended zones produce1041 total: two polymer lids and two cradles. No simulation, damage-state, audio, save/replay schema, dependencies or imported media change. Existing local scars remain attached to their original mesh, although reshaped surfaces can alter their appearance.
+
+## Verification
+
+The focused suite covers exact cover-vs-intake/service hardware crossings, old filter-vs-coil overlap, real open lid ports, both closed consistently wound shells and filter geometry, five raised lobes per bank, wire clearance, seated feet and X-Ray visibility. Independent review also found zero nonadjacent shell self-intersections and verified cradle seating and route curvature. Earlier review findings were reproduced before correction.
+
+Actual browser mouse strikes hit both appended covers as head/plastic, allocate deformation geometry and rewind to zero owned geometry. X-Ray removes the cosmetic lids and exposes wiring; normal/exploded views retain the supported assemblies. The first mouse test selected a boundary vertex and hit the underlying coil after screen-coordinate rounding; the test now requires a five-pixel interior around the click. No product damage behaviour was changed to accommodate the test.
+
+Runtime screenshots, numeric compatibility snapshots and test logs are local under `artifacts/s85-ignition-covers/`. Frozen candidate: `npm test -- --no-file-parallelism` passes671/671 in77files (259.03s); typecheck, harness7/7 and production build pass. The existing chunk-size warning remains. Private PR integration is recorded in Git; no public deployment is made. Full-remaster acceptance remains open: this stage does not supply real S85 recordings or prove complete-engine factory fidelity.
+
+The frozen browser candidate passed UI start/idle796/fuel-cut8223/release4900/gear2/repair, with audioRPM equal to simulatedRPM and boost0. Existing damage on both banks, rupture/oil/puddle/rewind, tuning and repeated model swaps passed with no page errors. Warm S85 resources stabilize at436 geometries/47 textures. Matched390px view:421→435 geometries,47 textures unchanged,1805→1813 draw calls and1,733,341→1,797,661 scene triangles (+3.71%). These include additional render passes and are not FPS measurements. The extra geometry includes historical-frame socket surface copies.
+
+Front/rear/top/both sides, three-quarter, close banks, X-Ray, exploded and390px captures were inspected. Complete views retain the workshop/radiator/gearbox; isolated views explicitly remove those occluders. The right-side camera is inside the workshop wall and deliberately closer, so the top/front/rear and opposite views supply the portions outside that crop. No hidden components are treated as inspected solely from that angle.
+
+Changed implementation: `s85-coil-covers.ts`, `s85-filter-housing.ts`, `s85-engine-model.ts`, `s85-machined-detail.ts`, `engine-dressing.ts`; regression checks: `tests/s85-coil-covers.test.ts`, `tests/helpers/mesh-crossings.ts`; runtime evidence: `scripts/s85-coil-cover-smoke.mjs`. `vite.config.ts` excludes generated artifacts from its watcher after Windows EBUSY exits on extracted reference photographs. Plan, AI context and the full acceptance audit are updated together.

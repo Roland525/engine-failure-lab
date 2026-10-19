@@ -8,6 +8,7 @@ import {
   type ZoneName,
 } from "./geometry";
 import { physicalSurfaceUV } from "./surface-uv";
+import { s85FilterLidGeometry } from "./s85-filter-housing";
 import { s85LocalX, s85Shortening } from "./s85-layout";
 import { audiLocalX, audiDeck } from "./audi-layout";
 import {
@@ -265,14 +266,25 @@ export function addEngineDressing(
         "other",
         `S85 bank ${bank + 1} filter lid`,
       );
-      hardware.box([0.55, 0.025, 0.59], [0, 0.24, 0], 0x171e21, "plastic");
-      for (let i = 0; i < 7; i++)
-        hardware.box(
-          [0.017, 0.015, 0.47],
-          [-0.21 + i * 0.07, 0.258, 0],
-          0x1d2529,
-          "plastic",
-        );
+      hardware.add(s85FilterLidGeometry(), [0, 0.24, 0], 0x171e21, "plastic");
+      for (let i = 0; i < 7; i++) {
+        const x = -0.21 + i * 0.07;
+        if (Math.abs(x) > 0.18)
+          hardware.box(
+            [0.017, 0.015, 0.47],
+            [x, 0.273, 0],
+            0x1d2529,
+            "plastic",
+          );
+        else
+          for (const sign of [-1, 1])
+            hardware.box(
+              [0.017, 0.015, 0.055],
+              [x, 0.273, sign * 0.2075],
+              0x1d2529,
+              "plastic",
+            );
+      }
       for (const x of [-0.22, 0.22])
         for (const z of [-0.335, 0.335]) {
           hardware.box([0.075, 0.075, 0.024], [x, 0.15, z], 0x566168, "steel");
@@ -324,7 +336,7 @@ export function addEngineDressing(
       coverHardware.box(
         [0.085, 0.06, 0.085],
         bmw
-          ? [x, height + 0.13, 0.105]
+          ? [x, height + 0.13, (bank ? -1 : 1) * 0.105]
           : [x + 0.19, height + 0.105, bank ? -0.22 : 0.22],
         0x171f23,
         "plastic",
@@ -332,7 +344,7 @@ export function addEngineDressing(
       coverHardware.box(
         [0.045, 0.019, 0.046],
         bmw
-          ? [x, height + 0.1685, 0.105]
+          ? [x, height + 0.1685, (bank ? -1 : 1) * 0.105]
           : [x + 0.19, height + 0.145, bank ? -0.22 : 0.22],
         0x6c7374,
         "steel",
@@ -503,6 +515,7 @@ export function addS85IntakeConnections(
 ) {
   const cuffs = new Hardware(builder, root, "other", "S85 intake cuff clamps");
   for (let bank = 1; bank <= 2; bank++) {
+    const loomSign = bank === 1 ? 1 : -1;
     const air = root.getObjectByName(
       `S85 filtered air bank ${bank}`,
     ) as T.Mesh<T.TubeGeometry>;
@@ -531,8 +544,8 @@ export function addS85IntakeConnections(
     );
     for (let c = 0; c < 5; c++) {
       const x = s85LocalX(c);
-      const clip = new T.TorusGeometry(0.028, 0.003, 6, 16, Math.PI * 1.3);
-      loom.add(clip, [x + 0.09, 1.75, 0.27], 0x566168, "steel", [
+      const clip = new T.TorusGeometry(0.019, 0.003, 6, 16, Math.PI * 1.3);
+      loom.add(clip, [x + 0.09, 1.815, loomSign * 0.16], 0x566168, "steel", [
         0,
         Math.PI / 2,
         0,
@@ -541,7 +554,7 @@ export function addS85IntakeConnections(
       for (const side of [-1, 1])
         loom.box(
           [0.012, 0.017, 0.06],
-          [x + side * 0.036, 1.794, 0.105],
+          [x + side * 0.036, 1.794, loomSign * 0.105],
           0x171f23,
           "plastic",
         );

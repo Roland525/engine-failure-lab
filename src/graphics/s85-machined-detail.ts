@@ -181,14 +181,25 @@ export function addS85BankDetail(
         "painted",
       );
     }
-    lid.box([0.14, 0.025, 0.07], [x, 1.76, 0.12], 0x141b1d, "rubber");
-    lid.box([0.075, 0.016, 0.018], [x, 1.777, 0.143], 0x909b9d, "machined");
+    const loomSign = bank === 0 ? 1 : -1;
+    lid.box(
+      [0.14, 0.025, 0.07],
+      [x, 1.76, loomSign * 0.12],
+      0x141b1d,
+      "rubber",
+    );
+    lid.box(
+      [0.075, 0.016, 0.018],
+      [x, 1.777, loomSign * 0.143],
+      0x909b9d,
+      "machined",
+    );
     // Corrugation is restricted to the loom, not scattered decorative pipes.
     for (let j = 0; j < 5; j++)
       lid.cylinder(
         0.019,
         0.008,
-        [x + 0.03 + j * 0.011, 1.751, 0.255],
+        [x + 0.03 + j * 0.011, 1.815, loomSign * 0.16],
         0x141b1d,
         "rubber",
         [0, 0, Math.PI / 2],
@@ -387,14 +398,44 @@ export function s85IntakeBellows(
   b: AssemblyBuilder,
   air: T.Mesh,
   bank: number,
+  path: T.Curve<T.Vector3> = (air.geometry as T.TubeGeometry).parameters.path,
 ) {
+  const originalPath = (air.geometry as T.TubeGeometry).parameters.path;
+  if (path !== originalPath) {
+    let band = 0;
+    for (const socket of b.root.children) {
+      if (
+        !(socket instanceof T.Mesh) ||
+        socket.userData.connectionPipe !== air.name
+      )
+        continue;
+      const t = socket.userData.connectionEnd as number;
+      const direction = path.getTangent(t).normalize();
+      const isBand = socket.name.endsWith("retaining band");
+      const offset = isBand ? (band++ % 2 ? 0.052 : -0.052) : 0;
+      const point = path.getPoint(t).addScaledVector(direction, offset);
+      const q = new T.Quaternion().setFromUnitVectors(
+        new T.Vector3(0, isBand ? 0 : 1, isBand ? 1 : 0),
+        direction,
+      );
+      socket.updateMatrix();
+      const transform = socket.matrix
+        .clone()
+        .invert()
+        .multiply(new T.Matrix4().compose(point, q, new T.Vector3(1, 1, 1)));
+      const old = socket.geometry;
+      socket.geometry = b.geometry(
+        `s85-routed-socket:${air.name}:${t}:${isBand ? band : 0}`,
+        () => old.clone().applyMatrix4(transform),
+      );
+    }
+  }
   const d = new DetailBatch(
     b,
     b.root,
     "other",
     `intake bellows bank ${bank + 1}`,
   );
-  const path = (air.geometry as T.TubeGeometry).parameters.path;
   air.geometry.dispose();
   air.geometry = new S85BellowsGeometry(path);
   for (let i = 0; i < 2; i++) {
