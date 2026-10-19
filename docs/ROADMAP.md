@@ -1,12 +1,12 @@
 # Prioritized continuation roadmap
 
-Planning19October2026, not a completion claim. Current user request is documentation/migration only: **no feature work or automatic merging during this handoff**.
+Planning19October2026, not full-remaster acceptance. Latest user instruction explicitly authorizes completing/merging PR29 for a complete transfer of saved work; the initial docs-only no-merge restriction is historical. No new features/publication are part of transfer finalization.
 
 ## P0 — transfer safely
 
 1. Read `AGENTS.md`, `AI_HANDOFF.md`, `PROGRESS.md`, `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `KNOWN_ISSUES.md`, `USER_FEEDBACK.md`, then relevant dated reports in `AI_CONTEXT.md`.
-2. Fetch and inspect main, documentation branch and open PR29; preserve all worktrees/local artifacts. Assign one coordinator for contract changes/integration and disjoint worktrees per agent.
-3. Have the new team/user decide integration of docs and PR29. Main remains2da898a at migration; do not assume either branch merged.
+2. Fetch current main and verify PR30/PR29 ancestry; preserve all worktrees/local artifacts. Assign one coordinator for contract changes/integration and disjoint worktrees per agent.
+3. Start from the integrated delivery, not original main2da898a or the earlier docs-only branch. Check Git/PR for final merge SHA; do not reimplement or duplicate already delivered work.
 
 ## P1 — finish original S85 acceptance
 

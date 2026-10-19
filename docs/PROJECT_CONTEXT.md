@@ -1,6 +1,6 @@
 # ENGINE FAILURE LAB — project context
 
-Handoff snapshot: **19 October 2026**. Evidence labels used throughout this package:
+Handoff snapshot: **19 October 2026**. Delivery follow-up: the user explicitly authorized completing/merging PR29 after documentation PR30 landed. This revision includes both code and context; original open-PR/no-merge statements below are historical where superseded by that instruction. Evidence labels used throughout this package:
 
 - **Verified repository fact:** inspected code, configuration or Git state.
 - **Observed execution:** commands/browser checks executed in the available Codex session; tied to the stated commit.
@@ -67,7 +67,7 @@ Simulation, damage, interactive controls, saves and replays must survive the rec
 | Later identity/surface passes | S85 procedural revoice/close camera; corrected Audi roof ribs and shared materials | `docs/s85-identity-remaster.md`, `docs/engine-surface-quality.md` |
 | PR22 | S85 collector/block forms and ten throttle linkages; real-recording manifest/player infrastructure | `docs/s85-full-remaster.md` and approved Oct18 spec |
 | PR23–28 | Return headers, bored rear adapter, rear assembly/clutch, bank reliefs, near-engine catalysts/probes and moving exhaust/bellows | Individual `docs/s85-exhaust-reconstruction.md`, `s85-rear-assembly.md`, `s85-bank-rear.md`, `s85-close-catalysts.md`, `s85-exhaust-motion.md` |
-| PR29, **open** | Black hollow coil covers, concealed loom, moved/hollow supported bench filters and rounded ducts | Commit7a39a5b; PR branch contains `docs/s85-ignition-covers.md` |
+| PR29 delivery | Black hollow coil covers, concealed loom, moved/hollow supported bench filters and rounded ducts | Implementation7a39a5b plus integration notes; `docs/s85-ignition-covers.md` |
 
 `docs/s85-remaster-acceptance.md` tracks the original acceptance criteria. Its older acquisition language is qualified by later user instructions; do not treat it as mandatory purchase approval. Older test totals are historical, not current.
 
@@ -75,4 +75,4 @@ Simulation, damage, interactive controls, saves and replays must survive the rec
 
 This handoff uses the repository inventory, critical source/configuration reads, Git history/worktree status, existing reports/plans, visible user messages and retained Codex session summaries/tool evidence. It is **not** an exhaustive line-by-line code audit or a review of every past chat. Earlier raw conversation turns and other tasks' complete transcripts were not retrieved. User intent inferred from old `AI_CONTEXT.md` is identified as historical record; direct approvals available here include autonomous S85 reconstruction/spec execution, no existing licensed recordings, declined vendor email, and continued work without problematic assets.
 
-The latest user request replaces feature work with this migration. Preserve useful old records; do not silently promote them to verified current facts. Unknowns are listed in `KNOWN_ISSUES.md` and `AI_HANDOFF.md`.
+The latest user request is to finish PR29 integration so the saved project transfers completely. It supersedes the original no-merge migration restriction specifically for this PR. Preserve useful old records; do not silently promote them to verified current facts. Unknowns are listed in `KNOWN_ISSUES.md` and `AI_HANDOFF.md`. Complete transfer does not mean original full-remaster visual/audio acceptance has been proved.

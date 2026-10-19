@@ -6,18 +6,18 @@ Snapshot19October2026. Separate observed defects from unproven acceptance; do no
 
 | Item | Evidence/status | Next action |
 | --- | --- | --- |
-| S85 visual fidelity | User repeatedly rejected quality; authored geometry is not factory CAD. Main through PR28 plus open PR29 improve bounded regions; whole assembly not accepted | Compare matched real-photo views and operating states; correct concrete discrepancies |
+| S85 visual fidelity | User repeatedly rejected quality; authored geometry is not factory CAD. Stages through PR29 improve bounded regions; whole assembly not accepted | Compare matched real-photo views and operating states; correct concrete discrepancies |
 | Authentic S85 sound absent | Verified `approvedS85Recordings=undefined`. Procedural revoice and recording mixer are not real recordings | Obtain usable proven S85 sources with rights and role/RPM/load coverage, or explicitly retain this limitation |
 | Whole-model clearance | Changed regions have exact tests/review; no proof every mesh clears every other mesh under all damage/animation states | Inspect assembled and explicitly isolated views, full720° and vibration, finite geometry rather than bounding boxes alone |
-| PR29 not in main | Verified open/pushed7a39a5b; main2da898a lacks new coil covers/filter correction | Review/integrate separately after migration policy permits; do not duplicate/reimplement |
+| Integration baseline | This delivery combines PR29 code with PR30 handoff after explicit user authorization | Fetch current main and verify both PRs; do not use the original docs-only branch as the latest application |
 
-## Concrete defects addressed on PR29 but still absent from main
+## Concrete defects addressed by the PR29 delivery
 
-- Black five-lobed coil covers missing from main silhouette.
+- Previously missing black five-lobed coil covers are included in this delivery.
 - Old filter boxes intersect first coils (pre-cover exact directed crossings102/68); PR29 relocates them to supported bench cradles.
 - Solid filter top/box had no actual outlet passage; PR29 uses hollow bin and real circular lid hole.
 - Concealed coil loom clearance/side mirroring adjusted with the covers. Review caught early cover/intake/oil-filler/carrier intersections and those were fixed before commit.
-- Windows Vite watcher exited with EBUSY on extracted reference files under generated artifacts; PR29 excludes artifacts from watching. Main lacks that guard.
+- Windows Vite watcher exited with EBUSY on extracted reference files under generated artifacts; this delivery excludes artifacts from watching.
 
 ## Model and physics limits
 

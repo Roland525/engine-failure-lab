@@ -26,7 +26,7 @@
 - [x] Check topology, all five surface lobes, internal clearance, attachments, X-Ray and damage/rewind.
 - [x] Inspect runtime full/isolated five sides, close both banks, cover damage, controls and resource stability.
 - [x] Run full tests/typecheck/harness/build and independent final review (671/671; harness7/7; no significant findings).
-- [ ] Commit, private PR and integrate verified tree into main.
+- [x] Commit and private PR29; integration was explicitly requested by the user. Final main inclusion is authoritative in the PR29/Git merge record, rather than this pre-merge checklist.
 
 Ruling: Ignore generated `artifacts/` in the development watcher. On two reference acquisitions Vite exited with Windows EBUSY while trying to watch an extracted photograph. These ignored research/test files are not source dependencies; excluding them keeps the development server alive without altering rendering or production assets.
 
