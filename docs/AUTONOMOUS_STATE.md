@@ -125,8 +125,8 @@ Use these labels consistently. They are not interchangeable.
 | Watchdog / health tasks              | `VERIFIED`                                             | `EngineLab-Watchdog` 5 min, `EngineLab-HealthCheck` 15 min, `EngineLab-DailyReport` 08:00 — all `LastTaskResult=0` |
 | Watchdog recovery                    | `VERIFIED`                                             | `watchdog.json` recovery history: 3 recoveries, each `verifiedHealthy: true`; last `2026-10-19T19:33:46Z` (`origin-and-tunnel-down`) |
 | Watchdog circuit breaker             | `CONFIGURED BUT NOT TESTED`                            | `consecutiveFailures: 0`, `quarantineUntilUtc: null`; the 3-failure/3-per-hour threshold path is configured but never triggered |
-| Node 24 pin                          | `VERIFIED` locally / `CONFIGURED BUT NOT TESTED` in CI | `.nvmrc` `24.15.0`; `package.json` `engines` `>=24.15.0 <25`; `npm ci` passed locally; hosted CI not run               |
-| Hosted CI workflow                   | `CONFIGURED BUT NOT TESTED`                            | `.github/workflows/ci.yml` commit `55bf4d2`; not pushed, no GitHub run                                             |
+| Node 24 pin (branch-local)             | `VERIFIED` locally / `CONFIGURED BUT NOT TESTED` in CI | `.nvmrc` `24.15.0` and `package.json` `engines` `>=24.15.0 <25` come from commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; `npm ci` passed locally; hosted CI not run |
+| Hosted CI workflow (branch-local)      | `CONFIGURED BUT NOT TESTED`                            | `.github/workflows/ci.yml` commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; not pushed, no GitHub run; the `gh` auth blocker prevents the first hosted run |
 | Browser/WebGL smoke                  | `VERIFIED` for PR29 cover scope                        | W5 coil-cover smoke exit 0, real Chrome/WebGL; not whole-product acceptance                                        |
 | Supervisor automation                | `VERIFIED` as scheduled                                | Automation enabled, RRULE 20 min, `Europe/Moscow`; **no run has executed yet** (monitoring-only, `dispatchEnabled: false`) |
 | Supervisor live state file           | `VERIFIED`                                             | `state\supervisor.json` exists, schemaVersion 1, updated `2026-10-19T19:40:00Z`                                    |
@@ -139,6 +139,48 @@ Use these labels consistently. They are not interchangeable.
 | Authentic S85 audio                  | `NOT IMPLEMENTED`                                      | `approvedS85Recordings` is `undefined`; current sound is procedural                                                |
 | Whole-model clearance                | `NOT IMPLEMENTED` / unproven                           | Bounded tests exist; no proof for every mesh under all damage/animation states                                     |
 | Target-hardware FPS                  | `NOT IMPLEMENTED` / not measured                       | Render counts are not frame-time acceptance                                                                        |
+
+## Branch-local files that are NOT on `origin/main`
+
+The following exist **only on the W4 branch**
+`codex/w4-integration-tooling-v2-20261019` (and its legacy predecessor
+`codex/w4-integration-tooling-20261019`), in commit `55bf4d2`. They are **absent
+from `origin/main` (`8485d8b`)** and must never be reported as present on `main`.
+
+| File / field                       | Introduced by | On `origin/main` (`8485d8b`)? | Label |
+| ---------------------------------- | ------------- | ---------------------------- | ----- |
+| `.github/workflows/ci.yml`         | `55bf4d2`     | **No** — no `.github/` directory exists there at all | `CONFIGURED BUT NOT TESTED` |
+| `.nvmrc`                           | `55bf4d2`     | **No** — path does not exist in the tree | `CONFIGURED BUT NOT TESTED` |
+| `package.json` → `engines`         | `55bf4d2`     | **No** — `git show origin/main:package.json` has no `engines` field | `CONFIGURED BUT NOT TESTED` |
+| `docs/AI_TEAM.md`, `docs/AUTONOMOUS_*.md`, `docs/DECISIONS.md`, `docs/QUALITY_GATES.md`, `docs/DEPLOYMENT.md`, `docs/autonomy/**` | `849625f` | **No** | checkpoint documents, branch-local until merged |
+
+Verified on 19 October 2026:
+
+```text
+git ls-tree --name-only origin/main          -> no .github, no .nvmrc
+git ls-tree -r --name-only origin/main -- .github/   -> empty
+git cat-file -e origin/main:.nvmrc          -> "exists on disk, but not in 'origin/main'"
+git show origin/main:package.json | grep engines    -> no match
+git merge-base --is-ancestor 55bf4d2 origin/main     -> exit 1 (not an ancestor)
+git branch -a --contains 55bf4d2             -> only the two W4 branches
+```
+
+Consequences to keep explicit:
+
+- The hosted CI gate **does not exist on `main`**. It can only ever be a
+  branch-local capability until the branch is merged.
+- On `main` the Node 24 requirement is **not enforced by the manifest** — `npm ci`
+  there is not constrained by `engines`. The requirement remains real (Vitest 5
+  needs Node 22.12+/24.x; Vite 7 needs 20.19+ or 22.12+), but on `main` it is
+  convention rather than configuration.
+- **The GitHub authentication blocker prevents the first hosted run.** `gh`
+  2.102.0 is installed and on PATH, but `gh auth status` exits 1 (not logged into
+  any GitHub host). Until the owner runs
+  `gh auth login --hostname github.com --git-protocol https --web`, the branch
+  cannot be pushed, the workflow file cannot reach GitHub, and the hosted gate
+  cannot execute even once. Its first run must be observed after that push.
+- The same blocker is why the W4 CI commit and the W6 `ops/**` commit are local
+  only, and why no PR is open from this wave.
 
 ## Concurrency limits in force
 
@@ -172,13 +214,16 @@ free-provider quota.
 The older handoff docs were written before this wave's CI/tooling and independent
 gate. Do not treat these statements as current:
 
-- `docs/AI_HANDOFF.md` records Node `24.18.0` and earlier baselines. The repository
-  now pins `.nvmrc` to `24.15.0`; the verified integration base is `8485d8b`.
+- `docs/AI_HANDOFF.md` records Node `24.18.0` and earlier baselines. The W4 branch
+  pins `.nvmrc` to `24.15.0`; the verified integration base is `8485d8b`.
 - `docs/PROGRESS.md` still describes PR29 integration as something to confirm from
   Git and lists `671/671` at `7a39a5b`. PR29 is merged at `8485d8b`, and W5 verified
   `671/671` on that exact merge base.
 - `docs/ARCHITECTURE.md` says there is no repository engines pin or CI definition.
-  W4 added `.nvmrc`, `package.json` `engines`, and `.github/workflows/ci.yml`.
+  That statement is **still true on `origin/main` (`8485d8b`)**. W4 added
+  `.nvmrc`, `package.json` `engines`, and `.github/workflows/ci.yml` on its
+  **branch only** (commit `55bf4d2`), and they are not on `main` — see
+  "Branch-local files that are NOT on `origin/main`" above.
 - `docs/KNOWN_ISSUES.md` says public tunnel health/production contents were not
   verified. W5 and W6 did verify HTTP 200/title/fresh assets; deployment automation
   and reboot recovery remain unverified.

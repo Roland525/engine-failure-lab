@@ -83,9 +83,11 @@ before assigning a new directory; do not edit another session's checkout.
 | `enginedurability-20` | W6 — DevOps & Reliability             | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-20`                   | `codex/w6-devops-v2-20261019`            | `5171978`          | Onboarding done, idle          |
 
 `enginedurability-18` (W4) is the only V2 branch ahead of `origin/main`: it carries
-`55bf4d2` (Node 24 pin + hosted CI) and `849625f` (autonomy docs).
-`enginedurability-20` (W6) carries `5171978` (`ops/` watchdog, health check and
-deployment tooling). Neither is pushed.
+`55bf4d2` (Node 24 pin + hosted CI) and `849625f` (autonomy docs). **Both commits
+are branch-local** — `.github/workflows/ci.yml`, `.nvmrc` and the `package.json`
+`engines` block exist on this branch only and are **absent from `origin/main`
+(`8485d8b`)**. `enginedurability-20` (W6) carries `5171978` (`ops/` watchdog,
+health check and deployment tooling), also local only. None of these is pushed.
 
 The human checkout is `C:\Users\super\Desktop\enginedurability` on `main` at
 `8485d8b`, clean. It is the production checkout, not a feature worktree.

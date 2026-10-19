@@ -18,7 +18,7 @@ Team and ownership live in `docs/AI_TEAM.md`; the current facts live in
 | Unit/model/geometry suite | `npm test -- --no-file-parallelism`         | W5 independent gate | All Vitest files pass sequentially on a frozen head              |
 | Scenario harness          | `npm run harness`                           | W5 independent gate | The 7 generic/I4 scenarios pass; **not** S85/Audi acceptance     |
 | Production bundle         | `npm run build`                             | each worker / W5    | Typecheck plus Vite production build succeeds                    |
-| Hosted CI                 | `.github/workflows/ci.yml`                  | W4 / coordinator    | Non-browser gates on GitHub-hosted Ubuntu with Node 24           |
+| Hosted CI (branch-local) | `.github/workflows/ci.yml`                  | W4 / coordinator    | Non-browser gates on GitHub-hosted Ubuntu with Node 24 — **file exists only on the W4 branch, not on `origin/main`** |
 | Browser/WebGL/visual      | relevant `scripts/*-smoke.mjs`              | W5                  | Real rendered behavior, only when the script matches the feature |
 | Authentic S85 audio       | human listening + rights-cleared recordings | user/owner          | Acceptance of sound identity; not covered by PCM tests           |
 
@@ -124,19 +124,40 @@ work, not a passing result.
 
 ## Hosted CI scope
 
-`.github/workflows/ci.yml` runs on `push` and `pull_request` to `main`:
+> **Branch-local — not present on `main`.**
+> `.github/workflows/ci.yml`, `.nvmrc` and the `package.json` `engines` block exist
+> **only** on the W4 branches, in commit `55bf4d2`. They are **not** on `origin/main`
+> (`8485d8b`) and must never be described as if they were. Verified on 19 October
+> 2026: `git ls-tree origin/main` shows no `.github/` directory and no `.nvmrc`,
+> and `git show origin/main:package.json` contains no `engines` field.
+> `git merge-base --is-ancestor 55bf4d2 origin/main` exits non-zero; the only
+> branches containing `55bf4d2` are `codex/w4-integration-tooling-20261019` and
+> `codex/w4-integration-tooling-v2-20261019`.
+> Consequence: on `main` the Node 24 requirement is **not enforced by the
+> manifest** — `npm ci` there is not constrained by `engines`. The requirement is
+> still real (Vitest 5 needs Node 22.12+/24.x, Vite 7 needs 20.19+ or 22.12+),
+> but on `main` it is convention, not configuration.
+
+On the W4 branch, `.github/workflows/ci.yml` runs on `push` and `pull_request` to
+`main`:
 
 ```text
 checkout -> setup-node (.nvmrc) -> npm ci -> typecheck -> test -> harness -> build
 ```
 
 - Node is pinned by `.nvmrc` to `24.15.0`; `package.json` declares
-  `>=24.15.0 <25`.
+  `>=24.15.0 <25`. **Both are branch-local additions from `55bf4d2`.**
 - The workflow uses standard GitHub actions, `contents: read`, and no secrets.
 - Browser, WebGL, Playwright, screenshot, and GPU checks are intentionally absent.
 - The workflow is **CONFIGURED BUT NOT TESTED** on GitHub. It exists only as an
   unpushed local commit (`55bf4d2`); it has never run on a GitHub runner, and it
   cannot until the GitHub authentication blocker is cleared.
+- **The GitHub authentication blocker prevents the first hosted run.** `gh` 2.102.0
+  is installed and on PATH, but `gh auth status` exits 1 ("not logged into any
+  GitHub hosts"). Until the owner runs
+  `gh auth login --hostname github.com --git-protocol https --web`, the branch
+  cannot be pushed, no workflow file can reach GitHub, and the hosted CI gate
+  cannot execute even once. Its first run must be observed after the push.
 - Hosted CI is a non-browser gate only; it never authorizes a merge or replaces W5.
 
 ## Evidence labels
