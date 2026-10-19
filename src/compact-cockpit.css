@@ -1196,9 +1196,26 @@
   }
 }
 
-/* 701-760 px keeps the wide short deck, whose action group did not fit its
-   column and pushed the speed select off screen at 720x400. */
-@media (min-width: 701px) and (max-width: 760px) and (max-height: 540px) {
+/* 701-780 px keeps the wide short deck, whose action group did not fit its
+   column and pushed the speed select off screen at 720x400.
+
+   The wide deck template from the 701-1120 px block needs 228 + 90 + 132 +
+   124 + 132 = 746 px plus 4 x 10 px gaps, while this band only has
+   720 - 28 px of deck padding-free width. Every width from 701 to 773 px
+   therefore overflowed the viewport: the action column and the speed select
+   ended up 51 px past the right edge at 720x400.
+
+   Re-fit the five columns to what they actually need in the short band:
+   the cluster needs its two 90 px dials (2 x 90 + 6), the ignition key 56,
+   the shifter 102 and the pedals 2 x 52 + 7, so the columns drop to
+   186 / 66 / 102 / 111 and the gaps to 6 px. The action column keeps its
+   132 px minimum and still receives the free space. */
+@media (min-width: 701px) and (max-width: 780px) and (max-height: 540px) {
+  .cockpit-row {
+    grid-template-columns:
+      minmax(186px, 1.4fr) 66px 102px 111px minmax(132px, 0.8fr);
+    gap: 6px;
+  }
   .cockpit-actions > div {
     min-width: 0;
   }
