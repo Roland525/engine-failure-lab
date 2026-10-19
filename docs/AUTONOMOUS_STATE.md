@@ -314,10 +314,72 @@ Consequences to keep explicit:
 | Switching constraint | AO cannot change a live session's model. A model change requires a **replacement session**; the old session is terminated only after the replacement is verified. |
 
 Codex expert: `gpt-6.1-sol`, effort `high`, `codex-cli 0.163.0`, ChatGPT auth with no
-API billing. Budget **2 invocations per rolling 24 h** (1 used at this checkpoint),
-max 1 concurrent session. Escalation only after 3 failed free-model attempts or a
-genuinely hard architectural/simulation/Three.js problem — never to bypass a
-free-provider quota.
+API billing. **The CTO is an on-demand expert, never a permanent worker** — see
+the section below and `docs/AUTONOMOUS_OPERATIONS.md` §10.
+
+## CTO budget, stall detection and the emergency path
+
+Owner decision, 2026-10-20. Procedure: `docs/AUTONOMOUS_OPERATIONS.md` §10.
+
+| Setting | Value |
+| ------- | ----- |
+| CTO identity | `GPT-6.1-Sol High` on the Codex CLI — **CTO / Strategic Technical Architect**, on demand only |
+| Total budget | **4 invocations per rolling 24 h** |
+| Strategy slice | up to **3** — strategy, architecture, hard problems, unblocking a stall |
+| Recovery reserve | **1 reserved** for critical recovery; not available for strategy work |
+| Concurrency | max **1** Codex session at a time |
+| Counter | one deterministic counter; **the history of already-used invocations is never reset**, including across a supervisor restart |
+| Real limits | never bypass the real ChatGPT Plus limits, never a paid API |
+
+**Counter state at this checkpoint.** The live state file already carries the new
+budget: `codex.budgetPerRolling24h: 4`, `codex.strategyBudget: 3`,
+`codex.emergencyReserve: 1`, and the `codex.role` string naming the CTO. The
+invocation history is preserved — `codex.usedInCurrent24h: 1` with the original
+`codex.lastInvocations[]` entry from the configuration-era probe, not reset.
+
+**Two strings inside the live file are still stale and are owned by the
+supervisor/W6, not by this document:** `codex.escalationGate` still says
+"hard-limited to 2 invocations per rolling 24h", and `codex.escalationPolicy`
+still repeats the earlier escalation criteria. `codex.escalationMechanism` also
+records that `ops\codex-escalate.ps1` is being extended by W6 with
+`-Mode strategy|emergency`, `-StatusOnly`, the per-mode budgets and refusal
+codes. The live file wins on any disagreement; the authoritative wording of the
+policy is `docs/AUTONOMOUS_OPERATIONS.md` §10.
+
+### Stall-detection settings
+
+| Setting | Value |
+| ------- | ----- |
+| Trigger | an active task shows **no substantial progress for more than 4 hours** |
+| Objective progress | fixing confirmed game defects; real improvements to physics/graphics/audio/mechanics; completing functionality that matches the requirements; removing visual defects; passing meaningful acceptance criteria |
+| **Not** evidence of progress | commit counts, message counts, new test counts, hours worked |
+| Procedure | (a) is objectively long useful work running → (b) results and repeated failed attempts → (c) concrete cause → (d) ordinary remedies → (e) call Sol within budget with goal, files, attempt history, errors, constraints → (f) get a concrete plan → (g) distribute tasks across W1–W6 → (h) verify real improvements |
+| No-repeat rule | no second call on the same problem until the team has tried the advice and **new substantial data** exists |
+| Independence | one stuck task must not stop independent tasks |
+
+### Strategic-participation limit
+
+A planned strategic audit: **at most once per 24 h**, and only with a
+substantive reason (a significant architectural change, complex physics/damage
+work, repeated regressions, drift from the owner's requirements, the team ceasing
+to make real progress, or enough accumulated substantial change for an
+independent assessment).
+
+**Exception:** a genuine stall gets a **stall diagnosis** instead of waiting for
+the next audit slot — the team must not thrash for a day because the audit
+window has not opened.
+
+### Emergency path
+
+cause → existing watchdog / supervisor / W6 → after **three meaningful failed
+attempts**, hand to Sol High within the overall budget → verify the fix and
+resume → if unresolved, preserve state, mark the task **`BLOCKED`** and continue
+independent tasks → if a model hit its limit, use a verified free fallback or
+wait for access to return → **never infinite repair/restart loops**.
+
+`ops\supervisor-tick.ps1`, the Windows Task Scheduler and the watchdog must be
+able to continue the work **after the MAIN AI session ends or crashes**; a live
+MAIN session alone is not an acceptable dependency.
 
 ## Known documentation drift
 
