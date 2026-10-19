@@ -1,0 +1,238 @@
+<#
+    Shared helpers for ops/deploy.ps1 and ops/rollback.ps1.
+
+    Everything that touches the live `dist/` directory lives here once, so
+    deploy and rollback cannot drift apart. The helpers are pure functions plus
+    the directory-switch primitives; orchestration, exit codes and state
+    transitions stay in the calling script.
+
+    The live directory is the one served by the existing http-server origin on
+    127.0.0.1:4173. Switching is done by renaming sibling directories on the
+    same volume (the closest thing to an atomic switch on Windows). No helper
+    starts, restarts or creates a Cloudflare tunnel.
+#>
+
+function New-DeployFailure {
+    param([string]$Message)
+    return [System.InvalidOperationException]::new($Message)
+}
+
+function Test-SiteTitle {
+    <# Returns @{ok; statusCode; titleMatch; error} for one HTTP probe. #>
+    param([string]$Url, [int]$TimeoutSec, [string]$ExpectedTitle)
+
+    $result = [ordered]@{ ok = $false; url = $Url; statusCode = $null; titleMatch = $false; error = $null }
+    try {
+        $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSec
+        $result.statusCode = [int]$response.StatusCode
+        $result.titleMatch = ($response.Content -match [regex]::Escape($ExpectedTitle))
+        $result.ok = ($result.statusCode -eq 200 -and $result.titleMatch)
+    } catch {
+        if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+            $result.statusCode = [int]$_.Exception.Response.StatusCode
+        }
+        $result.error = $_.Exception.Message
+    }
+    return $result
+}
+
+function Wait-ForPublicSite {
+    param([string]$Url, [string]$ExpectedTitle, [int]$Attempts, [int]$TimeoutSec)
+
+    $last = $null
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        $last = Test-SiteTitle -Url $Url -TimeoutSec $TimeoutSec -ExpectedTitle $ExpectedTitle
+        if ($last.ok) { return $last }
+        Start-Sleep -Seconds 3
+    }
+    return $last
+}
+
+function Test-LocalOrigin {
+    param([int]$LocalPort, [string]$ExpectedTitle)
+
+    $listener = Get-NetTCPConnection -State Listen -LocalPort $LocalPort -ErrorAction SilentlyContinue
+    if (!$listener) {
+        return [ordered]@{ ok = $false; listener = $false; statusCode = $null; titleMatch = $false; error = "no listener on port $LocalPort" }
+    }
+    $check = Test-SiteTitle -Url "http://127.0.0.1:$LocalPort/" -TimeoutSec 8 -ExpectedTitle $ExpectedTitle
+    $check.listener = $true
+    return $check
+}
+
+function Test-ReleaseDir {
+    <#
+        Validates a release directory: index.html exists, carries the expected
+        title, every relative asset referenced by the HTML exists, and the
+        release holds more than a trivial number of files.
+    #>
+    param([string]$Path, [string]$ExpectedTitle)
+
+    $result = [ordered]@{ ok = $false; path = $Path; fileCount = 0; referenced = 0; missing = @(); errors = @() }
+    if (!$Path -or !(Test-Path -LiteralPath $Path)) { $result.errors += "release directory missing: $Path"; return $result }
+    $indexPath = Join-Path $Path 'index.html'
+    if (!(Test-Path -LiteralPath $indexPath)) { $result.errors += 'index.html missing'; return $result }
+    $html = Get-Content -LiteralPath $indexPath -Raw
+    if ($html -notmatch [regex]::Escape($ExpectedTitle)) { $result.errors += 'index.html title mismatch' }
+    $result.fileCount = @(Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue).Count
+    if ($result.fileCount -lt 3) { $result.errors += "release has only $($result.fileCount) file(s)" }
+    $refs = @([regex]::Matches($html, '(?:src|href)="(\./[^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+    $result.referenced = $refs.Count
+    if ($refs.Count -lt 1) { $result.errors += 'index.html references no local assets' }
+    foreach ($reference in $refs) {
+        $relative = $reference.Substring(2) -replace '/', '\'
+        if (!(Test-Path -LiteralPath (Join-Path $Path $relative))) { $result.missing += $reference }
+    }
+    if ($result.missing.Count -gt 0) { $result.errors += "missing referenced asset(s): $($result.missing -join ', ')" }
+    $result.ok = ($result.errors.Count -eq 0)
+    return $result
+}
+
+function Copy-Release {
+    param([string]$Source, [string]$Destination)
+
+    if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
+    $parent = Split-Path -Parent $Destination
+    if ($parent) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    Copy-Item -LiteralPath $Source -Destination $Destination -Recurse -Force
+}
+
+function Invoke-DistSwitch {
+    <#
+        Live directory switch on one volume:
+            dist      -> dist.live-backup-<stamp>   (live content parked)
+            dist.next -> dist                       (staged release goes live)
+        Returns the parked backup path so the caller can restore or delete it.
+        Throws with the exact OS message when a rename is refused.
+    #>
+    param([string]$Repo, [string]$Stage, [string]$Live, [string]$Stamp)
+
+    if (!(Test-Path -LiteralPath $Stage)) { throw (New-DeployFailure "staged directory missing: $Stage") }
+    $backup = Join-Path $Repo "dist.live-backup-$Stamp"
+    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+    $parked = $false
+    if (Test-Path -LiteralPath $Live) {
+        try {
+            Rename-Item -LiteralPath $Live -NewName (Split-Path -Leaf $backup) -ErrorAction Stop
+            $parked = $true
+        } catch {
+            throw (New-DeployFailure "could not park the live dist directory: $($_.Exception.Message)")
+        }
+    }
+    try {
+        Rename-Item -LiteralPath $Stage -NewName (Split-Path -Leaf $Live) -ErrorAction Stop
+    } catch {
+        $errorText = $_.Exception.Message
+        if ($parked) {
+            try { Rename-Item -LiteralPath $backup -NewName (Split-Path -Leaf $Live) -ErrorAction Stop } catch { }
+        }
+        throw (New-DeployFailure "could not promote the staged release: $errorText")
+    }
+    return $backup
+}
+
+function Restore-DistBackup {
+    <#
+        Puts a parked live directory back in place. The failed attempt is parked
+        as dist.failed-<stamp> only for the duration of the rename and then
+        removed: its content is already archived under releases\, and the
+        checkout must be left clean.
+    #>
+    param([string]$Repo, [string]$Live, [string]$Backup, [string]$Stamp)
+
+    if (!(Test-Path -LiteralPath $Backup)) { throw (New-DeployFailure "no backup to restore from: $Backup") }
+    $failed = $null
+    if (Test-Path -LiteralPath $Live) {
+        $failed = Join-Path $Repo "dist.failed-$Stamp"
+        if (Test-Path -LiteralPath $failed) { Remove-Item -LiteralPath $failed -Recurse -Force }
+        Rename-Item -LiteralPath $Live -NewName (Split-Path -Leaf $failed) -ErrorAction Stop
+    }
+    Rename-Item -LiteralPath $Backup -NewName (Split-Path -Leaf $Live) -ErrorAction Stop
+    if ($failed -and (Test-Path -LiteralPath $failed)) {
+        try { Remove-Item -LiteralPath $failed -Recurse -Force } catch { }
+    }
+    return $failed
+}
+
+function Write-DeployLog {
+    param([string]$LogPath, [hashtable]$Event)
+
+    $directory = Split-Path -Parent $LogPath
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    $Event['timestampUtc'] = (Get-Date).ToUniversalTime().ToString('o')
+    $Event['host'] = $env:COMPUTERNAME
+    Add-Content -LiteralPath $LogPath -Value ($Event | ConvertTo-Json -Depth 6 -Compress) -Encoding UTF8
+}
+
+function New-DefaultDeployState {
+    return [ordered]@{
+        schema               = 1
+        status               = 'unknown'
+        deployedCommit       = $null
+        deployedAtUtc        = $null
+        releasePath          = $null
+        previousReleasePath  = $null
+        previousCommit       = $null
+        previousReleaseAtUtc = $null
+        lastAction           = $null
+        history              = @()
+    }
+}
+
+function Read-DeployState {
+    param([string]$StatePath)
+
+    if (!(Test-Path -LiteralPath $StatePath)) { return New-DefaultDeployState }
+    try {
+        $raw = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+        return [ordered]@{
+            schema               = 1
+            status               = $raw.status
+            deployedCommit       = $raw.deployedCommit
+            deployedAtUtc        = $raw.deployedAtUtc
+            releasePath          = $raw.releasePath
+            previousReleasePath  = $raw.previousReleasePath
+            previousCommit       = $raw.previousCommit
+            previousReleaseAtUtc = $raw.previousReleaseAtUtc
+            lastAction           = $raw.lastAction
+            history              = @($raw.history)
+        }
+    } catch {
+        return New-DefaultDeployState
+    }
+}
+
+function Save-DeployState {
+    param($State, [string]$StatePath, [string]$Action)
+
+    $directory = Split-Path -Parent $StatePath
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    $State.lastAction = $Action
+    $State.history = @(@($State.history) + @([ordered]@{
+                action              = $Action
+                atUtc               = (Get-Date).ToUniversalTime().ToString('o')
+                commit              = $State.deployedCommit
+                releasePath         = $State.releasePath
+                previousReleasePath = $State.previousReleasePath
+                status              = $State.status
+            }) | Select-Object -Last 25)
+    $tmp = "$StatePath.tmp"
+    Set-Content -LiteralPath $tmp -Value ($State | ConvertTo-Json -Depth 6) -Encoding UTF8
+    Move-Item -LiteralPath $tmp -Destination $StatePath -Force
+}
+
+function Invoke-Git {
+    param([string]$RepoPath, [string[]]$GitArgs)
+
+    # Git writes progress ("Preparing worktree...") to stderr; keep the caller's
+    # ErrorActionPreference out of it and judge success by the exit code only.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & git -C $RepoPath @GitArgs 2>&1
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($LASTEXITCODE -ne 0) { throw (New-DeployFailure "git $($GitArgs -join ' ') failed ($LASTEXITCODE): $output") }
+    return $output
+}
