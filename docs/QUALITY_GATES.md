@@ -106,6 +106,10 @@ it. If it is not run, say so; do not imply it passed.
 - For UI: verify desktop and phone widths, including short landscape. Controls must
   remain usable and must not cover the engine view or instrument cluster.
 - Source edits or HMR during a capture invalidate the frozen-head result.
+- Browser acceptance runs **only on a frozen change**: commit the change and
+  confirm the worktree is clean before capturing.
+- **One browser test at a time.** Never run a browser/WebGL acceptance test
+  concurrently with another browser capture or with the full sequential suite.
 
 ## Recovering preserved pilot work
 
@@ -114,9 +118,9 @@ redoing a preserved task, the owner recovers the saved material:
 
 | Task  | Owner | Preserved material                                                                              |
 | ----- | ----- | ---------------------------------------------------------------------------------------------- |
-| `W1-T2` | W1 (`enginedurability-15`) | untracked `scripts/s85-valvetrain-smoke.mjs` on `codex/w1-s85-visual-20261019`; the tracked-file patch is 0 bytes because there were no tracked modifications |
+| `W1-T2` | W1 (`enginedurability-15`) | **fresh implementation task** after START on `codex/w1-s85-visual-v2-20261019` — the predecessor was interrupted before applying anything, so the legacy branch `codex/w1-s85-visual-20261019` has only the untracked `scripts/s85-valvetrain-smoke.mjs` (tracked-file patch is 0 bytes). Any new smoke script goes through **W5 review** |
 | `W2-T3` | W2 (`enginedurability-16`) | restore-and-finish on `codex/w2-physics-audio-v2-20261019` after START, from legacy `codex/w2-physics-audio-20261019`; patches `checkpoint/W2-prev-replay-audio.patch` (12 616 B, tracked changes to `src/audio/engine-audio.ts` **and** `tests/audio.test.ts`) and `checkpoint/W2-prev-audio-replay-test.patch` (8 948 B, new `tests/audio-replay.test.ts`). `tests/audio.test.ts` is a **W5-owned shared file** — coordinate before editing it |
-| `W3-U1` | W3 (`enginedurability-17`) | modified `src/compact-cockpit.css`, `src/laboratory.css` on `codex/w3-ui-20261019`; patch `checkpoint/W3-uncommitted.patch` (18 878 B) |
+| `W3-U1` | W3 (`enginedurability-17`) | restore-and-finish on `codex/w3-ui-v2-20261019` after START, from legacy `codex/w3-ui-20261019`; `src/compact-cockpit.css` +331/−1, `src/laboratory.css` +10/−8; patch `checkpoint/W3-uncommitted.patch` (18 878 B). Browser acceptance **only on a frozen change**, **one browser test at a time**; viewport additions to `scripts/compact-cockpit-smoke.mjs` are **W5-owned** |
 
 Backups: `C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\`.
 Recovered code still has to pass the full gate — a recovered patch is unverified

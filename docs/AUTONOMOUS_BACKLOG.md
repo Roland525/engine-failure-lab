@@ -14,6 +14,12 @@ backups. It adds no new gameplay systems.
 executes until the product owner sends **START**. The supervisor automation may run
 in monitoring-only mode meanwhile. See `docs/AUTONOMOUS_OPERATIONS.md`.
 
+> **This file is not yet in `main`.** The canonical project memory currently lives
+> in the W4 branch `codex/w4-integration-tooling-v2-20261019` at its HEAD. Until it
+> is merged, read it read-only with
+> `git show codex/w4-integration-tooling-v2-20261019:docs/AUTONOMOUS_BACKLOG.md`.
+> See `docs/AUTONOMOUS_STATE.md` → "Where the canonical project memory lives".
+
 ## Rules
 
 - Status is one of `READY`, `READY_AFTER_START`, `ACTIVE`, `PRESERVED_WIP`,
@@ -59,10 +65,10 @@ in monitoring-only mode meanwhile. See `docs/AUTONOMOUS_OPERATIONS.md`.
 | `W1-T1`          | P1 | W1               | BLOCKED            | S85 head and cam cover read as one continuous casting; no open slot over valve gear; no new intersections; append-only zones                              | `src/graphics/s85-reference-shapes.ts`, `src/graphics/s85-engine-model.ts`, `src/graphics/s85-upper-covers.ts`, `src/graphics/engine-dressing.ts` (only if required) | W4 zone contract confirmation; W5 screenshots/gate      | 0/3   | Status recorded as `BLOCKED_BY_PR29_DECISION` in the live state. **Note:** `supervisor.json` also records PR29 as `MERGED` at `8485d8b`, so the blocking decision appears already satisfied and needs coordinator re-triage before dispatch |
 | `W2-T1`          | P1 | W2               | READY_AFTER_START  | Add physical temperature ceilings/boil-off/expansion so dry coolant does not integrate to four-digit °C; preserve failure thresholds and existing lower-bound tests   | `src/simulation/thermal-management.ts`, `src/simulation/engine.ts`, `src/simulation/failure-pattern.ts`                   | W4 for optional spec/state fields; W5 tests             | 0/3   | Not started; W2 audit F1/T1 |
 | `W2-T2`          | P1 | W2               | READY_AFTER_START  | Engine-aware tune/experiment resolver: limiter never above redline, no turbo parts on S85/Audi, oil/boost consistent with each engine                               | `src/data/tuning.ts`, `src/game/experiments.ts`                                                                     | W4-TUNE-001 decision; W4 `lab.ts` consumer; W3 labels   | 0/3   | Not started; W2 audit T2 |
-| `W3-U1`          | P1 | W3               | PRESERVED_WIP      | Engine view remains usable at 667×375, 640×360, 720×400; tools do not cover the cluster; warning/failure card stay reachable                                           | `src/compact-cockpit.css`, `src/laboratory.css`                                                                     | W5 viewport assertions                                  | 0/3   | Unfinished pilot work preserved on `codex/w3-ui-20261019` (modified `src/compact-cockpit.css`, `src/laboratory.css`) and as `checkpoint/W3-uncommitted.patch` (18 878 B). New owner `enginedurability-17` must recover it before redoing the task |
+| `W3-U1`          | P1 | W3               | PRESERVED_WIP      | Engine view remains usable at 667×375, 640×360, 720×400; tools do not cover the cluster; warning/failure card stay reachable                                           | `src/compact-cockpit.css`, `src/laboratory.css`                                                                     | W5 viewport assertions                                  | 0/3   | **CONFIGURATION-phase decision recorded — see "Recorded decisions on preserved work" below.** Work is **not** committed and **not** re-implemented during CONFIGURATION; it stays preserved on legacy branch `codex/w3-ui-20261019` (dirty worktree `enginedurability-6`; `src/compact-cockpit.css` +331/−1, `src/laboratory.css` +10/−8). Read-only patch: `checkpoint/W3-uncommitted.patch` (18 878 B). After START it is resumed as a normal task by `enginedurability-17` using **restore-and-finish** on `codex/w3-ui-v2-20261019`, with browser acceptance **only on a frozen change** and **one browser test at a time**; viewport additions to `scripts/compact-cockpit-smoke.mjs` are **W5-owned** |
 | `W3-U2`          | P1 | W3               | READY_AFTER_START  | Restoring the setup panel's limiter switch must keep the engine's own limiter instead of writing a hardcoded 7000 (S85 must return to 8250)                                  | `src/ui/lab-ui.ts`, `src/ui/diagnosis.ts`, `src/ui/layout.ts`, `src/ui/aux-instruments.ts`                               | W4 for the engine-spec source; W2 label wording         | 0/3   | Not started; W3 audit U2 |
 | `W4-2`           | P1 | W4               | READY_AFTER_START  | Save v1 compatibility fixtures: legacy I4, S85/Audi optional fields, invalid bounds, transactional import, unknown-key policy; engine-aware defaults/bounds                 | `src/persistence/save.ts`, `src/ui/lab-ui.ts` (W3 edit), new test file via W5                                         | W3 for UI max; W5 for test file                         | 0/3   | Not started; W4 audit F3/F4, W4-2/W4-3 |
-| `W1-T2`          | P2 | W1               | PRESERVED_WIP      | S85 valve lift/seat plane proportionate; closed face near chamber roof; full lift inside bore; stuck-valve pose consistent                                                 | `src/graphics/s85-engine-model.ts`, graphics tests via W5                                                           | `W1-T1` may change head height; W4/W5 verification      | 0/3   | Unfinished pilot work preserved on `codex/w1-s85-visual-20261019` as untracked `scripts/s85-valvetrain-smoke.mjs` (the tracked-file patch `checkpoint/W1-uncommitted.patch` is **0 bytes** — there were no tracked modifications). New owner `enginedurability-15` must recover it before redoing the task |
+| `W1-T2`          | P2 | W1               | READY_AFTER_START  | S85 valve lift/seat plane proportionate; closed face near chamber roof; full lift inside bore; stuck-valve pose consistent                                                 | `src/graphics/s85-engine-model.ts`, graphics tests via W5                                                           | `W1-T1` may change head height; W4/W5 verification      | 0/3   | **CONFIGURATION-phase decision recorded — see "Recorded decisions on preserved work" below.** The predecessor was **interrupted before the change was applied**, so only the untracked `scripts/s85-valvetrain-smoke.mjs` exists on legacy branch `codex/w1-s85-visual-20261019` (the tracked-file patch `checkpoint/W1-uncommitted.patch` is **0 bytes** — there were no tracked modifications). After START this is a **fresh implementation task** for `enginedurability-15` on `codex/w1-s85-visual-v2-20261019`, and any new smoke script must go through **W5 review** |
 | `W2-T3`          | P2 | W2               | PRESERVED_WIP      | Discrete failure/impact/afterfire audio events survive replay rewind and fire once; pause/zero-volume/stale frames stay silent                                                  | `src/audio/engine-audio.ts`, audio tests via W5                                                                      | W5 replay-audio test                                    | 0/3   | **CONFIGURATION-phase decision recorded — see "Recorded decisions on preserved work" below.** Work is **not** committed and **not** re-implemented during CONFIGURATION; it stays preserved on legacy branch `codex/w2-physics-audio-20261019` (dirty worktree `enginedurability-5`). Read-only patches: `checkpoint/W2-prev-replay-audio.patch` (12 616 B) and `checkpoint/W2-prev-audio-replay-test.patch` (8 948 B). After START it is resumed as a normal task by `enginedurability-16` using restore-and-finish on `codex/w2-physics-audio-v2-20261019`, with `tests/audio.test.ts` treated as a **W5-owned shared file** |
 | `W3-U3`          | P2 | W3               | READY_AFTER_START  | Drawer dialog semantics/focus trap/restore; live regions for warning/status; failure card announced; tabs semantically wired                                                 | `src/ui/layout.ts`, `src/ui/lab-ui.ts`                                                                              | W5 accessibility/browser check                          | 0/3   | Not started; W3 audit U7/W3-4 |
 | `W3-U4`          | P2 | W3               | READY_AFTER_START  | Speedometer covers drivetrain top speed; boost display policy handles unbounded save values and non-turbo engines                                                          | `src/ui/cockpit-layout.ts`, `src/ui/lab-ui.ts`, `src/ui/instruments.ts`, `src/ui/aux-instruments.ts`                      | W4 only if a new spec field is chosen (avoid)           | 0/3   | Not started; W3 audit U3/U6 |
@@ -80,7 +86,6 @@ in monitoring-only mode meanwhile. See `docs/AUTONOMOUS_OPERATIONS.md`.
 ## Recorded decisions on preserved work
 
 ### `W2-T3` — replay-aware discrete audio
-
 **Decision (recorded 20 October 2026).** During the CONFIGURATION phase the interrupted
 `W2-T3` work-in-progress is **not committed** and **not re-implemented**.
 
@@ -110,15 +115,74 @@ in monitoring-only mode meanwhile. See `docs/AUTONOMOUS_OPERATIONS.md`.
 - Restored code is **unverified work**: it still has to pass the full gate before
   any claim is made about it.
 
+### `W3-U1` — narrow/short viewport CSS
+
+**Decision (recorded 20 October 2026).** During the CONFIGURATION phase the
+interrupted `W3-U1` work-in-progress is **not committed** and **not
+re-implemented**.
+
+- The work **remains preserved** on legacy branch `codex/w3-ui-20261019`, in the
+  dirty worktree `enginedurability-6`:
+  - `src/compact-cockpit.css` — **+331 / −1** (332 changed lines)
+  - `src/laboratory.css` — **+10 / −8** (18 changed lines)
+  - Total for the pair: **+341 / −9**
+- A read-only patch copy lives outside Git at
+  `C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\W3-uncommitted.patch`
+  (18 878 B). It is a copy for inspection only; the dirty legacy worktree
+  remains the authoritative source of the change.
+- **After START**, `W3-U1` is resumed as a normal task by W3
+  (`enginedurability-17`) using **restore-and-finish** on
+  `codex/w3-ui-v2-20261019` (currently at `8485d8b`, 0 commits ahead of
+  `origin/main`). The legacy branch and dirty worktree are read-only inputs; the
+  new work lands on the V2 branch.
+- **Browser acceptance rules for this task:**
+  - Browser acceptance runs **only on a frozen change** — the working tree must
+    be committed and clean before a capture, otherwise the result is invalid.
+  - **One browser test at a time.** Do not run a browser/WebGL acceptance
+    concurrently with the full sequential test suite or with another browser
+    capture; contention produces false timeouts and misleading screenshots.
+- **`scripts/compact-cockpit-smoke.mjs` is W5-owned.** The viewport additions
+  needed for this task (667×375, 640×360, 720×400 entries and their
+  assertions) go into that script, which is W5's surface under the ownership
+  matrix in `docs/AI_TEAM.md`. W3 coordinates with W5 rather than editing
+  `scripts/**` directly.
+- Restored CSS is **unverified work**: it still has to pass the full gate and a
+  real browser check before any claim is made about it.
+
+### `W1-T2` — S85 valve-train proportions
+
+**Decision (recorded 20 October 2026).** During the CONFIGURATION phase the
+interrupted `W1-T2` work-in-progress is **not committed** and **not
+re-implemented**.
+
+- The predecessor was **interrupted before the change was applied**. The legacy
+  branch `codex/w1-s85-visual-20261019` therefore contains **no tracked
+  modifications** — the only artifact is the untracked
+  `scripts/s85-valvetrain-smoke.mjs` in the dirty worktree `enginedurability-4`
+  (copied read-only to `checkpoint/W1-untracked/scripts/s85-valvetrain-smoke.mjs`,
+  8 991 B). The tracked-file patch `checkpoint/W1-uncommitted.patch` is
+  **0 bytes**, precisely because nothing was applied.
+- **After START**, `W1-T2` is a **fresh implementation task** for W1
+  (`enginedurability-15`) on `codex/w1-s85-visual-v2-20261019` (currently at
+  `8485d8b`, 0 commits ahead of `origin/main`). There is no partial
+  implementation to restore — the preserved smoke script is a starting input
+  for the new work, not WIP to finish.
+- **Any new smoke script must go through W5 review.** The existing
+  `scripts/s85-valvetrain-smoke.mjs` sits in the W5-owned `scripts/**` tree;
+  editing or extending it requires W5 coordination under the ownership matrix in
+  `docs/AI_TEAM.md`.
+- Dependency unchanged: `W1-T1` may change the head height first, so W4/W5
+  verification ordering still applies.
+
 ## Preserved-branch index
 
 | Branch                                  | Preserved content                                                                              |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `codex/w4-integration-tooling-20261019` | `55bf4d2` CI/Node pin, `849625f` autonomy docs                                                   |
 | `codex/w6-devops-reliability-20261019` | `5171978` `ops/**`; plus uncommitted `ops/README.md`, `ops/install-tasks.ps1`, `ops/daily-report.ps1`, `ops/deploy.ps1`, `ops/lib-deploy.ps1`, `ops/rollback.ps1` |
-| `codex/w1-s85-visual-20261019`         | untracked `scripts/s85-valvetrain-smoke.mjs`                                                    |
+| `codex/w1-s85-visual-20261019`         | untracked `scripts/s85-valvetrain-smoke.mjs` only — no tracked modifications; preserved under the `W1-T2` decision above; `checkpoint/W1-uncommitted.patch` is 0 bytes |
 | `codex/w2-physics-audio-20261019`      | modified `src/audio/engine-audio.ts`, `tests/audio.test.ts`; new `tests/audio-replay.test.ts` — preserved under the `W2-T3` decision above; read-only patches `checkpoint/W2-prev-replay-audio.patch`, `checkpoint/W2-prev-audio-replay-test.patch` |
-| `codex/w3-ui-20261019`                 | modified `src/compact-cockpit.css`, `src/laboratory.css`                                       |
+| `codex/w3-ui-20261019`                 | modified `src/compact-cockpit.css` (+331/−1), `src/laboratory.css` (+10/−8) — preserved under the `W3-U1` decision above; read-only patch `checkpoint/W3-uncommitted.patch` |
 
 Checkpoint backups: `C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\`.
 

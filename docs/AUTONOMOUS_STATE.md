@@ -66,6 +66,34 @@ watchdog and the health checks running without restarting the tunnel.
 `codex/w6-devops-reliability-20261019`. Their content and the unfinished pilot
 work are indexed in `docs/AUTONOMOUS_BACKLOG.md` → "Preserved-branch index".
 
+## Where the canonical project memory lives
+
+The canonical project memory — this document, `docs/AUTONOMOUS_BACKLOG.md`,
+`docs/AUTONOMOUS_OPERATIONS.md`, `docs/AUTONOMOUS_BACKLOG.md`'s task decisions,
+`docs/AI_TEAM.md`, `docs/DECISIONS.md`, `docs/QUALITY_GATES.md` and
+`docs/DEPLOYMENT.md` — currently lives **in the W4 branch**
+`codex/w4-integration-tooling-v2-20261019` **at its HEAD**, and is **not yet
+merged into `main`**.
+
+Until it is merged, other workers read it **read-only** from the branch:
+
+```powershell
+git show codex/w4-integration-tooling-v2-20261019:docs/AUTONOMOUS_STATE.md
+git show codex/w4-integration-tooling-v2-20261019:docs/AUTONOMOUS_BACKLOG.md
+git show codex/w4-integration-tooling-v2-20261019:docs/AI_TEAM.md
+git show codex/w4-integration-tooling-v2-20261019:docs/DECISIONS.md
+git show codex/w4-integration-tooling-v2-20261019:docs/QUALITY_GATES.md
+git show codex/w4-integration-tooling-v2-20261019:docs/DEPLOYMENT.md
+```
+
+Replace the branch name with the current HEAD SHA if the branch moves. Reading
+these files this way is **read-only**: it never touches another worktree and
+never modifies the W4 branch.
+
+Do not treat a worker's own checkout copy as authoritative — it may be older
+than the branch HEAD. The live runtime state remains
+`C:\Users\super\.engine-failure-lab\state\supervisor.json`.
+
 ## Sessions
 
 | Session              | Role                                | Model                                  | State                                        |
@@ -98,6 +126,37 @@ task by W2 (`enginedurability-16`) using restore-and-finish on
 
 Full decision text, file list and verification: `docs/AUTONOMOUS_BACKLOG.md` →
 "Recorded decisions on preserved work".
+
+### Recorded decision — `W3-U1` preserved work (20 October 2026)
+
+The interrupted `W3-U1` (narrow/short viewport CSS) work-in-progress is **not
+committed** and **not re-implemented** during the CONFIGURATION phase. It remains
+preserved on legacy branch `codex/w3-ui-20261019` in the dirty worktree
+`enginedurability-6` (`src/compact-cockpit.css` +331/−1, `src/laboratory.css`
++10/−8; total +341/−9), with a read-only patch at
+`C:\Users\super\.ao\data\artifacts\enginedurability-1\checkpoint\W3-uncommitted.patch`
+(18 878 B). After START it is resumed as a normal task by W3
+(`enginedurability-17`) using restore-and-finish on
+`codex/w3-ui-v2-20261019`, with browser acceptance **only on a frozen change**
+and **one browser test at a time**; viewport additions to
+`scripts/compact-cockpit-smoke.mjs` are **W5-owned**.
+
+Full decision text: `docs/AUTONOMOUS_BACKLOG.md` → "Recorded decisions on
+preserved work".
+
+### Recorded decision — `W1-T2` preserved work (20 October 2026)
+
+The `W1-T2` (S85 valve-train proportions) predecessor was **interrupted before
+the change was applied**: legacy branch `codex/w1-s85-visual-20261019` has **no
+tracked modifications**, only the untracked `scripts/s85-valvetrain-smoke.mjs`
+in the dirty worktree `enginedurability-4`. During CONFIGURATION nothing is
+committed and nothing is re-implemented. After START it is a **fresh
+implementation task** for W1 (`enginedurability-15`) on
+`codex/w1-s85-visual-v2-20261019`, and any new smoke script must go through
+**W5 review**.
+
+Full decision text: `docs/AUTONOMOUS_BACKLOG.md` → "Recorded decisions on
+preserved work".
 
 ## Scheduler
 

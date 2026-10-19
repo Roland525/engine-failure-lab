@@ -199,3 +199,8 @@ The single-writer list is also mirrored in `supervisor.json` →
 - `docs/autonomy/state.example.json` — shape example for the live state file.
 - Live state: `C:\Users\super\.engine-failure-lab\state\supervisor.json`.
 - Supervisor runbook: `C:\Users\super\.ao\data\artifacts\enginedurability-1\supervisor-task.md`.
+- **These docs are not yet merged into `main`.** They currently live in the W4
+  branch `codex/w4-integration-tooling-v2-20261019` at its HEAD; until merged,
+  read them read-only with
+  `git show codex/w4-integration-tooling-v2-20261019:docs/<file>`. See
+  `docs/AUTONOMOUS_STATE.md` → "Where the canonical project memory lives".
