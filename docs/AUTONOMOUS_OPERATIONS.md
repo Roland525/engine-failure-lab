@@ -147,6 +147,11 @@ task ID + owner session + branch + base SHA
 
 ### Stalled-worker checks
 
+> This is the **checkpoint-silence** rule and is not the same thing as **stall
+> detection**. A worker that says nothing for two cycles may simply be inside a
+> long test. Objective stall detection — no *substantial progress* for more than
+> 4 hours — is in §10.3, with its own procedure and its own budget.
+
 - A worker is expected to produce a checkpoint at least once per 20-minute cycle.
 - No checkpoint for **40 minutes** (two cycles) → `STALLED`; the coordinator asks
   the worker for status and checks that the session/worktree still exists.
@@ -207,24 +212,188 @@ Verified free models (live probes, 19 October 2026): `minimax-m3.1-flash-free`,
 `glm-5.3-flash-free` (two probes, no response), `mimo-v2.6-flash-free` (probe, no
 response), `deepseek-v4.1-flash-free` (free quota exhausted).
 
-## 10. Codex escalation policy (exceptional expert only)
+## 10. The CTO, the Codex budget, stall detection and recovery
 
-Escalate to Codex only when: three meaningful free-model attempts failed, or an
-architectural/simulation/Three.js problem is genuinely hard, or a serious
-regression is unexplained. **Codex is not a way to bypass a free-provider quota.**
+Owner decision, 2026-10-20. This section is the authoritative procedure; the
+roster view is in `docs/AI_TEAM.md` and the current numbers in
+`docs/AUTONOMOUS_STATE.md`.
 
-- Budget: **max 2 invocations per rolling 24 h** (track `codex.used24h` and
-  `codex.lastInvocations[]`).
-- Concurrency: **max 1** Codex session at a time.
-- Model/effort: `gpt-6.1-sol`, reasoning effort `high`; CLI `codex-cli 0.163.0`;
-  ChatGPT account auth, **no API billing**.
-- Give Codex only the relevant files, logs, prior attempts and acceptance criteria —
-  never the whole repository.
-- Prefer diagnosis / focused plan; implementation only if the free worker still
-  cannot finish.
-- Codex works in its own task-specific workspace and must pass the same QA gates.
-- If Codex hits its subscription quota: stop, mark the task deferred, continue other
-  work. Never bypass the quota.
+### 10.1 The CTO role
+
+`GPT-6.1-Sol High` on the Codex CLI is the **CTO / Strategic Technical
+Architect**.
+
+**It is an on-demand expert, never a permanent worker.** MAIN (MiniMax) stays the
+lead of daily development, W1–W6 keep their roles. The CTO is called in for:
+
+- technical-direction control;
+- architecture review;
+- realism of engine physics;
+- Three.js, damage systems, graphics, audio and core-mechanics review;
+- analysis of hard technical decisions;
+- **diagnosis of team stalls**;
+- judging the quality of substantial changes;
+- correcting the technical ROADMAP **inside the owner's requirements**;
+- handing MAIN concrete recommendations, tasks and verifiable acceptance criteria.
+
+**The CTO must not change the core concept of the game without the owner's
+approval.** It never becomes a permanent worker and never owns a worktree.
+
+### 10.2 Budget — 4 invocations per rolling 24 h, split 3 + 1
+
+| Item | Rule |
+| ---- | ---- |
+| Total | **Max 4 invocations per rolling 24 h, in total.** |
+| Strategy slice | Up to **3** of the 4 for strategy, architecture, hard problems, and unblocking a stall. |
+| Recovery reserve | **1 invocation is reserved** for critical recovery. It is not available for strategy work while it is still needed. |
+| Concurrency | Max **1** Codex session at a time. |
+| Counter | **One deterministic counter.** The history of already-used invocations is **never reset** — a used invocation stays used for its full rolling 24 h, and a restart of the supervisor does not clear it. |
+| Limits | Never bypass the real ChatGPT Plus limits. Never a paid API. Never reset the invocation history. |
+
+The reserved recovery invocation is spent only under §10.5. Using it for routine
+strategy work is a policy violation, not a budget overrun.
+
+### 10.3 Stall detection — objective, 4 hours
+
+**Stall detection is the supervisor's job, and it must be objective.**
+
+**What counts as real progress:**
+
+- fixing confirmed game defects;
+- real improvements to physics / graphics / audio / mechanics;
+- completing functionality that matches the requirements;
+- removing visual defects;
+- passing meaningful acceptance criteria.
+
+**What is *not* evidence of progress:** commit counts, message counts, new test
+counts, and hours worked. None of them is a measure of the product.
+
+**Trigger.** If an active task shows **no substantial progress for more than 4
+hours**, the supervisor runs this procedure:
+
+1. **(a)** Check whether objectively long useful work is running — a full
+   sequential suite, a geometry rebuild, a browser capture, a heavy model run.
+   Record the command and its duration before calling anything a stall.
+2. **(b)** Check the results and any repeated failed attempts.
+3. **(c)** Establish the concrete cause.
+4. **(d)** Try the available ordinary remedies — the documented fallbacks, the
+   replacement-session procedure (§9), a smaller scope, a different owner.
+5. **(e)** If it persists, call Sol **within the budget** (§10.2), handing it the
+   task goal, the affected files, the attempt history, the errors and the
+   constraints.
+6. **(f)** Get a concrete plan back.
+7. **(g)** Distribute the necessary tasks across W1–W6.
+8. **(h)** Verify that the plan produced real improvements — by the objective
+   definition above.
+
+**No-repeat rule.** Do not call Sol again on the same problem until the team has
+tried its advice and **new substantial data** exists. A second call on the same
+problem without new evidence burns the budget and changes nothing.
+
+**One stuck task must not stop independent tasks.** The stall procedure is
+parallel to the rest of the wave, never a reason to pause the other workers.
+
+### 10.4 Strategic participation and the audit limit
+
+Call the CTO before:
+
+- significant architectural changes;
+- complex physics or damage-system changes;
+- repeated regressions;
+- development drifting from the owner's requirements;
+- the team ceasing to achieve real progress;
+- enough substantial changes having accumulated for an independent technical
+  assessment.
+
+**A planned strategic audit: at most once per 24 h, and only with a substantive
+reason.** "Substantive" means a concrete trigger from the list above — not a
+scheduled opinion request.
+
+**Exception:** if there is no progress and the team is genuinely stuck, Sol
+performs a **stall diagnosis** (§10.3) instead of a routine audit. **Do not wait
+a whole day when the team is clearly thrashing.** The stall diagnosis is not a
+strategic audit and does not consume the once-per-24 h audit allowance; it draws
+on the strategy slice of the budget.
+
+### 10.5 Emergency recovery ladder
+
+When a failure threatens autonomy:
+
+1. **Identify the cause.**
+2. **Use the existing machinery first** — the watchdog, the supervisor, W6.
+3. **After three meaningful attempts** that fail, and if the problem still
+   threatens autonomy, **hand the task to Sol High within the overall budget** —
+   that is what the reserved recovery invocation (§10.2) is for.
+4. **Verify the fix and resume normal work.**
+5. **If unresolved:** preserve the state, mark the task **`BLOCKED`**, and
+   continue the independent tasks.
+6. **If a model reached its limit:** use a verified free fallback, or wait for
+   access to return. Never switch to a paid model.
+7. **Never build infinite repair or restart loops.**
+
+**Special attention to `ops\supervisor-tick.ps1`, Windows Task Scheduler and the
+watchdog.** The independent scheduler must be able to continue the work after the
+MAIN AI session ends or crashes. **Do not rely on a live MAIN session alone.**
+
+### 10.6 Merge gate and the pre-push base rule
+
+**Merge gate — refinement for ops/docs-only branches.**
+
+For a branch that touches **no application code** — only `ops/**`, `docs/**` or
+CI YAML — **a green hosted CI run on that exact SHA satisfies the independent-gate
+requirement.**
+
+**W5's explicit verdict stays mandatory for any branch that touches `src/**` or
+`tests/**`.**
+
+This unblocks ops-only and documentation-only work, which otherwise has no
+product behaviour for a browser/WebGL gate to judge. The other two merge
+conditions are unchanged: preapproved scope, and never merging with failing
+mandatory checks.
+
+**Pre-push base rule.** A branch must **contain `origin/main`** before it is
+pushed.
+
+A branch that does not contain `origin/main` produces a diff against `main` in
+which every file that landed on `main` since the branch forked looks like a
+**deletion**. That diff is not a real change, and it would be reviewed and
+merged as one — deleting files that are already on `main`.
+
+Before pushing:
+
+```powershell
+git fetch origin --prune
+git merge-base --is-ancestor origin/main HEAD   # exit 0 = the branch contains origin/main
+```
+
+If the check fails, bring `origin/main` into the branch first — with a
+fast-forward or a merge, never a rebase of published history and never a
+force-push — and re-run the check. Only then push.
+
+### 10.7 Safety and continuity scope
+
+**Safety — every autonomous operation is restricted to ENGINE FAILURE LAB.**
+
+- Do not touch other local projects, repositories or the owner's GitHub
+  organizations.
+- Keep using feature branches, PRs and CI.
+- Never merge with failing mandatory checks.
+- Never publish unverified changes.
+- Use the existing rollback procedure if an update breaks the site.
+- Do not delete backups, unfinished work or Git branches for cleanup.
+- Do not change Windows system settings, other projects, or GitHub credentials
+  unnecessarily.
+
+**Continuity — the wave must not stop because one agent broke.**
+
+- Never stop W1–W6 because of one broken agent.
+- Keep dispatching ready backlog items.
+- Respect the concurrency limits (§7).
+- Prevent duplicate tasks (idempotent dispatch, §5).
+- Preserve intermediate results.
+- Judge finished work by concrete quality criteria, not by activity counts.
+- When a task is blocked, move free capacity to other useful work.
+- **Do not substitute development for endless test and report writing.**
 
 ## 11. Reporting
 
@@ -236,7 +405,25 @@ narrative duplication.
 
 ### Morning report
 
-The first supervisor cycle after **08:00 local** should summarize:
+The first supervisor cycle after **08:00 local** must contain these sections,
+**separately**:
+
+1. **Real game progress** — confirmed defects fixed, real improvements to
+   physics / graphics / audio / mechanics, functionality completed against the
+   requirements, visual defects removed, and meaningful acceptance criteria
+   passed. Judged by the objective definition in §10.3 — **not** by commit,
+   message, test counts or hours worked.
+2. **CTO / Sol decisions** — what the CTO was asked, what it decided or
+   recommended, and what MAIN did with it.
+3. **Codex invocations used** — the count used in the rolling 24 h window and the
+   **remaining budget**, shown against the 4 total and the 3 + 1 split
+   (§10.2).
+4. **Detected stalls** — every task that triggered the objective stall test, the
+   cause established, the remedy tried, and whether the CTO was called.
+5. **Recovered failures** — what broke, how it was recovered, by which step of
+   the emergency ladder (§10.5), and anything still `BLOCKED`.
+
+It also carries the operational context:
 
 - current base SHA and whether `main` is clean;
 - active/idle/stalled sessions;
@@ -289,6 +476,9 @@ Stop automation and ask the user/owner for:
    store/path.
 
 ## 14. Emergency stop
+
+> This is the **operator stop** — pausing dispatch. Recovering *from* a failure is
+> the emergency recovery ladder in §10.5.
 
 - To pause AI dispatch, set `dispatchEnabled: false` in the live state (or create a
   `state\STOP` marker if the supervisor supports it) and stop dispatching. This does

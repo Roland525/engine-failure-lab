@@ -20,12 +20,141 @@ new dated entry that supersedes it, not by silently rewriting history.
 | 2026-10-19 | **Worker model architecture: MiniMax primary with a verified free fallback chain.** | The `opencode/deepseek-v4.1-flash-free` free quota was exhausted, which silently froze the whole first wave. The new architecture pins `opencode/minimax-m3.1-flash-free` as primary and allows `opencode/longcat-2.5-preview-free` then `opencode/nemotron-3-ultra-free` as fallbacks, all three verified responsive and free by live probe. No paid model, no billing, no purchased credits. | Accepted / active (supersedes the deepseek pin)   |
 | 2026-10-19 | **`opencode/glm-5.3-flash-free` was not used.**                                | It is listed as free but did not respond in two live probes, so it cannot be relied on for a worker that must execute turns. W5 and W6 therefore run on the nearest verified free alternatives (LongCat / Nemotron), and the substitution is recorded rather than hidden. | Accepted / degraded                               |
 | 2026-10-19 | **A model change requires a replacement session.**                             | AO cannot change the model of a live session: `ao session switch-agent` refuses the same harness, and `exit-agent` + `resume-agent` keeps the original model override. The only supported remedy is `ao spawn --model …` with the same branch and worktree; the old session is terminated only after the replacement is verified. | Accepted                                          |
-| 2026-10-19 | **Codex is an exceptional expert with a hard budget, not a quota bypass.**       | Codex runs `gpt-6.1-sol` at effort `high` via `codex-cli 0.163.0` with ChatGPT auth and no API billing. Budget is **2 invocations per rolling 24 h**, max 1 concurrent session. Escalation is allowed only after 3 failed free-model attempts, for a genuinely hard architectural/simulation/Three.js problem, or an unexplained serious regression — never to bypass a free-provider quota. | Accepted / budget-bounded                        |
+| 2026-10-19 | **Codex is an exceptional expert with a hard budget, not a quota bypass.**       | Codex runs `gpt-6.1-sol` at effort `high` via `codex-cli 0.163.0` with ChatGPT auth and no API billing. Budget is **2 invocations per rolling 24 h**, max 1 concurrent session. Escalation is allowed only after 3 failed free-model attempts, for a genuinely hard architectural/simulation/Three.js problem, or an unexplained serious regression — never to bypass a free-provider quota. | **Superseded** by the 2026-10-20 CTO / budget entry |
+| 2026-10-20 | **`gpt-6.1-sol` High is the CTO / Strategic Technical Architect — on demand, never a permanent worker; the budget is 4 invocations per rolling 24 h split 3 + 1.** | The owner set the CTO role: MAIN (MiniMax) stays the lead of daily development and W1–W6 keep their roles. Sol is invoked for technical-direction control, architecture review, realism of engine physics, Three.js / damage / graphics / audio / core-mechanics review, analysis of hard technical decisions, **diagnosis of team stalls**, judging the quality of substantial changes, correcting the technical ROADMAP inside the owner's requirements, and handing MAIN concrete recommendations, tasks and verifiable acceptance criteria. It **must not change the core concept of the game without the owner's approval**. Budget: **4 invocations per rolling 24 h in total** — up to **3** for strategy / architecture / hard problems / unblocking a stall, **1 reserved** for critical recovery; max **1** concurrent session; one deterministic counter whose history of already-used invocations is **never reset**; never bypass the real ChatGPT Plus limits, never a paid API. Stall detection is the supervisor's job and must be **objective**: real progress is fixing confirmed defects, real improvements to physics/graphics/audio/mechanics, completing functionality that matches the requirements, removing visual defects and passing meaningful acceptance criteria — commit counts, message counts, new test counts and hours worked are **not** evidence. If an active task shows no substantial progress for more than **4 hours**, the supervisor must check for objectively long useful work, check results and repeated failures, establish the concrete cause, try the ordinary remedies, then call Sol within the budget with goal/files/attempt history/errors/constraints, obtain a concrete plan, distribute tasks across W1–W6, and verify the plan produced real improvements — and **must not call Sol again on the same problem until the advice has been tried and new substantial data exists**. One stuck task must not stop independent tasks. A planned strategic audit is **at most once per 24 h** and only with a substantive reason; a genuine stall gets a **stall diagnosis** instead of waiting a day. Emergency recovery: cause → existing watchdog/supervisor/W6 → after three meaningful attempts hand to Sol High within the budget → verify and resume → if unresolved preserve state, mark `BLOCKED`, continue independent tasks → if a model hit its limit use a verified free fallback or wait for access to return → **never infinite repair/restart loops**; `ops\supervisor-tick.ps1`, Task Scheduler and the watchdog must keep the work running **after the MAIN session ends or crashes**. Safety scope: every autonomous operation stays inside ENGINE FAILURE LAB — no other local projects, repositories or GitHub organizations, keep feature branches / PRs / CI, never merge with failing mandatory checks, never publish unverified changes, use the existing rollback if an update breaks the site, never delete backups / unfinished work / branches for cleanup, never change Windows system settings or GitHub credentials unnecessarily. Continuity: never stop W1–W6 because one agent broke, keep dispatching ready backlog items, respect the concurrency limits, prevent duplicate tasks, preserve intermediate results, judge finished work by concrete quality criteria, move free capacity when a task is blocked, and **do not substitute development for endless test and report writing**. Merge-gate refinement: for a branch touching **no application code** (only `ops/**`, `docs/**`, CI YAML) a **green hosted CI run on that exact SHA satisfies the independent-gate requirement**; W5's explicit verdict stays mandatory for any branch touching `src/**` or `tests/**`. | Accepted / supersedes the 2026-10-19 Codex budget entry |
 | 2026-10-19 | **Legacy sessions `enginedurability-2` … `enginedurability-7` are retired as inert.** | Their free quota is exhausted, so they cannot execute turns. They must not receive tasks and no report should be expected from them. Their branches, worktrees, checkpoint backups and audit artifacts are **preserved**: the audit artifacts remain the authoritative source for the backlog. | Accepted / INERT_QUOTA_EXHAUSTED                 |
 | 2026-10-19 | **Dispatch is gated by `dispatchEnabled`; the owner owns the START/STOP flag.** | Autonomous feature development stays off until the product owner sends START. The supervisor automation is enabled on a 20-minute RRULE but runs **monitoring-only** while the flag is `false`. STOP lets running tasks finish and checkpoint, discards nothing, and leaves production hosting, the watchdog and the health checks running without restarting the tunnel. | Accepted / flag currently `false`                 |
 | 2026-10-19 | **Concurrency is capped at 2 heavy AI tasks, 1 full suite, 1 browser run, 1 Codex session.** | Heavy geometry/test work in parallel causes false timeouts and unreliable screenshots. One capacity slot stays free for W5's independent gate on a frozen head. Shared contract files keep a single writer. | Accepted                                          |
 | 2026-10-20 | **The owner issued START; `dispatchEnabled` is `true`.** | The live supervisor state moved to `phase: ACTIVE`, `dispatchEnabled: true`, with the gate note "START received 2026-10-20. Supervisor may dispatch ready backlog items. Publishing still requires per-task local gate evidence; no merge of unverified changes." The first wave dispatched `W2-T1` and `W3-U1`. START authorises *dispatch*, not merging. | Accepted / active                                 |
 | 2026-10-20 | **Push and PR creation are allowed; merging needs three independent green lights.** | GitHub authentication now works (`Roland525`, scopes `repo, workflow`, token in the Windows keyring — never printed or committed), so the auth blocker is cleared. Publishing policy: feature branches and PRs may be pushed (new remote branches only, never a force-push); **merging requires green hosted CI + a green local gate reported by the responsible worker + preapproved scope**. A green local gate alone does not authorise a merge, and neither does a green hosted run alone. The worker that opens a PR does not merge it. | Accepted                                          |
+| 2026-10-20 | **The engine-tune buttons are not restored; the dead engine-tune path is deleted, and any future tune surface must satisfy an engine-aware policy (P1–P4).** | There is no engine-tune button to restore — `src/ui/layout.ts` renders only `gearbox-tune`, and no `data-action="tune"` markup exists in `src/**`, so `src/ui/lab-ui.ts:249-252` styles a selector that matches nothing and `src/game/lab.ts:248-253` handles an action no control can emit. The four `src/data/tuning.ts` presets are I4-blind and wrong for two of three engines, the same blind patch is live today through `src/game/experiments.ts`, and `src/persistence/save.ts` does not constrain the limiter to the engine's redline. Full evidence, the P1–P4 policy, and exactly what W2-T2 and W3 may implement: see "W4-TUNE-001 — engine-tune decision and policy" below. | Accepted / W4 contract decision — `W2-T2` unblocked |
+
+## W4-TUNE-001 — engine-tune decision and policy
+
+Recorded 2026-10-20 by W4 (`enginedurability-18`) on `codex/w4-docs-v3-20261020`.
+This subsection is the authoritative text of the dated log entry above.
+
+### Decision
+
+**The engine-tune buttons are not restored. The dead engine-tune path is deleted.**
+Any future tune surface is admissible only under the engine-aware policy below.
+
+### Evidence, from the code as it stands on `ce55fec`
+
+1. **There is no engine-tune button to restore.** `src/ui/layout.ts` renders only
+   `gearbox-tune` buttons (from `gearboxTunes`). A search of `src/**` finds **no**
+   `data-action="tune"` markup — the shipped button at
+   `data-action="tuning"` ("Выбрать детали двигателя") is a different action that
+   opens the parts drawer. So `src/ui/lab-ui.ts:249-252` styles a selector that
+   matches nothing, and `src/game/lab.ts:248-253` handles a `"tune"` action that no
+   control can emit.
+2. **The presets are I4-blind and wrong for two of three engines.**
+   `src/data/tuning.ts` defines `road` (boost 0.6, limiter 7000, oilGrade 5W-30),
+   `sport` (1.0, 7200, 5W-40), `track` (1.5, 8200, 5W-40, `parts.turbo: race-turbo`)
+   and `drag` (2.4, 9500, 10W-40, `parts.turbo: race-turbo`). Against
+   `src/data/engines.ts`:
+   - S85 — redline **8250**, `induction: "natural"`, oilCapacity 9.3 L, factory
+     grade 10W-60: `drag` sets limiter **9500, above redline**; all four presets
+     set a **non-zero boost on a naturally aspirated engine**; `track` and `drag`
+     install a **turbo part on an engine that has no turbo**; every preset
+     overrides the rated 10W-60 fill with 5W-30 / 5W-40 / 10W-40.
+   - Audi EA837 — redline **7000** (laboratory limiter), `induction: "supercharger"`,
+     fixed 0.8 bar supercharger ceiling: `sport` 7200, `track` 8200 and `drag`
+     9500 are **all above redline**; boosts 1.0 / 1.5 / 2.4 **exceed the 0.8 bar
+     ceiling**; `track` and `drag` install a turbo part on a supercharged engine.
+3. **The same blind patch is live today, through the experiments.**
+   `src/game/experiments.ts` sets `limiter: 8200` and `parts.turbo: "race-turbo"`
+   in `trackBuild`, and `src/game/lab.ts:343-353` neutralises only `boost` and
+   `turboOilLeak` for non-turbo engines — not `limiter`, `parts.turbo`,
+   `gearboxRating` or `oilGrade`. The Audi can therefore be taken to 8200 rpm
+   against its 7000 rpm limiter through a button that is actually rendered.
+4. **The save contract does not protect the limiter.**
+   `src/persistence/save.ts:36-38` bounds `limiter` to 0 or 3000…12000 and `boost`
+   to `[0, Number.MAX_VALUE]`, with no per-engine redline constraint. An imported
+   or persisted setup can carry a limiter above redline regardless of the UI.
+
+### Policy — what any tune surface must satisfy
+
+| ID  | Rule |
+| --- | ---- |
+| **P1** | `setup.limiter` may never exceed `spec.redline` — I4 **7000**, S85 **8250**, Audi **7000** (laboratory limiter). `limiter: 0` remains the documented unrestricted state. A resolver output above redline is clamped, never applied. |
+| **P2** | `parts.turbo` may only be offered when `spec.induction === "turbo"`. The naturally aspirated S85 and the supercharged Audi must never receive a turbo part, and it must not be offered to them in the UI. |
+| **P3** | Boost is per induction. **I4 (turbo):** a free experimental input — the existing unbounded save contract and the `unlimited-boost` test stay as they are; this is a deliberate sandbox input, not a defect. **S85 (natural):** boost must be **0**. **Audi (supercharger):** boost is capped at the fixed **0.8 bar** stock ceiling (`src/simulation/engine.ts:630` — "the 0.8 bar stock ceiling is not tuning"), so 0.8 is a hard limit, not a tunable. |
+| **P4** | Oil fill may not exceed `spec.oilCapacity` — I4 **4.5 L**, S85 **9.3 L**, Audi **8.1 L** — and the oil grade may not be thinner than the engine's rated grade, the S85's being **10W-60**. The rated grade is currently a literal in `engineSetup`, not an `EngineSpec` field; W2 keeps the per-engine rating table inside `src/data/tuning.ts` (no contract change). If W2 prefers a single source in `EngineSpec`, it requests that from W4 first and does not edit `src/data/engines.ts` itself. |
+
+### What W2-T2 and W3 are now allowed to do
+
+**W2 (`enginedurability-16`) — `src/data/tuning.ts`, `src/game/experiments.ts`:**
+
+- Implement the resolver — e.g. `resolveTunePatch(patch, engineId)` — that applies
+  P1–P4 to any patch before it reaches the engine.
+- Make the **experiment** patches in `src/game/experiments.ts` engine-aware. This
+  is the live, reachable half of the problem: `trackBuild` must not take the
+  Audi above its 7000 rpm limiter, and `parts.turbo` must not be installed on a
+  non-turbo engine.
+- Keep the existing failure thresholds and the save/replay formats unchanged.
+
+**W4 (`enginedurability-18`) — `src/game/lab.ts`, `src/persistence/save.ts`:**
+
+- Route every patch application in `src/game/lab.ts` through the resolver, so the
+  policy is enforced at the single apply point.
+- **Do not change the SaveData v1 `limiter` bound in this cycle.** Clamping happens
+  at the apply point, not at the storage boundary, so existing saves keep their
+  stored values. Tightening the bound is a contract change and belongs to `W4-2`
+  (save v1 compatibility fixtures), which must describe the migration.
+
+**W3 (`enginedurability-17`) — `src/ui/**`:**
+
+- Label only what the resolver actually exposes. No button may promise a value
+  the resolver will clamp away — for example a boost figure the selected engine
+  cannot deliver, or a "stock" gearbox rating that is not the engine's factory
+  value.
+
+**Forbidden for everyone in this cycle:** re-adding a `data-action="tune"` button;
+applying an I4 preset to the S85 or the Audi; relaxing a simulation failure
+threshold to make a tune behave; editing the save schema without a `W4-2`
+migration note.
+
+### The deletion, and who does it
+
+The dead path is removed in one bounded, sequenced cleanup — not in this task:
+
+1. **W4 first**: remove `case "tune":` and the `tunes` import from
+   `src/game/lab.ts`. After this, `tunes` has no consumer.
+2. **W2**: remove the `tunes` export from `src/data/tuning.ts`.
+3. **W3**: remove the `"tune"` half of the styling loop and the `tunes` import
+   from `src/ui/lab-ui.ts` — **after** `W3-U2` lands, to avoid a conflicting edit
+   on `src/ui/lab-ui.ts`.
+4. **W5** owns the one test that imports `tunes`
+   (`tests/impact-realism.test.ts`, which applies `tunes.track.patch`) and, if it
+   is retired, the stale `scripts/realism-smoke.mjs` locator.
+
+`scripts/realism-smoke.mjs:104` clicks `[data-action="tune"][data-value="track"]`,
+which already matches no element in the shipped markup — that locator is stale
+today and deleting the path does not change it.
+
+### Approval
+
+`W2-T2` may start on this decision as recorded; **no further owner approval is
+required for it**, because (a) W4 owns the contract and this is a contract
+decision, (b) the decision changes nothing user-visible — the engine-tune buttons
+do not exist in the shipped product today, so no feature is removed, and (c) it
+only authorises a cleanup and specifies a policy. The **product owner** must
+approve the opposite direction: restoring an engine-tune surface is a product
+decision, not W4's, and it would need per-engine presets rather than the current
+I4-blind set.
+
+The normal publish policy is unchanged: any resulting PR still needs green hosted
+CI, a green local gate reported by the responsible worker, and preapproved scope.
+
+### Flagged, not decided here
+
+`gearboxTunes` is engine-blind as well: its `stock` preset is 320/450 while the
+S85's factory is 650/750 and the Audi's 550/650, so applying "Штатная · 320 Н·м"
+to the S85 **downgrades** its gearbox — and unlike the engine-tune path, those
+buttons **are** rendered. This is outside the W4-TUNE-001 scope (it is neither an
+engine-tune button nor part of the limiter/oil/boost/parts policy) and is not
+decided here. It is raised for the coordinator as a candidate backlog row.
 
 ## Carried forward (unchanged)
 
