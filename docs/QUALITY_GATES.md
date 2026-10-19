@@ -158,18 +158,18 @@ work, not a passing result.
 > still real (Vitest 5 needs Node 22.12+/24.x, Vite 7 needs 20.19+ or 22.12+),
 > but on `main` it is convention, not configuration.
 
-On the W4 branch, `.github/workflows/ci.yml` runs on `push` and `pull_request` to
-`main`:
+On `main` (since PR #31 merged as `a4d0510` on 2026-10-20),
+`.github/workflows/ci.yml` runs on `push` and `pull_request` to `main`:
 
 ```text
 checkout -> setup-node (.nvmrc) -> npm ci -> typecheck -> test -> harness -> build
 ```
 
 - Node is pinned by `.nvmrc` to `24.15.0`; `package.json` declares
-  `>=24.15.0 <25`. **Both are branch-local additions from `55bf4d2`.**
+  `>=24.15.0 <25`. Both came from commit `55bf4d2` and are **now on `main`**.
 - The workflow used standard GitHub actions, `contents: read`, and no secrets.
 - Browser, WebGL, Playwright, screenshot, and GPU checks are intentionally absent.
-- The workflow has now run on GitHub for the first time — **PR #31**:
+- The workflow ran on GitHub for the first time on 2026-10-20 — **PR #31**:
   - Run `39329041587` (head `fb9033d`) — **red**. `npm test` in parallel execution
     pushed 4 heavy geometry tests past Vitest's default timeout: 3 files failed /
     74 passed, 4 tests failed / 667 passed. Every failure was
@@ -180,6 +180,7 @@ checkout -> setup-node (.nvmrc) -> npm ci -> typecheck -> test -> harness -> bui
     77/77 files**, 269.67 s), `npm run harness` (7/7) and `npm run build` all
     passed. Run URL:
     <https://github.com/Roland525/engine-failure-lab/actions/runs/39330302029>
+  - Run `39331069499` (push to `main` at `a4d0510`) — **green**.
 - **The GitHub authentication blocker is cleared.** `gh` 2.102.0 is installed and
   `gh auth status` exits 0 — account `Roland525`, token in the Windows keyring,
   scopes `gist, read:org, repo, workflow`. The branch can be pushed, the workflow
