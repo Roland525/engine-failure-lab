@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Typecheck, tests, harness, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # v4 of both actions still targets the deprecated node20 runtime, which the
+      # runners now force to node24 and warn about on every run. v5 is the
+      # minimal major that ships the node24 runtime natively.
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Unit/model/geometry suite.
+      #
+      # This is the same invocation the project gate uses locally
+      # (docs/QUALITY_GATES.md): files run sequentially. Run in parallel, the
+      # heavy geometry files contend for CPU and the slowest tests are pushed
+      # past their timeout before their assertions are ever evaluated.
+      #
+      # --testTimeout raises Vitest's *default* 5000 ms limit. The repository
+      # never set that value itself - there is no vitest.config - and the
+      # slowest geometry tests already need 2.2-4.5 s on a fast workstation,
+      # i.e. 87-90 % of the default, before any slowdown. The hosted runner is
+      # slower per core than the reference workstation, so they exceed the
+      # default there. No test, assertion or fixture is changed or skipped:
+      # the same suite that W5 verified at 671/671 on 8485d8b must still pass.
+      - run: npm test -- --no-file-parallelism --testTimeout=30000
+      - run: npm run harness
+      - run: npm run build
