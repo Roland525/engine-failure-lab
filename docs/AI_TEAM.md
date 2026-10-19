@@ -1,0 +1,111 @@
+# AI team, sessions and ownership
+
+Checkpoint: **19 October 2026**. This is the coordination roster for the autonomous
+wave. Product truth remains in `AGENTS.md`, `docs/AI_HANDOFF.md`,
+`docs/PROJECT_CONTEXT.md`, `docs/ARCHITECTURE.md`, `docs/KNOWN_ISSUES.md`, and the
+code/tests; this file does not replace them.
+
+## Agent harness and model
+
+| Item                            | Value                                                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Orchestrator                    | AO session `enginedurability-1`                                                                          |
+| Worker harness                  | `opencode`                                                                                               |
+| Configured project worker model | `opencode/deepseek-v4.1-flash-free`                                                                      |
+| Session isolation               | One AO session per worktree; no shared checkout edits                                                    |
+| Delegation policy               | The orchestrator dispatches bounded tasks to AO worker sessions; workers do not create runtime subagents |
+| Test harness                    | `npm run harness` (7 generic/I4 scenarios today; not whole-product acceptance)                           |
+
+Model names are configuration, not evidence of quality. Confirm the active model in
+the AO UI if a session has been reconfigured; do not assume a worker's model from a
+previous report.
+
+## Session roster and worktrees
+
+Paths below are the checkouts observed at this checkpoint. Use `git worktree list`
+before assigning a new directory; do not edit another session's checkout.
+
+| Session              | Role                                  | Worktree                                                                                    | Branch                                  | HEAD at checkpoint                  | State                                                                                                |
+| -------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `enginedurability-1` | Coordinator / integration             | `C:\Users\super\.ao\data\worktrees\enginedurability\orchestrator\enginedurabi-orchestrator` | `ao/enginedurabi-orchestrator`          | `7c36bef`                           | Active coordination; this docs-only worktree is behind `main` and must be refreshed before code work |
+| `enginedurability-4` | W1 — Graphics & 3D                    | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-4`                     | `codex/w1-s85-visual-20261019`          | `8485d8b`                           | Idle after read-only audit; S85 visual tasks READY                                                   |
+| `enginedurability-5` | W2 — Physics & Audio                  | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-5`                     | `codex/w2-physics-audio-20261019`       | `8485d8b`                           | Idle after read-only audit; thermal/audio tasks READY                                                |
+| `enginedurability-6` | W3 — Frontend & UI                    | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-6`                     | `codex/w3-ui-20261019`                  | `8485d8b`                           | Idle after read-only audit; viewport/accessibility tasks READY                                       |
+| `enginedurability-3` | W4 — Contracts, Tooling & Integration | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-3`                     | `codex/w4-integration-tooling-20261019` | `55bf4d2` + docs commit in progress | Active: CI/tooling and autonomy docs                                                                 |
+| `enginedurability-2` | W5 — QA & Testing                     | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-2`                     | `codex/w5-qa-canary-20261019`           | `8485d8b`                           | Idle; independent gate `671/671` complete                                                            |
+| `enginedurability-7` | W6 — DevOps & Reliability             | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-7`                     | `codex/w6-devops-reliability-20261019`  | `5171978`                           | Idle; hosting/watchdog local commit complete; GH auth blocked                                        |
+
+The human checkout is `C:\Users\super\Desktop\enginedurability` on `main` at
+`8485d8b`, clean. It is the production checkout, not a feature worktree.
+
+## Ownership matrix
+
+W4 is the single writer for shared contracts/tooling. W5 is independent; a feature
+worker may add a new test file only with W5 coordination and must not edit shared
+tests or gates without W5 review.
+
+| Area                   | Owner                              | Principal owned paths                                                                                                                                                                                                                                  | Must coordinate with                                                                             |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Integration / dispatch | Coordinator (`enginedurability-1`) | task sequencing, branch/PR integration decisions                                                                                                                                                                                                       | all owners                                                                                       |
+| Graphics & 3D          | W1 (`enginedurability-4`)          | `src/graphics/**`, `public/assets/engine-surfaces/**`, graphics smoke scripts                                                                                                                                                                          | W4 for zone/ID and scene contracts; W5 for tests; W3 for view labels                             |
+| Physics & Audio        | W2 (`enginedurability-5`)          | `src/simulation/**`, `src/audio/**`, `src/core/engine-readings.ts`, `src/data/tuning.ts`, `src/game/experiments.ts`                                                                                                                                    | W4 for `types.ts`, `lab.ts`, `engines.ts`, `catalog.ts`, impacts contract; W3 for labels/units   |
+| Frontend & UI          | W3 (`enginedurability-6`)          | `src/ui/**`, `src/*.css`, `src/main.ts`, `index.html`                                                                                                                                                                                                  | W4 for `lab.ts` action/ID wiring and shared fields; W2 for displayed values; W1 for scene/camera |
+| Contracts & tooling    | W4 (`enginedurability-3`)          | `src/core/types.ts`, `history.ts`, `math.ts`, `src/persistence/save.ts`, `src/game/lab.ts`, `src/data/engines.ts`, `src/data/catalog.ts`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `.github/workflows/**`, tooling docs | W2 for calibration, W3 for action wiring, W5 for gates, coordinator for integration              |
+| QA & testing           | W5 (`enginedurability-2`)          | `tests/**`, `scripts/**`, fixtures, gates, independent review                                                                                                                                                                                          | all workers for frozen heads and evidence; W4 for contract fixtures                              |
+| DevOps & reliability   | W6 (`enginedurability-7`)          | `ops/**`, deployment/recovery runbooks and tooling                                                                                                                                                                                                     | W4 for repo-wide docs/CI boundaries; coordinator for publication                                 |
+
+`src/simulation/**` must not import Three.js, DOM, audio, or storage. Graphics, UI,
+and audio consume `EngineState`; they do not own a parallel health model.
+
+## Shared files and conflict rules
+
+These files need one writer at a time. A worker who needs a change in another
+owner's file reports the need; it does not edit the file and merge around the owner.
+
+| Shared surface                                                                                 | Primary writer | Why it needs coordination                                                                    |
+| ---------------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `src/core/types.ts`                                                                            | W4             | `Setup`, `EngineState`, `Strike`, `SaveData` are read across every area                      |
+| `src/game/lab.ts`                                                                              | W4             | Coordinator wiring, replay, persistence, action names and DOM IDs                            |
+| `src/persistence/save.ts`                                                                      | W4             | Save v1 schema, bounds, transactional import                                                 |
+| `src/core/history.ts`, `src/core/math.ts`                                                      | W4             | Replay semantics and shared helpers                                                          |
+| `src/data/engines.ts`                                                                          | W4             | Engine identity/specs consumed by simulation, audio, graphics, UI and save                   |
+| `src/data/catalog.ts`                                                                          | W4             | `defaultSetup` is a save default; part IDs validate saves                                    |
+| `src/data/tuning.ts`, `src/game/experiments.ts`                                                | W2             | Tune/experiment patch semantics; I4-only assumptions are a known defect                      |
+| `src/simulation/impacts.ts`                                                                    | W2             | `Strike` validation and material/target contract shared with graphics/audio                  |
+| `src/graphics/**`                                                                              | W1             | Zone order, local frames and rig assembly are impact-compatibility contracts                 |
+| `src/ui/**`, `src/*.css`, `src/main.ts`, `index.html`                                          | W3             | DOM IDs/actions and responsive layout                                                        |
+| `tests/**`, `scripts/**`                                                                       | W5             | Independent verification and browser harnesses                                               |
+| `ops/**`                                                                                       | W6             | Watchdog, health checks and deployment/recovery scripts                                      |
+| `.github/workflows/**`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts` | W4             | CI, Node pin and reproducibility                                                             |
+| `docs/**` product/onboarding docs                                                              | W4/coordinator | Do not duplicate product sources; W6 owns `ops/README.md` and autonomous operations runbooks |
+
+## Coordination protocol
+
+1. **Fresh base.** `git fetch origin`; work from the current clean `main`/base SHA.
+   The current baseline is `8485d8b8192c342b292d402032e9eb0897fb7db6`. Do not start
+   from `2da898a`, `7c36bef`, or an unmerged PR when the integrated base exists.
+2. **One task per session.** Read the task and backlog entry; confirm allowed paths
+   before editing. Do not take unrelated work.
+3. **One writer per file.** If a task needs a file outside its allowed paths, ask
+   the owner/coordinator instead of editing it.
+4. **Preserve contracts.** Append impact zones only; preserve SaveData v1 and
+   replay/telemetry fallbacks; keep `EngineState` as the single mechanical source.
+5. **Verify before claiming done.** Run the gates proportionate to the change. W5
+   independently verifies frozen heads; a worker's green run is not the final gate.
+6. **Local commits only unless authorized.** No push, merge, PR, force-push, or
+   `main` edit without explicit coordinator/user authorization.
+7. **Report facts.** Include base/head SHA, changed paths, commands actually run,
+   outcomes, and unverified limitations. Plans are not implementation.
+8. **Do not edit another worktree.** Preserve all worktrees and local artifacts;
+   do not "clean up" another agent's checkout.
+
+## Related sources
+
+- `AGENTS.md` — permanent project invariants and user restrictions.
+- `docs/AI_HANDOFF.md` — onboarding and continuation sequence.
+- `docs/AUTONOMOUS_BACKLOG.md` — prioritized executable work.
+- `docs/AUTONOMOUS_STATE.md` — current checkpoint and status vocabulary.
+- `docs/DECISIONS.md` — accepted decisions and blockers.
+- `docs/QUALITY_GATES.md` — local/CI/browser verification protocol.
+- `docs/DEPLOYMENT.md` — hosting and recovery boundaries.
+- `docs/AUTONOMOUS_OPERATIONS.md` — supervisor/watchdog cadence and escalation.

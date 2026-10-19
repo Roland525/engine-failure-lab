@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "kind": "supervisor-state-example",
+  "timestampUtc": "2026-10-19T17:30:00Z",
+  "statePath": "C:/Users/super/.engine-failure-lab/state/supervisor.json",
+  "project": {
+    "name": "engine-failure-lab",
+    "repository": "https://github.com/Roland525/engine-failure-lab.git",
+    "defaultBranch": "main"
+  },
+  "git": {
+    "baseSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+    "mainSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+    "mainClean": true,
+    "pr29Merged": true,
+    "localCommits": [
+      {
+        "sessionId": "enginedurability-3",
+        "sha": "55bf4d2e4a61baec56aa3ffe3f9379deca32f33e",
+        "purpose": "CI workflow and Node 24 pin",
+        "pushed": false
+      },
+      {
+        "sessionId": "enginedurability-7",
+        "sha": "5171978d02f1174bc692e4599c9bb4e8e89dd5c0",
+        "purpose": "hosting watchdog and health checks",
+        "pushed": false
+      }
+    ]
+  },
+  "sessions": [
+    {
+      "sessionId": "enginedurability-1",
+      "role": "coordinator",
+      "state": "ACTIVE",
+      "branch": "ao/enginedurabi-orchestrator",
+      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/orchestrator/enginedurabi-orchestrator",
+      "head": "7c36bef07f5ea8a62456b091887de9b995fa9985",
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    },
+    {
+      "sessionId": "enginedurability-4",
+      "role": "W1-graphics",
+      "state": "IDLE",
+      "branch": "codex/w1-s85-visual-20261019",
+      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-4",
+      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    },
+    {
+      "sessionId": "enginedurability-5",
+      "role": "W2-physics-audio",
+      "state": "IDLE",
+      "branch": "codex/w2-physics-audio-20261019",
+      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-5",
+      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    },
+    {
+      "sessionId": "enginedurability-6",
+      "role": "W3-ui",
+      "state": "IDLE",
+      "branch": "codex/w3-ui-20261019",
+      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-6",
+      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    },
+    {
+      "sessionId": "enginedurability-3",
+      "role": "W4-contracts-tooling",
+      "state": "ACTIVE",
+      "branch": "codex/w4-integration-tooling-20261019",
+      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-3",
+      "head": "55bf4d2e4a61baec56aa3ffe3f9379deca32f33e",
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    },
+    {
+      "sessionId": "enginedurability-2",
+      "role": "W5-qa",
+      "state": "IDLE",
+      "branch": "codex/w5-qa-canary-20261019",
+      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-2",
+      "head": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    },
+    {
+      "sessionId": "enginedurability-7",
+      "role": "W6-devops",
+      "state": "IDLE",
+      "branch": "codex/w6-devops-reliability-20261019",
+      "worktree": "C:/Users/super/.ao/data/worktrees/enginedurability/enginedurability-7",
+      "head": "5171978d02f1174bc692e4599c9bb4e8e89dd5c0",
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    }
+  ],
+  "activeTasks": [
+    {
+      "taskId": "W4-DOC-001",
+      "ownerSessionId": "enginedurability-3",
+      "state": "ACTIVE",
+      "baseSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+      "startedUtc": "2026-10-19T17:00:00Z",
+      "allowedPaths": [
+        "docs/AI_TEAM.md",
+        "docs/AUTONOMOUS_BACKLOG.md",
+        "docs/AUTONOMOUS_STATE.md",
+        "docs/DECISIONS.md",
+        "docs/QUALITY_GATES.md",
+        "docs/DEPLOYMENT.md",
+        "docs/AUTONOMOUS_OPERATIONS.md",
+        "docs/autonomy/state.example.json"
+      ],
+      "retryCount": 0,
+      "lastCheckpointUtc": "2026-10-19T17:30:00Z"
+    }
+  ],
+  "blockedTasks": [
+    {
+      "taskId": "W6-GH-AUTH",
+      "ownerSessionId": "enginedurability-7",
+      "state": "BLOCKED",
+      "category": "authentication",
+      "reason": "gh is installed but unauthenticated; interactive login or PAT required",
+      "externalAction": "gh auth login --hostname github.com --git-protocol https --web",
+      "retryCount": 0,
+      "blockedSinceUtc": "2026-10-19T16:00:00Z"
+    },
+    {
+      "taskId": "W6-DEPLOY-AUTO",
+      "ownerSessionId": "enginedurability-7",
+      "state": "BLOCKED",
+      "category": "dependency",
+      "reason": "deployment automation is not implemented or end-to-end verified; ops branch is local",
+      "retryCount": 0,
+      "blockedSinceUtc": "2026-10-19T17:00:00Z"
+    }
+  ],
+  "lastCheckpoint": {
+    "utc": "2026-10-19T17:30:00Z",
+    "bySessionId": "enginedurability-3",
+    "source": "docs/AUTONOMOUS_STATE.md",
+    "w5Gate": {
+      "status": "VERIFIED",
+      "baseSha": "8485d8b8192c342b292d402032e9eb0897fb7db6",
+      "testFiles": 77,
+      "tests": 671,
+      "failures": 0
+    }
+  },
+  "deployment": {
+    "publicUrl": "https://engine.webproject.id.lv/",
+    "localOrigin": "http://127.0.0.1:4173/",
+    "status": "VERIFIED",
+    "lastVerifiedUtc": "2026-10-19T16:42:43Z",
+    "publicHttpStatus": 200,
+    "titleMatch": true,
+    "watchdog": "VERIFIED",
+    "deploymentAutomation": "NOT_IMPLEMENTED",
+    "atStartupCoverage": "NOT_IMPLEMENTED",
+    "rebootTested": false,
+    "opsTasksPointAtW6Worktree": true
+  },
+  "recovery": {
+    "consecutiveFailures": 0,
+    "quarantineUntilUtc": null,
+    "lastHealthyUtc": "2026-10-19T16:42:43Z",
+    "lastRecoveryUtc": "2026-10-19T16:35:47Z",
+    "lastRecoveryOutcome": "started",
+    "recoveryCountLastHour": 0,
+    "circuitBreaker": {
+      "failureThreshold": 3,
+      "maxRecoveriesPerHour": 3,
+      "quarantineMinutes": 30
+    },
+    "retryLimitPerCategory": 3
+  },
+  "locks": {
+    "supervisor": "free",
+    "watchdog": "free"
+  },
+  "publication": {
+    "pushed": false,
+    "openPr": null,
+    "pushBlockedBy": "W6-GH-AUTH",
+    "authorized": false
+  },
+  "notes": [
+    "This is a schema example, not a live state file.",
+    "No secrets, tokens, credentials, pairing codes, or tunnel configuration contents belong in supervisor state.",
+    "Repo docs are periodic checkpoints; supervisor.json is the live state."
+  ]
+}

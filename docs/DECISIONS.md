@@ -1,0 +1,25 @@
+# Decision log
+
+Checkpoint: **19 October 2026**. Decisions are append-only; correct one by adding a
+new dated entry that supersedes it, not by silently rewriting history.
+
+| Date       | Decision                                                                        | Rationale                                                                                                                                                                                                                            | Status                                             |
+| ---------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| 2026-10-19 | **PR29 is merged as `8485d8b`.**                                                | The user explicitly authorized finishing PR29 so the saved implementation transfers completely. `8485d8b` is `Merge pull request #29 from Roland525/codex/s85-ignition-covers`; W5 independently verified the merged base.           | Accepted / verified                                |
+| 2026-10-19 | **Project worker model is pinned to `opencode/deepseek-v4.1-flash-free`.**      | One configured model keeps the autonomous wave reproducible; per-session model changes must be recorded in AO and treated as a deviation.                                                                                            | Accepted / configured                              |
+| 2026-10-19 | **No new tunnel, DNS record, or hostname.**                                     | The existing Cloudflare tunnel and hostname are the public surface. Creating another exposure path would widen the security boundary and is not authorized.                                                                          | Accepted                                           |
+| 2026-10-19 | **Browser, WebGL, Playwright, screenshot, and GPU-dependent gates stay local.** | GitHub-hosted runners cannot reproduce the local Chrome/WebGL environment used for visual, damage, replay, and responsive checks. W5 owns these gates.                                                                               | Accepted                                           |
+| 2026-10-19 | **Hosted CI covers non-browser gates only.**                                    | CI runs install, typecheck, unit tests, harness, and build on Node 24. It does not replace local browser evidence.                                                                                                                   | Accepted / configured but not yet run on GitHub    |
+| 2026-10-19 | **GitHub authentication is an external blocker.**                               | `gh` 2.102.0 is installed but not authenticated. No token exists in the repo or docs. `gh auth login` is interactive and must be performed by the user/owner.                                                                        | Blocked                                            |
+| 2026-10-19 | **No force-push and no direct `main` edits.**                                   | Shared history and the production checkout must remain intact while multiple worktrees exist. Integration happens through reviewed branches/PRs only after authorization.                                                            | Accepted                                           |
+| 2026-10-19 | **`supervisor.json` is the live state; repo docs are periodic checkpoints.**    | Runtime state must survive sessions and must not be rewritten into Git every cycle. Checkpoint documents summarize durable facts; they are not the live scheduler state.                                                             | Accepted / schema defined, runtime not implemented |
+| 2026-10-19 | **Do not claim deployment automation works yet.**                               | Hosting recovery/watchdog behavior is separately verified, but end-to-end build promotion and rollback automation are still being implemented by W6. Only observed hosting recovery may be reported as verified.                     | Accepted / limitation active                       |
+| 2026-10-19 | **No new gameplay systems in this wave.**                                       | The current goal is integration, reliability, and finishing existing engine quality. Currency, career, mandatory challenges, new engines, open world, and framework rewrites remain out of scope unless the user changes priorities. | Accepted                                           |
+
+## Status vocabulary
+
+- **Accepted** — decision is in force.
+- **Accepted / configured but not tested** — implementation exists but the hosted or
+  end-to-end path has not been exercised.
+- **Blocked** — progress requires a manual/external action.
+- **Superseded** — replaced by a later dated entry.
