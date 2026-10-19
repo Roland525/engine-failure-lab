@@ -99,6 +99,48 @@ function play(
 const count = (events: DamageSoundEvent[], kind: DamageSound) =>
   events.filter((event) => event.kind === kind).length;
 
+/**
+ * A live run exactly as the coordinator feeds it: the engine's own state
+ * object for every live frame, and structured clones for the recorded window
+ * a replay plays. The object identity is what tells the timeline a live frame
+ * from a recorded one.
+ */
+function liveEngine() {
+  const engine = new Engine();
+  engine.ignition = true;
+  engine.starter = true;
+  return engine;
+}
+
+function feedLive(
+  timeline: AudioTimeline,
+  engine: Engine,
+  seconds: number,
+): DamageSoundEvent[] {
+  const events: DamageSoundEvent[] = [];
+  for (let i = 0; i < Math.round(seconds * 120); i++) {
+    engine.step(DT);
+    events.push(
+      ...(timeline.update(engine.state, engine.state.throttle, false, 1)
+        .damageEvents ?? []),
+    );
+  }
+  return events;
+}
+
+function feedRecorded(
+  timeline: AudioTimeline,
+  frames: EngineState[],
+): DamageSoundEvent[] {
+  const events: DamageSoundEvent[] = [];
+  for (const frame of frames) {
+    events.push(
+      ...(timeline.update(frame, frame.throttle, false, 1).damageEvents ?? []),
+    );
+  }
+  return events;
+}
+
 function state(time: number, rpm = 3000): EngineState {
   return Object.assign(structuredClone(new Engine().state), {
     status: "RUNNING" as const,
@@ -111,8 +153,7 @@ function state(time: number, rpm = 3000): EngineState {
   });
 }
 
-describe("replay-aware discrete audio", () => {
-  it("re-announces failure, hammer and afterfire events when a replay passes them again", () => {
+describe("replay-aware discrete audio", () => {  it("re-announces failure, hammer and afterfire events when a replay passes them again", () => {
     const run = recordRun();
     const timeline = new AudioTimeline();
     const live = play(timeline, run.frames);
@@ -241,5 +282,133 @@ describe("replay-aware discrete audio", () => {
     // Without re-baselining this frame would look like a throttle lift from 0.9.
     expect(first.blowoff).toBe(0);
     expect(first.starterEdge).toBe(0);
+  });
+
+  it("keeps the stale OFF frame at time zero silent while the pass after it re-announces the failure once", () => {
+    // Mirrors the W5-owned assertion in tests/audio.test.ts, so the restored
+    // behaviour is proven by a file this task owns.
+    const timeline = new AudioTimeline();
+    const off = new Engine().state;
+    timeline.update(off, 0, false, 1);
+    timeline.update(state(1), 0.5, false, 1);
+    const failed = state(2, 0);
+    failed.status = "FAILED";
+    failed.failure = {
+      type: "rod",
+      time: 2,
+      cylinder: 0,
+      rpm: 3000,
+      cause: "test",
+      chain: [],
+    };
+    expect(timeline.update(failed, 0, false, 1).impact).toBeGreaterThan(0);
+    // The OFF frame at time zero is not a rewind, but the cranking frame at
+    // t=1 starts the replayed window: that pass re-announces the failure once.
+    timeline.update(off, 0, false, 1);
+    const starting = { ...state(1, 180), status: "CRANKING" as const };
+    expect(timeline.update(starting, 0, false, 1).starterEdge).toBe(0);
+    expect(timeline.update(failed, 0, false, 1).impact).toBeGreaterThan(0);
+    expect(timeline.update(failed, 0, false, 1).impact).toBe(0);
+  });
+});
+
+describe("live and recorded passes", () => {
+  it("re-announces a replayed failure but never sounds it again on the live engine", () => {
+    const timeline = new AudioTimeline();
+    const engine = liveEngine();
+    feedLive(timeline, engine, 1);
+    engine.starter = false;
+    // The recorded window starts before the failure and ends after it.
+    const before = structuredClone(engine.state);
+    engine.forceFailure("gasket");
+    const live = feedLive(timeline, engine, 0.8);
+    expect(count(live, "gasket")).toBe(1);
+    const after = structuredClone(engine.state);
+    feedLive(timeline, engine, 0.3);
+
+    const replay = feedRecorded(timeline, [before, after]);
+    expect(count(replay, "gasket")).toBe(1);
+
+    // The live engine takes over again: the failure the live pass already
+    // announced must not sound a second time.
+    const resumed = timeline.update(
+      engine.state,
+      engine.state.throttle,
+      false,
+      1,
+    );
+    expect(resumed.damageEvents ?? []).toEqual([]);
+  });
+
+  it("does not sound again an impact that happened after the replayed window", () => {
+    const timeline = new AudioTimeline();
+    const engine = liveEngine();
+    feedLive(timeline, engine, 1);
+    engine.starter = false;
+    engine.strike({
+      mesh: 0,
+      target: "block",
+      cylinder: -1,
+      point: [0, 0, 0],
+      normal: [0, 0, 1],
+      energy: 60,
+    });
+    // The window the replay will show: the state right after that impact and
+    // the frame that follows it, both before the second impact.
+    const window0 = structuredClone(engine.state);
+    feedLive(timeline, engine, 0.2);
+    const window1 = structuredClone(engine.state);
+    feedLive(timeline, engine, 0.2);
+    // A second impact, after the window.
+    engine.strike({
+      mesh: 0,
+      target: "gear",
+      gear: 2,
+      cylinder: -1,
+      point: [0, 0, 0],
+      normal: [0, 0, 1],
+      energy: 40,
+    });
+    feedLive(timeline, engine, 0.4);
+
+    const replay = feedRecorded(timeline, [window0, window1]);
+    expect(count(replay, "hammer-cast")).toBe(1);
+    expect(count(replay, "hammer-steel")).toBe(0);
+
+    // The live engine resumes: the later impact already sounded in the live
+    // pass and must not sound again.
+    const resumed = timeline.update(
+      engine.state,
+      engine.state.throttle,
+      false,
+      1,
+    );
+    expect(resumed.damageEvents ?? []).toEqual([]);
+  });
+
+  it("does not make the live engine sound a failure the replay never reached", () => {
+    const timeline = new AudioTimeline();
+    const engine = liveEngine();
+    feedLive(timeline, engine, 1);
+    engine.starter = false;
+    // The recorded window starts before the failure, so the replay never
+    // reaches it.
+    const before = structuredClone(engine.state);
+    engine.forceFailure("gasket");
+    const live = feedLive(timeline, engine, 0.8);
+    expect(count(live, "gasket")).toBe(1);
+
+    const replay = feedRecorded(timeline, [before]);
+    expect(count(replay, "gasket")).toBe(0);
+
+    // The live engine resumes: the failure the live pass announced must not
+    // sound again.
+    const resumed = timeline.update(
+      engine.state,
+      engine.state.throttle,
+      false,
+      1,
+    );
+    expect(resumed.damageEvents ?? []).toEqual([]);
   });
 });
