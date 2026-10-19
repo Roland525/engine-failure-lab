@@ -15,8 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # v4 of both actions still targets the deprecated node20 runtime, which the
+      # runners now force to node24 and warn about on every run. v5 is the
+      # minimal major that ships the node24 runtime natively.
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm

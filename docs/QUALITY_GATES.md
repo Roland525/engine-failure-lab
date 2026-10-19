@@ -168,6 +168,11 @@ checkout -> setup-node (.nvmrc) -> npm ci -> typecheck -> test -> harness -> bui
 - Node is pinned by `.nvmrc` to `24.15.0`; `package.json` declares
   `>=24.15.0 <25`. Both came from commit `55bf4d2` and are **now on `main`**.
 - The workflow used standard GitHub actions, `contents: read`, and no secrets.
+- **Action versions.** `actions/checkout@v5` and `actions/setup-node@v5` are used
+  deliberately. Their `v4` predecessors still declare the `node20` runtime, which
+  the runners now force to node24 and report as a deprecation warning on every
+  run; `v5` is the minimal major that ships the `node24` runtime natively
+  (verified in each action's `action.yml`).
 - Browser, WebGL, Playwright, screenshot, and GPU checks are intentionally absent.
 - The workflow ran on GitHub for the first time on 2026-10-20 — **PR #31**:
   - Run `39329041587` (head `fb9033d`) — **red**. `npm test` in parallel execution
