@@ -79,7 +79,8 @@ The canonical project memory — this document, `docs/AUTONOMOUS_BACKLOG.md`,
 `docs/AI_TEAM.md`, `docs/DECISIONS.md`, `docs/QUALITY_GATES.md` and
 `docs/DEPLOYMENT.md` — currently lives **in the W4 branch**
 `codex/w4-integration-tooling-v2-20261019` **at its HEAD**, and is **not yet
-merged into `main`**.
+merged into `main`**. It is carried by the open PR:
+<https://github.com/Roland525/engine-failure-lab/pull/31>
 
 Until it is merged, other workers read it **read-only** from the branch:
 
@@ -218,7 +219,7 @@ Use these labels consistently. They are not interchangeable.
 | Watchdog recovery                    | `VERIFIED`                                             | `watchdog.json` recovery history: 3 recoveries, each `verifiedHealthy: true`; last `2026-10-19T19:33:46Z` (`origin-and-tunnel-down`) |
 | Watchdog circuit breaker             | `CONFIGURED BUT NOT TESTED`                            | `consecutiveFailures: 0`, `quarantineUntilUtc: null`; the 3-failure/3-per-hour threshold path is configured but never triggered |
 | Node 24 pin (branch-local)             | `VERIFIED` locally / `CONFIGURED BUT NOT TESTED` in CI | `.nvmrc` `24.15.0` and `package.json` `engines` `>=24.15.0 <25` come from commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; `npm ci` passed locally; hosted CI not run |
-| Hosted CI workflow (branch-local)      | `CONFIGURED BUT NOT TESTED`                            | `.github/workflows/ci.yml` commit `55bf4d2` — **branch-local, absent from `origin/main` (`8485d8b`)**; not pushed, no GitHub run; the `gh` auth blocker prevents the first hosted run |
+| Hosted CI workflow (branch-local)      | `VERIFIED`                                             | `.github/workflows/ci.yml` commit `55bf4d2` — branch-local, absent from `origin/main` (`8485d8b`). **First hosted runs executed 2026-10-20 via PR #31:** run `39329041587` red (4 heavy geometry tests hit Vitest's 5000 ms default under parallel execution), run `39330302029` **green** — 671/671 tests in 77/77 files, harness 7/7, build pass |
 | Browser/WebGL smoke                  | `VERIFIED` for PR29 cover scope                        | W5 coil-cover smoke exit 0, real Chrome/WebGL; not whole-product acceptance                                        |
 | Supervisor automation                | `VERIFIED` as scheduled                                | Automation enabled, RRULE 20 min, `Europe/Moscow`; **3 completed cycles** (22:48/23:08/23:28 local) plus a manual cycle in session `enginedurability-28`. The native automation is now **disabled**; the `EngineLab-SupervisorTick` fallback task runs every 15 min (`LastTaskResult=0`) |
 | Supervisor live state file           | `VERIFIED`                                             | `state\supervisor.json` exists, schemaVersion 1, updated `2026-10-19T19:40:00Z`                                    |
@@ -333,13 +334,17 @@ substance — both agree the watchdog is healthy and `consecutiveFailures` is 0.
 
 ## Pending work / publication
 
-- **The first PR from this wave is open** and carries W4's CI/tooling and project
-  memory (`codex/w4-integration-tooling-v2-20261019` → `main`). It exists to
-  trigger the **first hosted CI run** — GitHub Actions has never executed for this
-  repository before.
-- **Nothing has been merged.** The PR is open and unmerged; merging requires green
+- **PR #31 is open and green**: <https://github.com/Roland525/engine-failure-lab/pull/31>
+  — `chore: Node 24 pin, hosted CI gate and autonomous team memory`,
+  head `codex/w4-integration-tooling-v2-20261019` → `main`. It carries W4's
+  CI/tooling and the project memory, and it triggered the **first hosted CI runs**
+  for this repository (GitHub Actions had never executed here before).
+- **Nothing has been merged.** The PR is open, `MERGEABLE` / `CLEAN`, with the
+  hosted check `SUCCESS` on head `a8a7d3e`
+  (run `39330302029`, 671/671 tests in 77/77 files). Merging still requires green
   hosted CI **and** a green local gate reported by the responsible worker **and**
-  preapproved scope (publish policy in `docs/AUTONOMOUS_BACKLOG.md`).
+  preapproved scope (publish policy in `docs/AUTONOMOUS_BACKLOG.md`). The worker
+  that opened the PR did not merge it.
 - W6's `5171978` (`ops/**`) is still local only — a separate branch with its own
   review.
 - PR29 is merged; do not reopen, reimplement, or cherry-pick its cover/filter work.

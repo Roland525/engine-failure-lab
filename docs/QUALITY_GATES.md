@@ -58,6 +58,22 @@ Evidence: `C:\Users\super\.ao\data\artifacts\enginedurability-2\w5-main-8485d8b-
 (AO artifact, outside Git). This result belongs to `8485d8b`; do not transfer it
 to a later branch.
 
+### Hosted CI result
+
+GitHub Actions executed for this repository for the first time on 2026-10-20,
+via PR #31:
+
+| Run                                       | Head       | Conclusion | Detail |
+| ----------------------------------------- | ---------- | ---------- | ------ |
+| `39329041587` | `fb9033d` | **failure** | `npm test` run in parallel: 4 heavy geometry tests hit Vitest's 5000 ms default timeout — 3 files failed / 74 passed, 4 tests failed / 667 passed. No assertion failed. |
+| `39330302029` | `a8a7d3e` | **success** | `npm ci`, `npm run typecheck`, `npm test -- --no-file-parallelism --testTimeout=30000` → **671/671 tests in 77/77 files** (269.67 s), `npm run harness` → 7/7, `npm run build` → pass |
+
+Run URL: <https://github.com/Roland525/engine-failure-lab/actions/runs/39330302029>
+
+This confirms the hosted gate reproduces the same **671/671** result that W5
+verified locally on `8485d8b`, on the code path that changed no application
+code.
+
 No gate has been re-run on any V2 branch: every V2 branch except W4's and W6's is
 still at `8485d8b` with no product change.
 
@@ -151,13 +167,19 @@ checkout -> setup-node (.nvmrc) -> npm ci -> typecheck -> test -> harness -> bui
 
 - Node is pinned by `.nvmrc` to `24.15.0`; `package.json` declares
   `>=24.15.0 <25`. **Both are branch-local additions from `55bf4d2`.**
-- The workflow uses standard GitHub actions, `contents: read`, and no secrets.
+- The workflow used standard GitHub actions, `contents: read`, and no secrets.
 - Browser, WebGL, Playwright, screenshot, and GPU checks are intentionally absent.
-- The workflow has now run on GitHub for the first time (PR #31, run
-  `39329041587`). The **first** run was red: `npm test` in parallel execution
-  pushed 4 heavy geometry tests past Vitest's default timeout — 3 files failed,
-  74 passed; 4 tests failed, 667 passed. No assertion failed; every failure was
-  `Test timed out in 5000ms` during S85 model construction.
+- The workflow has now run on GitHub for the first time — **PR #31**:
+  - Run `39329041587` (head `fb9033d`) — **red**. `npm test` in parallel execution
+    pushed 4 heavy geometry tests past Vitest's default timeout: 3 files failed /
+    74 passed, 4 tests failed / 667 passed. Every failure was
+    `Test timed out in 5000ms` during S85 model construction; no assertion
+    failed, so none was ever evaluated.
+  - Run `39330302029` (head `a8a7d3e`) — **green**. `npm ci`, `npm run typecheck`,
+    `npm test -- --no-file-parallelism --testTimeout=30000` (**671/671 tests in
+    77/77 files**, 269.67 s), `npm run harness` (7/7) and `npm run build` all
+    passed. Run URL:
+    <https://github.com/Roland525/engine-failure-lab/actions/runs/39330302029>
 - **The GitHub authentication blocker is cleared.** `gh` 2.102.0 is installed and
   `gh auth status` exits 0 — account `Roland525`, token in the Windows keyring,
   scopes `gist, read:org, repo, workflow`. The branch can be pushed, the workflow
