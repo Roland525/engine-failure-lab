@@ -59,15 +59,6 @@ const COOLANT_APPROACH_SCALE = 8;
 const COOLANT_LATENT_HEAT = 8;
 
 /**
- * Thermal expansion of the coolant column, per °C above ambient: a 50/50
- * glycol mix grows by roughly 1.2 % per 10 °C. The expanded column fills more
- * of the head passages, so the head exchange grows with temperature; the
- * surplus above the expansion tank's capacity is vented through the cap and
- * does not change the inventory.
- */
-const COOLANT_EXPANSION = 0.0012;
-
-/**
  * Heat flow from a bearing shell into the oil, per second per °C. It is the
  * model's own coefficient: a bearing without an oil film converges to
  * `oilTemp + localHeat / BEARING_HEAT_FLOW`.
@@ -107,16 +98,14 @@ export function stepThermalManagement(
     fanEfficiency = clamp(fanEfficiency);
   }
   s.fanSpeed = approach(s.fanSpeed, fanOn ? fanEfficiency : 0, 3, dt);
-  // The coolant column expands as it heats up, so the same mass fills more of
-  // the head passages and the head exchange grows with the temperature.
-  const expansion =
-    1 + COOLANT_EXPANSION * Math.max(0, s.coolantTemp - c.ambient);
+  // The liquid coolant expands as it heats up, but in a correctly filled
+  // sealed circuit that changes neither the inventory nor the heat transfer:
+  // the passages stay full, so their wetted area and the mass flow through
+  // them are the same, and the surplus expansion is vented through the cap (or
+  // held by the expansion tank). The expansion that does change the circuit
+  // is the phase change at the boiling point, modelled as the boil-off below.
   const headExchange =
-    (s.headTemp - s.coolantTemp) *
-    0.13 *
-    volume *
-    expansion *
-    coolingCapacity;
+    (s.headTemp - s.coolantTemp) * 0.13 * volume * coolingCapacity;
   // The casting only stores heat below its destruction limit. Above it the
   // surplus destroys the casting instead of raising the temperature, so the
   // head approaches the limit asymptotically and never passes it.
