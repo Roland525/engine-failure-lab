@@ -3,6 +3,7 @@ import { History } from "../core/history";
 import { LabScene } from "../graphics/scene";
 import { EngineAudio } from "../audio/engine-audio";
 import { LabUI, gearboxTuneLabel } from "../ui/lab-ui";
+import { experimentHint } from "../ui/experiment-labels";
 import {
   loadSave,
   storeSave,
@@ -366,8 +367,14 @@ export class Lab {
         });
         this.rebuild();
         this.ui.syncSetup(this.engine.setup);
-        this.ui.el("experiment-hint").textContent = experiment.hint;
-        this.ui.toast(experiment.hint);
+        // The hint and the toast come from the same resolved value the drawer
+        // shows. The resolver neutralises the boost on an engine that cannot
+        // deliver it, so the static hint would advertise a boost the engine
+        // will not give - one helper, one source of truth, no second copy of
+        // the policy here.
+        const hint = experimentHint(value ?? "", engineId);
+        this.ui.el("experiment-hint").textContent = hint;
+        this.ui.toast(hint);
         this.persist();
         break;
       }
