@@ -57,6 +57,18 @@ const escape = (s: string) =>
         x
       ]!,
   );
+
+/**
+ * Value the limiter field shows. "Без отсечки" (setup.limiter === 0) means the
+ * engine's own limit applies, so the field keeps that limit instead of an
+ * arbitrary constant: switching the limiter back on restores the engine's own
+ * redline (8250 for the S85, 7000 for the I4 and the Audi bench limiter).
+ */
+export function limiterFieldValue(setup: Setup): number {
+  return setup.limiter === 0
+    ? getEngineSpec(setup.engineId).redline
+    : setup.limiter;
+}
 export class LabUI {
   root: HTMLElement;
   selectedCylinder = 0;
@@ -226,7 +238,7 @@ export class LabUI {
       if (typeof setup[id] === "boolean") el.checked = setup[id] as boolean;
       else
         el.value = String(
-          id === "limiter" && setup.limiter === 0 ? 7000 : setup[id],
+          id === "limiter" ? limiterFieldValue(setup) : setup[id],
         );
     }
     (this.el("limiter-off") as HTMLInputElement).checked = setup.limiter === 0;
