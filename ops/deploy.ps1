@@ -273,6 +273,37 @@ function Invoke-Install {
     return $result
 }
 
+function Get-LiveTargetProblems {
+    <#
+        The live targets a run would touch: the live origin port, the live
+        release path and the live state directory. A verification run and a dry
+        run must not touch any of them - only a real, intended deployment may.
+    #>
+    param([string]$LivePath, [int]$LocalPort, [string]$StateDir)
+
+    $problems = @()
+    $liveStateDir = Join-Path $env:USERPROFILE '.engine-failure-lab'
+    $liveReleasePaths = @((Join-Path $repoRoot 'dist'))
+    $liveStatePath = Join-Path $liveStateDir 'state\deploy.json'
+    if (Test-Path -LiteralPath $liveStatePath) {
+        try {
+            $liveState = Get-Content -LiteralPath $liveStatePath -Raw | ConvertFrom-Json
+            if ($liveState.releasePath) { $liveReleasePaths += "$($liveState.releasePath)" }
+            if ($liveState.liveBackupPath) { $liveReleasePaths += "$($liveState.liveBackupPath)" }
+        } catch { }
+    }
+    if ([int]$LocalPort -eq $LiveOriginPort) { $problems += "the live origin port ($LocalPort)" }
+    foreach ($liveReleasePath in $liveReleasePaths) {
+        if ($LivePath -eq $liveReleasePath) { $problems += "the live release path ($LivePath)" }
+    }
+    try {
+        if ((Resolve-Path -LiteralPath $StateDir).Path -eq (Resolve-Path -LiteralPath $liveStateDir).Path) {
+            $problems += "the live state directory ($StateDir)"
+        }
+    } catch { }
+    return $problems
+}
+
 function Restart-LocalOrigin {
     <#
         Restarts the origin through the existing scripts\start-public.ps1 path.
@@ -359,40 +390,37 @@ Write-DeployLog -LogPath $deployLogPath -Event @{
     localPort  = $LocalPort
 }
 
-# ------------------------------------------------------ verification guard
-# A verification run must never touch the live runtime: not the live origin,
-# not the live release path, not the live state. It is refused before anything
-# is built, switched or written.
-if ($Verification) {
-    $liveStateDir = Join-Path $env:USERPROFILE '.engine-failure-lab'
-    $liveReleasePaths = @((Join-Path $repoRoot 'dist'))
-    $liveStatePath = Join-Path $liveStateDir 'state\deploy.json'
-    if (Test-Path -LiteralPath $liveStatePath) {
-        try {
-            $liveState = Get-Content -LiteralPath $liveStatePath -Raw | ConvertFrom-Json
-            if ($liveState.releasePath) { $liveReleasePaths += "$($liveState.releasePath)" }
-            if ($liveState.liveBackupPath) { $liveReleasePaths += "$($liveState.liveBackupPath)" }
-        } catch { }
-    }
-    $problems = @()
-    if ([int]$LocalPort -eq $LiveOriginPort) { $problems += "the live origin port ($LocalPort)" }
-    foreach ($liveReleasePath in $liveReleasePaths) {
-        if ($livePath -eq $liveReleasePath) { $problems += "the live release path ($livePath)" }
-    }
-    try {
-        if ((Resolve-Path -LiteralPath $StateDir).Path -eq (Resolve-Path -LiteralPath $liveStateDir).Path) {
-            $problems += "the live state directory ($StateDir)"
-        }
-    } catch { }
+# ------------------------------------------------------ live target guard
+# A verification run and a dry run must never touch the live runtime: not the
+# live origin, not the live release path, not the live state. Only a real,
+# intended deployment may.
+if ($Verification -or $DryRun) {
+    $problems = Get-LiveTargetProblems -LivePath $livePath -LocalPort $LocalPort -StateDir $StateDir
     if ($problems.Count -gt 0) {
-        Write-Output "a verification run must not touch the live runtime; refused: $($problems -join ', ')"
+        $what = if ($Verification) { 'a verification run' } else { 'a dry run' }
+        Write-Output "$what must not touch the live runtime; refused: $($problems -join ', ')"
+        Write-Output "run it against an isolated origin instead (its own port, release/staging directory and state directory)"
         Write-DeployLog -LogPath $deployLogPath -Event @{
-            event = 'deploy-refused-verification-target'; reasons = $problems
-            port = $LocalPort; livePath = $livePath; stateDir = $StateDir
+            event = 'deploy-refused-live-target'; kind = $(if ($Verification) { 'verification' } else { 'dry-run' })
+            reasons = $problems; port = $LocalPort; livePath = $livePath; stateDir = $StateDir
         }
-        $script:result.status = 'refused-verification-target'
+        $script:result.status = 'refused-live-target'
         $script:result.exitCode = 3
         exit 3
+    }
+}
+
+# --------------------------------------------- pre-existing live backups
+# "dist.live-backup-*" directories in the repository root belong to earlier runs
+# (or to an operator). They are reported and left untouched - a deploy may only
+# ever remove the exact backup path it created in the current run.
+$foreignBackups = @(Get-ForeignLiveBackups -Repo $repoRoot)
+if ($foreignBackups.Count -gt 0) {
+    Write-Output "pre-existing live backups in the repository root (left untouched): $($foreignBackups.Count)"
+    foreach ($foreign in $foreignBackups) { Write-Output "  $($foreign.path) ($($foreign.files) files)" }
+    Write-DeployLog -LogPath $deployLogPath -Event @{
+        event = 'foreign-live-backups'; count = $foreignBackups.Count
+        paths = @($foreignBackups | ForEach-Object { $_.path })
     }
 }
 
@@ -421,6 +449,17 @@ try {
     # The deployment state is read up front: a refused deploy has to record
     # what is still live, and that is the state of the previous release.
     $state = Read-DeployState -StatePath $deployStatePath
+
+    # Migrate the history entries that were written before the attempt and the
+    # active release were separated: they wrote "deploy_failed" although the
+    # active release stayed live, so a stale failure could be read as a broken
+    # deployment.
+    $migrated = Repair-DeployStateHistory -State $state -DeployLogPath $deployLogPath
+    if ($migrated -gt 0) {
+        Write-Output "migrated $migrated legacy history entr$(if ($migrated -eq 1) { 'y' } else { 'ies' }): the stale 'deploy_failed' entries now describe the attempt, not the active release"
+        Save-DeployState -State $state -StatePath $deployStatePath -Action 'state-migration'
+        Write-DeployLog -LogPath $deployLogPath -Event @{ event = 'state-migrated'; migrated = $migrated }
+    }
 
     if ($DryRun) {
         Write-Output "dry run: repo=$repoRoot head=$headSha branch=$headBranch"

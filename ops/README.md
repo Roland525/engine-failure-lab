@@ -174,7 +174,6 @@ check degraded or daily report has blockers; `2` = watchdog down/quarantined.
 
 `state\deploy.json` → `status` describes the **active release**, and the last
 attempt is recorded **separately** in `lastAttempt` / `lastError`:
-
 | Field | Meaning |
 | --- | --- |
 | `status` | `deployed` — the active release is live and verified (local **and** public answer 200 with the expected title); `deployed_pending_origin` — a release was switched in but the verification has not passed yet; `deploy_failed` — the active release really is broken (the origin does not serve it) |
@@ -184,7 +183,13 @@ attempt is recorded **separately** in `lastAttempt` / `lastError`:
 So a refused or failed attempt never makes the active release look broken: the status stays
 `deployed` (the working release is still live) and the failure shows up in `lastAttempt.outcome`
 (`refused-invalid-release`, `refused-origin-down`, `failed`, `restored-after-failure`, `broken`,
-`refused-verification-target`) and in `lastError`.
+`refused-live-target`) and in `lastError`.
+
+The history (`state\deploy.json` → `history[]`, the last 50 entries) is **migrated in the script**:
+the entries that were written before this split put `deploy_failed` into the history although the
+active release stayed live, and a stale failure must not read as a broken deployment. The
+migration rewrites those entries to the status of the active release and moves the failure into
+`lastOutcome` / `lastError`, with the reason taken from `logs\deploy.jsonl`.
 
 ### Verifying a deploy — never against the live site
 
@@ -242,9 +247,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1
 # deploy a specific commit/ref (built in a temporary detached worktree)
 powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -Ref 8485d8b
 
-# look before you leap
-powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -DryRun
+# look before you leap - against an ISOLATED origin (a dry run or a
+# verification run must never target the live runtime, see below)
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -DryRun `
+  -LocalPort 4273 -LivePath C:\temp\verify\dist -StagePath C:\temp\verify\dist.next `
+  -StateDir C:\temp\verify\state
 ```
+
+> **A dry run or a verification run that targets the live runtime is refused** (exit `3`, nothing
+> built, nothing switched, `deploy.json` not touched). The script detects that the run would use
+> the live origin port (`4173`), the live release path or the live state directory, and says so.
+> Only a real, intended deployment may touch the live runtime.
+
+> **Pre-existing `dist.live-backup-*` directories in the checkout are reported, never removed.**
+> A deploy may only ever remove the exact backup path it created in the current run — and it does
+> not even do that: the parked backups are kept under `<StateDir>\state\live-backups\`. Every run
+> lists the foreign backups it found in the repository root (`foreign-live-backups` in
+> `logs\deploy.jsonl`) and leaves them alone.
 
 > The live release is parked **outside the repository**, under
 > `<StateDir>\state\live-backups\dist-live-backup-<stamp>`. A deploy therefore

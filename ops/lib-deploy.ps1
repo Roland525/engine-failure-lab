@@ -204,7 +204,13 @@ function Invoke-DistSwitch {
     if (!$BackupRoot) { throw (New-DeployFailure "the live backup root must be given") }
     if (!(Test-Path -LiteralPath $BackupRoot)) { New-Item -ItemType Directory -Path $BackupRoot -Force | Out-Null }
     $backup = Join-Path $BackupRoot "dist-live-backup-$Stamp"
-    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+    # A pre-existing directory of that name is NOT removed: the deploy may only
+    # ever remove the exact backup path it created in the current run. The
+    # name carries this run's timestamp, so a collision means something else
+    # owns that path - and it is reported instead of deleted.
+    if (Test-Path -LiteralPath $backup) {
+        throw (New-DeployFailure "the live backup path already exists and is not this run's to remove: $backup")
+    }
     $parked = $false
     if (Test-Path -LiteralPath $Live) {
         try {
@@ -258,6 +264,78 @@ function Write-DeployLog {
     $Event['timestampUtc'] = (Get-Date).ToUniversalTime().ToString('o')
     $Event['host'] = $env:COMPUTERNAME
     Add-Content -LiteralPath $LogPath -Value ($Event | ConvertTo-Json -Depth 6 -Compress) -Encoding UTF8
+}
+
+function Get-ForeignLiveBackups {
+    <#
+        Pre-existing "dist.live-backup-*" directories in the repository root.
+        They belong to earlier runs (or to an operator) and are NEVER removed by
+        a deploy: they are reported instead.
+    #>
+    param([string]$Repo)
+
+    $found = @()
+    if (!$Repo -or !(Test-Path -LiteralPath $Repo)) { return $found }
+    foreach ($directory in (Get-ChildItem -LiteralPath $Repo -Directory -Filter 'dist.live-backup-*' -ErrorAction SilentlyContinue)) {
+        $found += [ordered]@{ path = $directory.FullName; files = @(Get-ChildItem -LiteralPath $directory.FullName -Recurse -File -ErrorAction SilentlyContinue).Count }
+    }
+    return $found
+}
+
+function Repair-DeployStateHistory {
+    <#
+        Migrates the history entries that were written before the attempt and
+        the active release were separated. Those entries wrote
+        "deploy_failed" into the history although the active release stayed
+        live and kept serving, so an operator would read a stale failure as a
+        broken deployment.
+
+        The migrated entries keep their place in the history, describe the
+        attempt in lastOutcome / lastError and carry the status of the active
+        release.
+    #>
+    param($State, [string]$DeployLogPath)
+
+    if (-not $State -or -not $State.history) { return 0 }
+    $logEvents = @()
+    if ($DeployLogPath -and (Test-Path -LiteralPath $DeployLogPath)) {
+        foreach ($line in (Get-Content -LiteralPath $DeployLogPath -ErrorAction SilentlyContinue)) {
+            if (-not $line) { continue }
+            try { $logEvents += ($line | ConvertFrom-Json) } catch { }
+        }
+    }
+
+    $migrated = 0
+    foreach ($entry in @($State.history)) {
+        if (-not $entry) { continue }
+        if (-not ($entry.PSObject.Properties.Name -contains 'status')) { continue }
+        if ("$($entry.status)" -ne 'deploy_failed') { continue }
+        $hasOutcome = ($entry.PSObject.Properties.Name -contains 'lastOutcome')
+        $legacyText = 'a legacy entry: the attempt failed, the active release stayed live'
+        if ($hasOutcome -and "$($entry.lastError)" -ne $legacyText) { continue }
+
+        # the reason the attempt failed, as the deploy log recorded it
+        $reason = $legacyText
+        if ($entry.PSObject.Properties.Name -contains 'atUtc' -and $entry.atUtc) {
+            foreach ($event in $logEvents) {
+                if (-not ($event.PSObject.Properties.Name -contains 'timestampUtc')) { continue }
+                if (-not ($event.PSObject.Properties.Name -contains 'event')) { continue }
+                if ("$($event.event)" -notmatch 'deploy-(refused|error|failed)') { continue }
+                $delta = [math]::Abs((([datetime]::Parse("$($event.timestampUtc)").ToUniversalTime()) - ([datetime]::Parse("$($entry.atUtc)").ToUniversalTime())).TotalSeconds)
+                if ($delta -gt 2) { continue }
+                if ($event.PSObject.Properties.Name -contains 'error' -and $event.error) { $reason = "$($event.error)" }
+                elseif ($event.PSObject.Properties.Name -contains 'reason' -and $event.reason) { $reason = "$($event.reason)" }
+                elseif ($event.PSObject.Properties.Name -contains 'errors' -and $event.errors) { $reason = (@($event.errors) -join '; ') }
+                break
+            }
+        }
+
+        $entry.status = $State.status
+        $entry | Add-Member -NotePropertyName 'lastOutcome' -NotePropertyValue 'failed' -Force
+        $entry | Add-Member -NotePropertyName 'lastError' -NotePropertyValue $reason -Force
+        $migrated++
+    }
+    return $migrated
 }
 
 function New-DefaultDeployState {
@@ -320,7 +398,7 @@ function Save-DeployState {
                 status              = $State.status
                 lastOutcome         = if ($State.lastAttempt -and ($State.lastAttempt.PSObject.Properties.Name -contains 'outcome')) { $State.lastAttempt.outcome } else { $null }
                 lastError           = $State.lastError
-            }) | Select-Object -Last 25)
+            }) | Select-Object -Last 50)
     $tmp = "$StatePath.tmp"
     Set-Content -LiteralPath $tmp -Value ($State | ConvertTo-Json -Depth 8) -Encoding UTF8
     Move-Item -LiteralPath $tmp -Destination $StatePath -Force
