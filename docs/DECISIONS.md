@@ -241,6 +241,44 @@ The three existing W5 files that assert rejection — `tests/audi-simulation.tes
 and `tests/systems.test.ts` (oil −1 is null) — must keep passing **unchanged**, and
 they do, because the accepted range did not change.
 
+### The limiter bound — the migration note
+
+The W4-TUNE-001 decision asked for this note, and it is the same rule applied to
+the limiter. **The SaveData v1 `limiter` bound is not changed.** The accepted range
+stays 0..12 000 with the 3 000 lower bound, a file that carries a limiter above the
+engine's redline is **accepted and keeps its stored value**, and the clamping happens
+at the **apply point** — `src/game/lab.ts`, where the resolver runs — not at the
+storage boundary. That is what "clamping happens at the apply point, not at the
+storage boundary, so existing saves keep their stored values" means, and it is why
+the two are not in tension.
+
+The values the apply point now enforces, which is what the fixtures pin:
+
+| Engine | `redline` | a manual limiter above it | becomes | a manual fill above `oilCapacity` | becomes |
+| ------ | --------- | ------------------------- | ------- | ------------------------------- | ------- |
+| `i4-turbo` | 7 000 | 12 000 | **7 000** | 8 L → **4.5 L** | 4.5 |
+| `bmw-s85` | 8 250 | 10 000 | **8 250** | 12 L → **9.3 L** | 9.3 |
+| `audi-ea837` | 7 000 | 12 000 | **7 000** | 12 L → **8.1 L** | 8.1 |
+
+A legal value is never changed: an S85 limiter of 8 250 stays 8 250, an S85 fill of
+9.3 L stays 9.3 L. `limiter === 0` — "no limiter", the engine's own limit applies —
+is not a value above the redline and is left alone.
+
+**What the player sees.** The panel shows the value that is installed, because the
+resolved value is what the engine holds and what the panel is synced from. A save
+that still carries 12 L on the S85 keeps 12 L **in the file**; the engine's fill is
+the capacity.
+
+**What is not changed.** The file's accepted range, `version: 1`, the file shape, the
+replay snapshot format, the `EngineState` field set, and the unknown-key policy.
+
+**The one thing that is still open.** The paths that take a *stored* setup — the load
+and the import — are deliberately **not** clamped, because those are the
+existing-save case this note protects. So a save that already carries a limiter
+above the redline still holds it, and the fuel cut would fire above the redline.
+Closing that without touching a stored value belongs at the cut site in the
+simulation, not at the apply point; it is raised with the coordinator.
+
 ### Flagged, not decided here
 
 `gearboxTunes` is engine-blind as well: its `stock` preset is 320/450 while the
