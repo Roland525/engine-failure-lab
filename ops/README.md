@@ -207,6 +207,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode 
 # the negative case: the staged release has no index.html, the deploy must refuse
 powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode negative
 
+# a transient npm cache error: the first install fails, the deploy must retry and succeed
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode install-flaky
+
+# every install fails: the deploy must refuse with the npm output visible
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode install-broken
+
 # with the deterministic release-candidate gate before the deploy
 powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode normal -RunGate
 ```
@@ -265,7 +271,18 @@ What it does, in order:
    A second deploy that runs at the same time is refused with exit `3`: two
    interleaved directory switches are exactly what takes the origin down.
 3. `npm ci`, `npm exec -- tsc --noEmit`, then `vite build --outDir <repo>\dist.next`.
-   The live `dist/` keeps serving during the whole build.
+   The live `dist/` keeps serving during the whole build. Every step runs
+   detached with **its output captured** (`logs\build-<step>-<stamp>.out.log` /
+   `.err.log`), so a failure carries the real reason — the npm stderr tail —
+   and not only an exit code. The tail ends up in `logs\deploy.jsonl` and in the
+   failed attempt in `state\deploy.json`.
+   * **The install is retried once** after a short backoff: several workers run
+     `npm ci` in the same checkout at the same time, and a transient npm cache
+     or registry error must not abort a release.
+   * **The install uses an isolated npm cache** (`<StateDir>\state\npm-cache`,
+     `-NpmCacheDir`) instead of the shared one every worker in every worktree
+     writes to, and it is serialized by an install lock
+     (`<StateDir>\state\install.lock`).
 4. Validates the staged release: `index.html` exists, carries
    `<title>ENGINE FAILURE LAB</title>`, every `./...` asset it references exists,
    and the release has more than a trivial number of files.
@@ -666,7 +683,7 @@ Useful parameters:
   `-OriginProbeIntervalSec`, `-OriginRestartAttempts`, `-OriginRestartTimeoutSec`,
   `-ReliabilityLogPath`, `-DeployLockPath`, `-LiveBackupRoot`, `-LivePath`,
   `-StagePath`, `-OriginStartScript`, `-SkipPublicCheck`, `-Verification`,
-  `-SkipInstall`, `-DryRun` (`deploy.ps1`).
+  `-NpmCacheDir`, `-NpmCliPath`, `-SkipInstall`, `-DryRun` (`deploy.ps1`).
 - `-RepoRoot <path>` — production checkout (default `$env:ENGINE_LAB_REPO`, then
   `C:\Users\super\Desktop\enginedurability`, then the parent of `ops/`).
 - `-PublicUrl`, `-LocalPort`, `-DaemonPort`, `-TunnelId`, `-HttpTimeoutSec`

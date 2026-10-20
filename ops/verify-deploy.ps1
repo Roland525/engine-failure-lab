@@ -31,7 +31,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('normal', 'forced-kill', 'negative')]
+    [ValidateSet('normal', 'forced-kill', 'negative', 'install-flaky', 'install-broken')]
     [string]$Mode = 'normal',
     [string]$RepoRoot = 'C:\Users\super\Desktop\enginedurability',
     [string]$WorkRoot = (Join-Path $env:TEMP 'engine-lab-deploy-verify'),
@@ -228,33 +228,60 @@ exit 2
     Write-Host "watcher started (kills the isolated origin after the switch)"
 }
 
-if ($Mode -eq 'negative') {
-    # a staged release without index.html, through a temporary npm shim
+if ($Mode -in @('negative', 'install-flaky', 'install-broken')) {
+    # A shim in front of npm (the deploy starts npm through node with an npm
+    # CLI script, so the shim is injected as that script):
+    #   negative        -> the staged release has no index.html
+    #   install-flaky   -> the first npm ci fails (a transient cache error), the
+    #                      second one is the real npm
+    #   install-broken  -> every npm ci fails
     $shim = Join-Path $WorkRoot 'npm-shim'
     New-Item -ItemType Directory -Path $shim -Force | Out-Null
+    $shimScript = Join-Path $shim 'npm-shim.js'
+    $realNpmCli = Join-Path (Split-Path -Parent (Get-Command node.exe).Source) 'node_modules\npm\bin\npm-cli.js'
+    $shimWorkRoot = $WorkRoot.Replace('\', '/')
     $shimBody = @"
-@echo off
-setlocal
-if "%~1"=="ci" exit /b 0
-set "OUTDIR="
-:parse
-if "%~1"=="" goto afterparse
-if "%~1"=="--outDir" set "OUTDIR=%~2"
-shift
-goto parse
-:afterparse
-if not "%OUTDIR%"=="" (
-  if not exist "%OUTDIR%" mkdir "%OUTDIR%"
-  echo a > "%OUTDIR%\a.txt"
-  echo b > "%OUTDIR%\b.txt"
-  echo c > "%OUTDIR%\c.txt"
-  echo d > "%OUTDIR%\d.txt"
-)
-exit /b 0
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const args = process.argv.slice(2);
+const mode = '$Mode';
+const countFile = path.join('$shimWorkRoot', 'npm-shim-count.txt');
+let count = 0;
+try { count = parseInt(fs.readFileSync(countFile, 'utf8').trim(), 10) || 0; } catch (e) {}
+if (args[0] === 'ci') {
+    count++;
+    fs.writeFileSync(countFile, String(count));
+    if (mode === 'install-flaky' && count === 1) {
+        console.error('npm error code ENOTEMPTY');
+        console.error('npm error syscall rmdir');
+        console.error('npm error path C:\\checkout\\node_modules\\lucide\\dist\\esm\\icons');
+        console.error('npm error errno -4051');
+        process.exit(1);
+    }
+    if (mode === 'install-broken') {
+        console.error('npm error code ENOTEMPTY');
+        console.error('npm error syscall rmdir');
+        console.error('npm error path C:\\checkout\\node_modules\\lucide\\dist\\esm\\icons');
+        process.exit(1);
+    }
+}
+if (mode === 'negative' && args[0] === 'exec') {
+    let out = '';
+    for (let i = 0; i < args.length; i++) { if (args[i] === '--outDir' && i + 1 < args.length) out = args[i + 1]; }
+    if (out) {
+        fs.mkdirSync(out, { recursive: true });
+        for (const name of ['a.txt', 'b.txt', 'c.txt', 'd.txt']) fs.writeFileSync(path.join(out, name), name);
+    }
+    process.exit(0);
+}
+const result = spawnSync(process.execPath, ['$($realNpmCli.Replace('\','/'))'].concat(args), { stdio: 'inherit' });
+process.exit(result.status === null ? 1 : result.status);
 "@
-    Set-Content -LiteralPath (Join-Path $shim 'npm.cmd') -Value $shimBody -Encoding ASCII
+    Set-Content -LiteralPath $shimScript -Value $shimBody -Encoding UTF8
     $env:PATH = "$shim;$env:PATH"
-    Write-Host 'npm shim active: the staged release will have no index.html'
+    Write-Host "npm shim active (mode: $Mode)"
+    $deployArgs += @('-NpmCliPath', $shimScript)
 }
 
 $deployOut = Join-Path $WorkRoot 'deploy.out.log'
@@ -271,7 +298,7 @@ if (!$deployProc.HasExited) {
 } else {
     $deployExit = $deployProc.ExitCode
 }
-if ($Mode -eq 'negative') { $env:PATH = $env:PATH -replace "^$([regex]::Escape($shim));", '' }
+if ($Mode -eq 'negative' -or $Mode -eq 'install-flaky' -or $Mode -eq 'install-broken') { $env:PATH = $env:PATH -replace "^$([regex]::Escape($shim));", '' }
 if ($watcher) { try { $watcher | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue } catch { } }
 
 Write-Host ''
@@ -311,6 +338,13 @@ if ($Mode -eq 'negative' -and "$($state.lastAttempt.outcome)" -ne 'refused-inval
 if ($Mode -eq 'negative' -and "$($state.status)" -eq 'deployed') { $failures += 'the status says deployed although nothing was switched in' }
 if ($Mode -eq 'negative' -and -not "$($state.lastError)") { $failures += 'the refused attempt was not recorded in lastError' }
 if ($Mode -eq 'negative' -and $isolatedStatus -ne 200) { $failures += 'the isolated origin is not 200 after the refused deploy' }
+if ($Mode -eq 'install-flaky' -and $deployExit -ne 0) { $failures += "the deploy exited $deployExit instead of recovering from the transient install error" }
+if ($Mode -eq 'install-flaky' -and "$($state.status)" -ne 'deployed') { $failures += "the status is '$($state.status)' instead of deployed after the retry" }
+if ($Mode -eq 'install-flaky' -and -not (Select-String -Path (Join-Path $logsRoot 'deploy.jsonl') -Pattern 'build-install-attempt-failed' -Quiet -ErrorAction SilentlyContinue)) { $failures += 'the failed first install was not recorded in deploy.jsonl' }
+if ($Mode -eq 'install-broken' -and $deployExit -eq 0) { $failures += 'the deploy reported success although every install failed' }
+if ($Mode -eq 'install-broken' -and "$($state.lastAttempt.outcome)" -ne 'failed') { $failures += "the last attempt was '$($state.lastAttempt.outcome)' instead of failed" }
+if ($Mode -eq 'install-broken' -and -not "$($state.lastError)") { $failures += 'the failed attempt carries no error text' }
+if ($Mode -eq 'install-broken' -and "$($state.status)" -eq 'deploy_failed') { $failures += 'the status says deploy_failed although the active release is untouched' }
 
 Stop-IsolatedOrigin -Port $Port
 Start-Sleep -Seconds 1

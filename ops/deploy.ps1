@@ -66,6 +66,8 @@ param(
     [string]$ReliabilityLogPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\logs\reliability.jsonl'),
     [string]$DeployLockPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\state\deploy.lock'),
     [string]$LiveBackupRoot,
+    [string]$NpmCacheDir,
+    [string]$NpmCliPath,
     [string]$LivePath,
     [string]$StagePath,
     [string]$OriginStartScript,
@@ -99,6 +101,11 @@ $deployLogPath = Join-Path $logsRoot 'deploy.jsonl'
 # The parked live backup lives OUTSIDE the repository: a deploy must never
 # leave an untracked directory behind in the checkout.
 if (!$LiveBackupRoot) { $LiveBackupRoot = Join-Path $stateRoot 'live-backups' }
+# An isolated npm cache: the shared cache is the one thing every worker in
+# every worktree writes to at the same time.
+if (!$NpmCacheDir) { $NpmCacheDir = Join-Path $stateRoot 'npm-cache' }
+$script:installCacheDir = $NpmCacheDir
+$script:npmCliPath = $NpmCliPath
 if (!$LivePath) { $LivePath = Join-Path $repoRoot 'dist' }
 if (!$StagePath) { $StagePath = Join-Path $repoRoot 'dist.next' }
 if (!$OriginStartScript) { $OriginStartScript = Join-Path $repoRoot 'scripts\start-public.ps1' }
@@ -139,6 +146,131 @@ function Set-LastAttempt {
         liveBackupPath     = $script:state.liveBackupPath
     }
     $script:state.lastError = if ($Error) { $Error } else { $null }
+}
+
+function Get-NodeTooling {
+    <#
+        The node executable and the npm CLI script. npm is started through node
+        (the way scripts\start-public.ps1 does it), so a build step can be run
+        detached with its output captured in a file.
+    #>
+    $node = (Get-Command node.exe -ErrorAction SilentlyContinue)
+    if (-not $node) { return $null }
+    $npmCli = $script:npmCliPath
+    if (-not $npmCli) {
+        $npmCli = Join-Path (Split-Path -Parent $node.Source) 'node_modules\npm\bin\npm-cli.js'
+    }
+    if (!(Test-Path -LiteralPath $npmCli)) { return $null }
+    return [ordered]@{ node = $node.Source; npmCli = $npmCli }
+}
+
+function Get-LogTail {
+    <#
+        The last lines of a captured output file - the part that explains a
+        failure (the npm stderr tail).
+    #>
+    param([string]$Path, [int]$Lines = 20)
+
+    if (-not $Path -or !(Test-Path -LiteralPath $Path)) { return '' }
+    try {
+        $content = @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue | Where-Object { $_ -and "$_".Trim() })
+        if ($content.Count -eq 0) { return '' }
+        $tail = if ($content.Count -gt $Lines) { $content[($content.Count - $Lines)..($content.Count - 1)] } else { $content }
+        return (($tail | ForEach-Object { "$_".Trim() }) -join ' | ')
+    } catch {
+        return ''
+    }
+}
+
+function Quote-BuildArgument {
+    <#
+        Start-Process joins the argument list with spaces and does not quote
+        it, so a path with spaces (the npm CLI, the outDir) has to be quoted
+        here.
+    #>
+    param([string]$Value)
+
+    if ($null -eq $Value) { return $Value }
+    if ($Value.StartsWith('"') -and $Value.EndsWith('"')) { return $Value }
+    if ($Value -match '\s') { return '"' + $Value + '"' }
+    return $Value
+}
+
+function Invoke-BuildStep {
+    <#
+        Runs one build step with its output captured, so a failure carries the
+        real reason (the npm stderr tail) instead of only an exit code.
+        The step is started detached and waited for as a process: a pipeline
+        would wait for the output pipe to reach EOF, and a build tool that
+        outlives its command would hold that pipe open.
+    #>
+    param([string]$Repo, [string]$Label, [string[]]$Arguments, [int]$TimeoutSec = 1200)
+
+    $tooling = Get-NodeTooling
+    if (-not $tooling) { throw "node/npm are not available (needed for the build step '$Label')" }
+    $base = Join-Path $logsRoot ("build-{0}-{1}" -f $Label, (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))
+    $outLog = "$base.out.log"
+    $errLog = "$base.err.log"
+    $procArgs = @(Quote-BuildArgument $tooling.npmCli) + @($Arguments | ForEach-Object { Quote-BuildArgument $_ })
+    $proc = Start-Process -FilePath $tooling.node `
+        -ArgumentList $procArgs `
+        -WorkingDirectory $Repo -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    # Touch the handle: a Start-Process -PassThru object only exposes ExitCode
+    # when its handle was cached before the process ended.
+    $null = $proc.Handle
+    $exited = $proc.WaitForExit($TimeoutSec * 1000)
+    if (-not $exited) {
+        try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
+        return [ordered]@{ ok = $false; exitCode = -1; tail = "the step '$Label' timed out after $TimeoutSec s"; outLog = $outLog; errLog = $errLog }
+    }
+    $proc.WaitForExit()
+    $exit = $proc.ExitCode
+    $tail = Get-LogTail -Path $errLog
+    if (-not $tail) { $tail = Get-LogTail -Path $outLog }
+    return [ordered]@{ ok = ($exit -eq 0); exitCode = $exit; tail = $tail; outLog = $outLog; errLog = $errLog }
+}
+
+function Invoke-Install {
+    <#
+        npm ci with its output captured and ONE retry after a short backoff.
+
+        Several workers run npm ci in the same checkout at the same time (and
+        against the same npm cache); a transient cache or registry error must
+        not abort a release. The install runs against an isolated npm cache
+        directory, so it cannot collide with the shared cache, and an install
+        lock serializes the installs of this runtime.
+    #>
+    param([string]$Repo, [int]$Attempts = 2, [int]$BackoffSec = 20)
+
+    $cacheDir = $script:installCacheDir
+    $result = $null
+    $failedAttempts = @()
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        $arguments = @('ci', '--prefer-offline')
+        if ($cacheDir) { $arguments += "--cache=$cacheDir" }
+        $result = Invoke-BuildStep -Repo $Repo -Label "install$attempt" -Arguments $arguments
+        if ($result.ok) {
+            $result.attempts = $attempt
+            $result.failedAttempts = $failedAttempts
+            return $result
+        }
+        $failedAttempts += [ordered]@{
+            attempt  = $attempt
+            exitCode = $result.exitCode
+            tail     = $result.tail
+            outLog   = $result.outLog
+            errLog   = $result.errLog
+        }
+        Write-Output "npm ci failed (exit $($result.exitCode)), attempt $attempt of $Attempts"
+        if ($attempt -lt $Attempts) {
+            Write-Output "retrying the install in $BackoffSec s (a concurrent npm ci in this checkout is the usual cause)"
+            Start-Sleep -Seconds $BackoffSec
+        }
+    }
+    $result.attempts = $Attempts
+    $result.failedAttempts = $failedAttempts
+    return $result
 }
 
 function Restart-LocalOrigin {
@@ -307,20 +439,72 @@ try {
     }
 
     # --------------------------------------------------------------- build
-    Push-Location -LiteralPath $sourcePath
+    # The install is serialized by a lock (several workers install into the
+    # same checkout) and it is retried once: a transient npm cache or registry
+    # error must not abort a release.
+    $installLockStream = $null
+    $installLockPath = Join-Path $stateRoot 'install.lock'
+    try {
+        New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
+        $installLockStream = [System.IO.File]::Open($installLockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    } catch {
+        Write-Output "warning: the install lock ($installLockPath) is busy; continuing without it"
+    }
     try {
         if (!$SkipInstall) {
-            Write-Output "npm ci ($sourcePath)"
-            & npm ci | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "npm ci failed ($LASTEXITCODE) in $sourcePath" }
+            Write-Output "npm ci ($sourcePath) - cache $NpmCacheDir"
+            $install = Invoke-Install -Repo $sourcePath
+            # Every failed attempt is logged with the reason, also the ones a
+            # retry recovered from.
+            foreach ($failed in @($install.failedAttempts)) {
+                Write-DeployLog -LogPath $deployLogPath -Event @{
+                    event = 'build-install-attempt-failed'; commit = $targetSha
+                    attempt = $failed.attempt; exitCode = $failed.exitCode
+                    reason = "npm ci failed (exit $($failed.exitCode)) on attempt $($failed.attempt) of $($install.attempts)"
+                    output = $failed.tail
+                    outLog = $failed.outLog; errLog = $failed.errLog
+                }
+            }
+            if (!$install.ok) {
+                $reason = "npm ci failed (exit $($install.exitCode)) after $($install.attempts) attempt(s) in $sourcePath"
+                if ($install.tail) { $reason = "$reason : $($install.tail)" }
+                Write-DeployLog -LogPath $deployLogPath -Event @{
+                    event = 'build-install-failed'; commit = $targetSha; exitCode = $install.exitCode
+                    attempts = $install.attempts; reason = $reason
+                    outLog = $install.outLog; errLog = $install.errLog
+                }
+                throw $reason
+            }
+            Write-Output "npm ci ok ($($install.attempts) attempt(s))"
         }
         Write-Output 'typecheck (tsc --noEmit)'
-        & npm exec -- tsc --noEmit | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "typecheck failed ($LASTEXITCODE)" }
+        $typecheck = Invoke-BuildStep -Repo $sourcePath -Label 'typecheck' -Arguments @('exec', '--', 'tsc', '--noEmit')
+        if (!$typecheck.ok) {
+            $reason = "typecheck failed (exit $($typecheck.exitCode))"
+            if ($typecheck.tail) { $reason = "$reason : $($typecheck.tail)" }
+            Write-DeployLog -LogPath $deployLogPath -Event @{
+                event = 'build-typecheck-failed'; commit = $targetSha; exitCode = $typecheck.exitCode
+                reason = $reason; outLog = $typecheck.outLog; errLog = $typecheck.errLog
+            }
+            throw $reason
+        }
         Write-Output "vite build --outDir $stagePath --emptyOutDir"
-        & npm exec -- vite build --outDir $stagePath --emptyOutDir | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "vite build failed ($LASTEXITCODE)" }
-    } finally { Pop-Location }
+        $build = Invoke-BuildStep -Repo $sourcePath -Label 'build' -Arguments @('exec', '--', 'vite', 'build', '--outDir', $stagePath, '--emptyOutDir')
+        if (!$build.ok) {
+            $reason = "vite build failed (exit $($build.exitCode))"
+            if ($build.tail) { $reason = "$reason : $($build.tail)" }
+            Write-DeployLog -LogPath $deployLogPath -Event @{
+                event = 'build-failed'; commit = $targetSha; exitCode = $build.exitCode
+                reason = $reason; outLog = $build.outLog; errLog = $build.errLog
+            }
+            throw $reason
+        }
+    } finally {
+        if ($installLockStream) {
+            $installLockStream.Dispose()
+            $installLockStream = $null
+        }
+    }
     $script:stageBuilt = $true
 
     # ------------------------------------------------------------ validate
