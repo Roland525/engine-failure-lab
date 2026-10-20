@@ -1,5 +1,6 @@
 import type { EngineId, OilGrade, Setup } from "../core/types";
-import { getEngineSpec } from "./engines";
+import { defaultSetup } from "./catalog";
+import { engineSetup, getEngineSpec } from "./engines";
 
 export const tunes: Record<
   string,
@@ -97,25 +98,19 @@ export const gearboxTunes: Record<
 };
 
 /**
- * Engine-aware tune policy (W4-TUNE-001, P1–P4).
+ * Engine-aware tune policy (W4-TUNE-001, P1–P5).
  *
  * The presets in this file and the experiment patches in `src/game/experiments.ts`
  * were written for the turbo inline-four and are blind for the other two
  * engines: a limiter above the redline, a turbo part on an engine that has no
  * turbo, boost above the supercharger's fixed ceiling, an oil fill above the
- * capacity and an oil grade thinner than the engine is rated for.
+ * capacity, an oil grade thinner than the engine is rated for and a gearbox
+ * tune below the gearbox the engine is rated for.
  *
  * `resolveTunePatch` turns any such patch into a compliant one before it
  * reaches the engine. It is pure: it never mutates its input, and it never
  * touches a field the patch does not contain.
  */
-
-/** Rated oil grade per engine (P4). */
-const ratedOilGrade: Record<EngineId, OilGrade> = {
-  "i4-turbo": "5W-30",
-  "bmw-s85": "10W-60",
-  "audi-ea837": "5W-30",
-};
 
 /**
  * Hot viscosity of a grade, in the number after the W. That number is what
@@ -154,16 +149,29 @@ export interface EngineTunePolicy {
   oilCapacity: number;
   /** Rated oil grade (P4). */
   oilGrade: OilGrade;
+  /**
+   * Rated gearbox torque, in N·m (P5). A gearbox tune may raise it, never
+   * lower it: the stock option must mean that engine's stock gearbox.
+   */
+  ratedGearboxRating: number;
+  /** Rated clutch torque, in N·m (P5), with the same rule. */
+  ratedClutchRating: number;
 }
 
 /**
- * The policy for one engine. The redline, the induction and the oil capacity
- * come from the engine spec; the rated grade and the supercharger ceiling are
- * literals of this module, because they are not `EngineSpec` fields and the
- * decision keeps them out of the shared contract.
+ * The policy for one engine.
+ *
+ * The redline, the induction and the oil capacity come from the engine spec.
+ * The rated oil grade and the rated gearbox and clutch come from
+ * `engineSetup`, the same factory setup the coordinator starts an engine with:
+ * that is where the factory values live, so they are read from there instead
+ * of being written a second time here. The supercharger ceiling is a literal
+ * of this module, because it is a property of the belt-driven compressor and
+ * not of the engine's setup.
  */
 export function engineTunePolicy(engineId: EngineId): EngineTunePolicy {
   const spec = getEngineSpec(engineId);
+  const rated = engineSetup(spec.id);
   return {
     engineId: spec.id,
     maxLimiter: spec.redline,
@@ -175,12 +183,16 @@ export function engineTunePolicy(engineId: EngineId): EngineTunePolicy {
           : 0,
     allowsTurboPart: spec.induction === "turbo",
     oilCapacity: spec.oilCapacity,
-    oilGrade: ratedOilGrade[spec.id],
+    oilGrade: rated.oilGrade,
+    // The factory setup always carries the gearbox and clutch ratings; the
+    // assertion only satisfies the optional field type.
+    ratedGearboxRating: rated.gearboxRating ?? defaultSetup.gearboxRating!,
+    ratedClutchRating: rated.clutchRating ?? defaultSetup.clutchRating!,
   };
 }
 
 /**
- * Resolve a tune or experiment patch against the selected engine (P1–P4).
+ * Resolve a tune or experiment patch against the selected engine (P1–P5).
  *
  * - P1: the limiter never exceeds the engine's redline; `0` stays the
  *   documented unrestricted state and is never clamped.
@@ -192,6 +204,11 @@ export function engineTunePolicy(engineId: EngineId): EngineTunePolicy {
  *   the supercharged Audi is capped at its fixed stock ceiling.
  * - P4: the oil fill never exceeds the engine's capacity, and the oil grade
  *   is never thinner than the engine's rated grade.
+ * - P5: the gearbox and clutch ratings are never lower than the engine's own
+ *   gearbox. The rendered "stock" gearbox tune carries the inline-four's
+ *   320/450 N·m, and applying it to the S85 (650/750 N·m) or the Audi
+ *   (550/650 N·m) would fit the engine with a weaker drivetrain than the one
+ *   it is rated for. A tune may still raise the ratings.
  *
  * The input is never mutated and a field the patch does not contain is never
  * added or changed.
@@ -222,5 +239,15 @@ export function resolveTunePatch(
     )
       resolved.oilGrade = policy.oilGrade;
   }
+  if (resolved.gearboxRating !== undefined)
+    resolved.gearboxRating = Math.max(
+      resolved.gearboxRating,
+      policy.ratedGearboxRating,
+    );
+  if (resolved.clutchRating !== undefined)
+    resolved.clutchRating = Math.max(
+      resolved.clutchRating,
+      policy.ratedClutchRating,
+    );
   return resolved;
 }
