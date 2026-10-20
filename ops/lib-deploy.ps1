@@ -60,6 +60,92 @@ function Test-LocalOrigin {
     return $check
 }
 
+function Get-ReleaseMarker {
+    <#
+        The marker of a release: the local assets its index.html references.
+        Vite hashes the asset names, so the marker changes with every build and
+        identifies the release that must be live.
+    #>
+    param([string]$Path)
+
+    if (!$Path) { return @() }
+    $indexPath = Join-Path $Path 'index.html'
+    if (!(Test-Path -LiteralPath $indexPath)) { return @() }
+    $html = Get-Content -LiteralPath $indexPath -Raw
+    return @([regex]::Matches($html, '(?:src|href)="(\./[^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+}
+
+function Test-ServedRelease {
+    <#
+        Probes the local origin and answers three questions at once:
+          * is the origin still LISTENING on the port?
+          * does it answer 200 with the expected title?
+          * does it serve the release that must be live (marker match)?
+        The marker check is what catches an origin that is still up but serves
+        the previous release.
+
+        The HTTP probe runs first: a served page proves the origin is
+        listening. The (comparatively expensive) port lookup only runs when
+        the probe failed, to tell "dead" from "listening but not answering".
+    #>
+    param([string]$Url, [int]$LocalPort, [string]$ExpectedTitle, [string[]]$Marker, [int]$TimeoutSec = 8)
+
+    $result = [ordered]@{
+        ok = $false; url = $Url; listening = $false; statusCode = $null
+        titleMatch = $false; markerMatch = $false; error = $null
+    }
+
+    $check = Test-SiteTitle -Url $Url -TimeoutSec $TimeoutSec -ExpectedTitle $ExpectedTitle
+    $result.statusCode = $check.statusCode
+    $result.titleMatch = [bool]$check.titleMatch
+    $result.error = $check.error
+
+    if ($check.ok) {
+        $result.listening = $true
+        if ($Marker -and $Marker.Count -gt 0) {
+            try {
+                $page = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSec
+                $served = @([regex]::Matches($page.Content, '(?:src|href)="(\./[^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+                $missing = @($Marker | Where-Object { $served -notcontains $_ })
+                $result.markerMatch = ($missing.Count -eq 0)
+                if (!$result.markerMatch) {
+                    $result.error = "the origin does not serve the expected release (missing: $($missing -join ', '))"
+                }
+            } catch {
+                $result.error = $_.Exception.Message
+            }
+        } else {
+            $result.markerMatch = $true
+        }
+        $result.ok = ($result.statusCode -eq 200 -and $result.titleMatch -and $result.markerMatch)
+        return $result
+    }
+
+    # The probe failed: find out whether anything is still bound to the port.
+    $listener = Get-NetTCPConnection -State Listen -LocalPort $LocalPort -ErrorAction SilentlyContinue
+    $result.listening = [bool]$listener
+    if (!$result.listening) {
+        $result.error = if ($result.error) { $result.error } else { "no listener on port $LocalPort" }
+    }
+    return $result
+}
+
+function Wait-ServedRelease {
+    <#
+        Probes the origin until it serves the expected release or the attempts
+        are used up. Used after a restart, when the server needs a moment.
+    #>
+    param([string]$Url, [int]$LocalPort, [string]$ExpectedTitle, [string[]]$Marker, [int]$Attempts = 15, [int]$IntervalSec = 3, [int]$TimeoutSec = 8)
+
+    $last = $null
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        $last = Test-ServedRelease -Url $Url -LocalPort $LocalPort -ExpectedTitle $ExpectedTitle -Marker $Marker -TimeoutSec $TimeoutSec
+        if ($last.ok) { return $last }
+        Start-Sleep -Seconds $IntervalSec
+    }
+    return $last
+}
+
 function Test-ReleaseDir {
     <#
         Validates a release directory: index.html exists, carries the expected

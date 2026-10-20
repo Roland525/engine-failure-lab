@@ -14,10 +14,11 @@ Git under `%USERPROFILE%\.engine-failure-lab\`.
 | --- | --- |
 | `ops/health-check.ps1` | Read-only deterministic checks; writes JSON state. Exits `0` ok, `1` degraded, `2` down. |
 | `ops/watchdog.ps1` | Single-instance, bounded recovery with a circuit breaker. Exits `0` healthy or recovered, `2` unhealthy/quarantined. |
-| `ops/deploy.ps1` | Controlled production deploy: build → validate → archive → switch → verify → auto-restore on failure. |
+| `ops/deploy.ps1` | Controlled production deploy: build → validate → archive → switch → watch the origin → verify → auto-restore on failure. |
 | `ops/rollback.ps1` | Restore the last known-good release and verify it. Refuses when nothing verified exists. |
 | `ops/daily-report.ps1` | Deterministic daily infrastructure report (Markdown + JSON) under `reports\`. |
-| `ops/lib-deploy.ps1` | Shared deploy/rollback helpers (validation, directory switch, state). Dot-sourced by both. |
+| `ops/lib-deploy.ps1` | Shared deploy/rollback helpers (validation, directory switch, release marker, origin probe, state). Dot-sourced by both. |
+| `ops/lib-reliability.ps1` | Shared writer for the durable reliability log (`logs\reliability.jsonl`). Dot-sourced by the tick, the deploy and the watchdog. |
 | `ops/install-tasks.ps1` | Registers/removes the current-user Scheduled Tasks. No elevation. |
 | `ops/cleanup-sessions.ps1` | Reclaims terminated AO sessions' worktrees (dry-run supported). Skips dirty worktrees, preserves branches. Logs to `logs\cleanup.jsonl`. |
 | `ops/supervisor-tick.ps1` | Supervisor reconciliation tick (every 15 min). Runs health check; spawns AI tick only when dispatchEnabled=true, health degraded, or -ForceAiTick. Terminates and reclaims its own tick session. No model call when idle. Logs to `logs\supervisor-tick.jsonl`. |
@@ -61,7 +62,8 @@ process is missing. The watchdog reuses it and never reimplements tunnel setup.
 │   ├── daily-<yyyy-MM-dd>.md / .json
 │   └── latest.md / latest.json
 ├── build\                   temporary detached worktrees used to build a -Ref
-└── watchdog.lock            single-instance lock file
+├── watchdog.lock            single-instance lock file
+└── state\deploy.lock        single-instance lock of the deploy
 ```
 
 `state\health.json` keys: `schema`, `source`, `timestampUtc`, `host`, `user`,
@@ -88,8 +90,28 @@ process is missing. The watchdog reuses it and never reimplements tunnel setup.
 5. Appends every attempt, outcome and recovery log path to `logs\watchdog.jsonl`.
 
 It never kills a process. If port 4173 is held by a foreign application
-(page check fails but a listener exists) it logs
+(it page check fails but a listener exists) it logs
 `non-recoverable-foreign-listener`, quarantines, and leaves the process alone.
+
+### Watchdog rule for a deploy that leaves the origin down
+
+When the local origin is down **and the last deploy is recent** (within
+`-DeployRecoveryWindowMinutes`, default 30), the outage is treated as
+deploy-induced:
+
+* the recovery is attempted **in the same cycle** — the watchdog does not wait
+  for the next 5-minute cycle;
+* the failure does **not** count towards the consecutive-failure breaker (a
+  deploy is not a failing host), but the hourly recovery cap still applies;
+* the recovery reason becomes `deploy-origin-down` instead of `origin-down`;
+* after the recovery the watchdog checks that the **deployed release** is live
+  again (the release marker of the deployed release must be served) and writes
+  the recovery to `logs\reliability.jsonl`, so it appears in the next daily
+  report as a recovered failure.
+
+The deploy itself already restarts the origin when it notices the death
+during its settle window. This rule is the second line of defence for an
+origin that dies *after* the deploy run has finished.
 
 ## Scheduled tasks
 
@@ -164,31 +186,64 @@ What it does, in order:
 1. Refuses to run unless the tracked working tree is clean. It never resets,
    forces, checks out or rewrites `main`; a `-Ref` other than HEAD is built in a
    throwaway detached worktree under `build\`, which is removed afterwards.
-2. `npm ci`, `npm exec -- tsc --noEmit`, then `vite build --outDir <repo>\dist.next`.
+2. Takes the **deploy lock** (`state\deploy.lock`, an exclusive file handle).
+   A second deploy that runs at the same time is refused with exit `3`: two
+   interleaved directory switches are exactly what takes the origin down.
+3. `npm ci`, `npm exec -- tsc --noEmit`, then `vite build --outDir <repo>\dist.next`.
    The live `dist/` keeps serving during the whole build.
-3. Validates the staged release: `index.html` exists, carries
+4. Validates the staged release: `index.html` exists, carries
    `<title>ENGINE FAILURE LAB</title>`, every `./...` asset it references exists,
    and the release has more than a trivial number of files.
-4. Archives the incoming release and the currently live release under
+5. Archives the incoming release and the currently live release under
    `releases\`, then switches by renaming sibling directories on one volume
    (`dist` → `dist.live-backup-<stamp>`, `dist.next` → `dist`). The tunnel is
    **not** restarted: an ordinary asset deployment never touches it.
-5. Verifies `http://127.0.0.1:4173/` and the public URL (HTTP 200 + title). On
-   failure it puts the parked previous release back automatically and records
-   `restored-after-failure`.
-6. Writes `state\deploy.json` (deployed commit, previous commit, release paths,
-   timestamps, status) and appends to `logs\deploy.jsonl`.
+6. **Watches the origin for a settle window** (`-SettleSeconds`, default 12 s,
+   probed every `-OriginProbeIntervalSec` seconds). Every probe must see the
+   origin still **listening** on the port and still serving the **new**
+   `index.html` — the new release is identified by its asset references (the
+   release marker), because the title is identical in every build. If a probe
+   fails, the origin died with the switch: it is restarted through the
+   existing `scripts\start-public.ps1` path and verified again.
+7. Verifies `http://127.0.0.1:4173/` and the public URL (HTTP 200 + title).
+   **The status only becomes `deployed` when both answer 200 with the expected
+   title** — a deploy never reports success while the local origin is down.
+   On failure it puts the parked previous release back automatically and
+   records `restored-after-failure`.
+8. Writes `state\deploy.json` (deployed commit, previous commit, release paths,
+   timestamps, status) and appends to `logs\deploy.jsonl`. A recovery during
+   the deploy is also written to `logs\reliability.jsonl`, so it shows up in
+   the next daily report as a recovered failure.
 
 Exit codes: `0` deployed, `3` refused before switching (dirty tree, bad ref,
-invalid stage, origin down), `4` verification failed (previous release
-restored). Temporary directories (`dist.next`, `dist.live-backup-*`,
-`build\release-*`, `dist.failed-*`) are cleaned up even on failure.
+invalid stage, origin down, another deploy holds the lock), `4` verification
+failed (previous release restored). Temporary directories (`dist.next`,
+`dist.live-backup-*`, `build\release-*`, `dist.failed-*`) are cleaned up even on
+failure; a `dist.live-backup-*` left behind by a killed deploy is removed by
+the next deploy.
 
 Notes:
 - A build is required, so run deploys from a shell where `node`/`npm` are on
   PATH (the AO worker shell qualifies; the Scheduled Tasks above do not run
   deploys).
 - Deployment is entirely local and needs no GitHub authentication.
+- The origin is restarted through a tiny wrapper script that runs in its own
+  console. The server it starts lives for hours, and an inherited standard
+  handle would keep the **caller's** output pipe open forever — the caller's
+  shell would never see the end of the deploy output.
+
+> **Incident 2026-10-19T23:28:43Z (recovered).** The supervisor deployed
+> `0bbe24d`; the script reported `local=200 public=200`, but the local origin
+> on port 4173 died right after the release switch, so the public URL returned
+> **502 Bad Gateway** until the `EngineLab-Watchdog` task recovered it at
+> 23:32:48Z. Two causes were in play: the deploy verified the origin with a
+> single probe one second after the switch (far too early — the origin was
+> still up at that moment), and a deploy that kills the origin was only
+> noticed by the watchdog on its next 5-minute cycle. The fix is the settle
+> window with the restart in steps 6–8 above, plus the watchdog rule
+> [below](#watchdog-rule-for-a-deploy-that-leaves-the-origin-down). The
+> recovery is recorded in `logs\reliability.jsonl` and appears in the daily
+> report as a **recovered failure**.
 
 ### Rollback
 
@@ -492,12 +547,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-public.ps1
 Useful parameters:
 
 - `-StateDir <path>` — relocate runtime state (default `%USERPROFILE%\.engine-failure-lab`).
+- `-StateDir <path>`, `-RepoRoot <path>`, `-Ref <ref>`, `-PublicUrl`,
+  `-LocalPort`, `-HttpTimeoutSec`, `-PublicVerifyAttempts`, `-SettleSeconds`,
+  `-OriginProbeIntervalSec`, `-OriginRestartAttempts`, `-OriginRestartTimeoutSec`,
+  `-ReliabilityLogPath`, `-DeployLockPath`, `-SkipInstall`, `-DryRun`
+  (`deploy.ps1`).
 - `-RepoRoot <path>` — production checkout (default `$env:ENGINE_LAB_REPO`, then
   `C:\Users\super\Desktop\enginedurability`, then the parent of `ops/`).
 - `-PublicUrl`, `-LocalPort`, `-DaemonPort`, `-TunnelId`, `-HttpTimeoutSec`
   (`health-check.ps1`).
 - `-FailureThreshold`, `-QuarantineMinutes`, `-MaxRecoveriesPerHour`,
-  `-RecoveryTimeoutSec`, `-DryRun` (`watchdog.ps1`).
+  `-RecoveryTimeoutSec`, `-DeployRecoveryWindowMinutes`, `-DryRun`
+  (`watchdog.ps1`).
 - `-WatchdogIntervalMinutes`, `-HealthCheckIntervalMinutes`, `-SkipHealthCheck`,
   `-SkipDailyReport`, `-DailyReportTime`, `-TaskPrefix`, `-Uninstall`, `-DryRun`
   (`install-tasks.ps1`).

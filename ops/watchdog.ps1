@@ -14,7 +14,13 @@
       4. Applies a circuit breaker: repeated failures or too many recovery
          attempts per hour put the watchdog into quarantine instead of
          restarting forever. Quarantine is recorded; the next run logs and exits.
-      5. Appends every recovery attempt and its outcome to
+      5. Deploy-induced outages are handled by their own rule: when the origin
+         is down and the last deploy is recent, the outage is attributed to the
+         deploy, it is recovered immediately (it does not count towards the
+         consecutive-failure breaker), and the recovery is recorded in the
+         reliability log so it shows up in the daily report as a recovered
+         failure.
+      6. Appends every recovery attempt and its outcome to
          <StateDir>\logs\watchdog.jsonl and keeps state in
          <StateDir>\state\watchdog.json (both outside Git).
 
@@ -41,6 +47,10 @@
 .PARAMETER MaxRecoveriesPerHour
     Hard cap on recovery attempts in a rolling hour.
 
+.PARAMETER DeployRecoveryWindowMinutes
+    How long after a deploy an outage still counts as deploy-induced. The
+    default is 30 minutes.
+
 .PARAMETER DryRun
     Run checks and record state, but never start anything.
 #>
@@ -53,6 +63,8 @@ param(
     [int]$QuarantineMinutes = 30,
     [int]$MaxRecoveriesPerHour = 3,
     [int]$RecoveryTimeoutSec = 120,
+    [int]$DeployRecoveryWindowMinutes = 30,
+    [string]$ReliabilityLogPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\logs\reliability.jsonl'),
     [switch]$DryRun
 )
 
@@ -65,6 +77,12 @@ $logsRoot = Join-Path $StateDir 'logs'
 $statePath = Join-Path $stateRoot 'watchdog.json'
 $healthPath = Join-Path $stateRoot 'health.json'
 $logPath = Join-Path $logsRoot 'watchdog.jsonl'
+$deployStatePath = Join-Path $stateRoot 'deploy.json'
+
+$libDeployPath = Join-Path $OpsDir 'lib-deploy.ps1'
+if (Test-Path -LiteralPath $libDeployPath) { . $libDeployPath }
+$libReliabilityPath = Join-Path $OpsDir 'lib-reliability.ps1'
+if (Test-Path -LiteralPath $libReliabilityPath) { . $libReliabilityPath }
 
 function Resolve-EngineRepoRoot {
     param([string]$Explicit)
@@ -227,8 +245,42 @@ try {
         exit 2
     }
 
+    # ---------------------------------------------- deploy-induced outage rule
+    # A deploy that leaves the origin down must be recovered now, not in the
+    # next 5-minute cycle. The outage is attributed to the deploy, it does not
+    # count towards the consecutive-failure breaker (a deploy is not a failing
+    # host) and it is written to the reliability log.
+    $deployState = $null
+    if (Test-Path -LiteralPath $deployStatePath) {
+        try { $deployState = Read-DeployState -StatePath $deployStatePath } catch { $deployState = $null }
+    }
+    $deployRecent = $false
+    $deployCommit = $null
+    if ($deployState -and $deployState.deployedAtUtc) {
+        try {
+            $deployedAt = [datetime]::Parse($deployState.deployedAtUtc).ToUniversalTime()
+            $deployRecent = ($deployedAt -gt (Get-Date).ToUniversalTime().AddMinutes(-$DeployRecoveryWindowMinutes))
+            $deployCommit = $deployState.deployedCommit
+        } catch {
+            $deployRecent = $false
+        }
+    }
+    $deployInduced = (!$originOk -and $deployRecent)
+    if ($deployInduced) {
+        Write-WatchdogLog @{
+            event = 'deploy-induced-outage'
+            deployedCommit = $deployCommit
+            deployedAtUtc = if ($deployState) { $deployState.deployedAtUtc } else { $null }
+            windowMinutes = $DeployRecoveryWindowMinutes
+            error = $health.checks.localOrigin.error
+        }
+        Write-Output "watchdog: the origin is down right after a deploy ($deployCommit); recovering it now instead of waiting for the next cycle"
+    }
+
     # ------------------------------------------------------- circuit breaker
-    $state.consecutiveFailures = [int]$state.consecutiveFailures + 1
+    if (!$deployInduced) {
+        $state.consecutiveFailures = [int]$state.consecutiveFailures + 1
+    }
     $recentRecoveries = @($state.recoveryHistory | Where-Object {
             $_.attemptedUtc -and (([datetime]::Parse($_.attemptedUtc).ToUniversalTime()) -gt (Get-Date).ToUniversalTime().AddHours(-1))
         })
@@ -268,15 +320,30 @@ try {
     $errLog = Join-Path $logsRoot "recovery-$stamp.err.log"
     $attempt = [ordered]@{
         attemptedUtc = (Get-Date).ToUniversalTime().ToString('o')
-        reason       = if ($originOk) { 'tunnel-down' } elseif (!$tunnelOk) { 'origin-and-tunnel-down' } else { 'origin-down' }
+        reason       = if ($deployInduced) { 'deploy-origin-down' } elseif ($originOk) { 'tunnel-down' } elseif (!$tunnelOk) { 'origin-and-tunnel-down' } else { 'origin-down' }
+        deployInduced = [bool]$deployInduced
+        deployedCommit = $deployCommit
         dryRun       = $false
     }
 
     Write-WatchdogLog @{ event = 'recovery-started'; reason = $attempt.reason; repoRoot = $repoRootResolved }
+    # The recovery is started through a tiny wrapper in its own console: the
+    # server it starts lives for hours, and an inherited standard handle would
+    # keep the caller's output pipe open forever. The wrapper keeps the logs.
+    $wrapper = Join-Path $logsRoot "recovery-$stamp.ps1"
+    $wrapperBody = @"
+`$ErrorActionPreference = 'Continue'
+try {
+    & '$startScript' 1> '$outLog' 2> '$errLog'
+    exit 0
+} catch {
+    exit 1
+}
+"@
+    Set-Content -LiteralPath $wrapper -Value $wrapperBody -Encoding UTF8
     $proc = Start-Process -FilePath 'powershell.exe' `
-        -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$startScript`"") `
-        -WorkingDirectory $repoRootResolved -WindowStyle Hidden -PassThru `
-        -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+        -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$wrapper`"") `
+        -WorkingDirectory $repoRootResolved -WindowStyle Hidden -PassThru
 
     $proc | Wait-Process -Timeout $RecoveryTimeoutSec -ErrorAction SilentlyContinue
     if (!$proc.HasExited) {
@@ -315,6 +382,22 @@ try {
 
     if ($afterHealthy) {
         Write-Output "watchdog: recovered ($($attempt.reason))"
+        if ($deployInduced) {
+            # The deploy left the origin down. Prove that the deployed release
+            # is live again and record the recovery in the reliability log.
+            $deployedLive = $null
+            if ($deployState -and $deployState.releasePath -and (Test-Path -LiteralPath $deployState.releasePath)) {
+                $marker = Get-ReleaseMarker -Path $deployState.releasePath
+                $served = Test-ServedRelease -Url 'http://127.0.0.1:4173/' -LocalPort 4173 -ExpectedTitle '<title>ENGINE FAILURE LAB</title>' -Marker $marker
+                $deployedLive = [bool]$served.ok
+            }
+            Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/watchdog.ps1' `
+                -Incident 'deploy-origin-died' `
+                -Cause "The deploy of $deployCommit left the local origin on port 4173 down; the public URL answered 502 until the origin was back." `
+                -RecoveryAction "The watchdog detected the deploy-induced outage and restarted the origin through scripts\start-public.ps1 in the same cycle, instead of waiting for the next 5-minute cycle." `
+                -Verification "origin HTTP $($after.checks.localOrigin.http.statusCode), tunnel ok=$($after.checks.tunnel.ok), outcome $($attempt.outcome), deployed release live again: $deployedLive." `
+                -Extra @{ deployedCommit = $deployCommit; reason = $attempt.reason; deployedReleaseLive = $deployedLive }
+        }
         exit 0
     }
     Write-Output "watchdog: recovery $($attempt.outcome) but stack still unhealthy"

@@ -338,6 +338,7 @@ if (Test-Path -LiteralPath $reliabilityLogPath) {
             cause          = if ($entry.PSObject.Properties.Name -contains 'cause') { "$($entry.cause)" } else { '(not recorded)' }
             recoveryAction = if ($entry.PSObject.Properties.Name -contains 'recoveryAction') { "$($entry.recoveryAction)" } else { '(not recorded)' }
             verification   = if ($entry.PSObject.Properties.Name -contains 'verification') { "$($entry.verification)" } else { '(not recorded)' }
+            severity       = if ($entry.PSObject.Properties.Name -contains 'severity') { "$($entry.severity)" } else { 'recovered' }
         }
     }
 }
@@ -536,7 +537,7 @@ if ($recoveredFailures.Count -eq 0) {
     $lines += '- none recorded'
 } else {
     foreach ($item in $recoveredFailures) {
-        $lines += "- $($item.atUtc) - $($item.incident)"
+        $lines += "- $($item.atUtc) - $($item.incident) [$($item.severity)]"
         $lines += "  - cause: $($item.cause)"
         $lines += "  - recovery action: $($item.recoveryAction)"
         $lines += "  - verification: $($item.verification)"

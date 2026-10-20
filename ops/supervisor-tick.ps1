@@ -40,6 +40,12 @@ $DebugPreference = 'SilentlyContinue'
 # whose owning session sits in one of these states belongs to a finished run.
 $terminalStatuses = @('idle', 'terminated', 'completed', 'failed', 'error', 'crashed')
 
+# The reliability log has one shared writer, so the tick, the deploy and the
+# watchdog all produce the same line format.
+$reliabilityLibPath = Join-Path $PSScriptRoot 'lib-reliability.ps1'
+$script:hasReliabilityLib = (Test-Path -LiteralPath $reliabilityLibPath)
+if ($script:hasReliabilityLib) { . $reliabilityLibPath }
+
 function Write-Log {
     param([string]$Level, [string]$Message, [hashtable]$Extra = @{})
     $entry = [ordered]@{
@@ -119,6 +125,13 @@ function Write-Reliability {
         [hashtable]$Extra = @{}
     )
 
+    if ($script:hasReliabilityLib) {
+        Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Project $ProjectId -Source $MyInvocation.ScriptName `
+            -Incident $Incident -Cause $Cause -RecoveryAction $RecoveryAction -Verification $Verification -Extra $Extra
+        return
+    }
+
+    # Fallback for a runtime copy without the shared helper: same line format.
     $entry = [ordered]@{
         timestampUtc   = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
         project        = $ProjectId

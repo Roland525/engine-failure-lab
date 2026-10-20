@@ -17,10 +17,18 @@
       4. Archive the incoming release and the currently live release under
          `<StateDir>\releases\`.
       5. Switch by renaming sibling directories on the same volume.
-      6. Verify local + public HTTP 200 with the expected title; on failure put
+      6. Watch the origin for a settle window: it must still be LISTENING on the
+         port and still serve the new index.html. If the server died with the
+         switch, it is restarted through the existing scripts\start-public.ps1
+         path and verified again.
+      7. Verify local + public HTTP 200 with the expected title; on failure put
          the previous release back automatically.
-      7. Record state in `<StateDir>\state\deploy.json` and
+      8. Record state in `<StateDir>\state\deploy.json` and
          `<StateDir>\logs\deploy.jsonl`.
+
+    The status becomes `deployed` only when the local origin and the public URL
+    both answer 200 with the expected title. A deploy never reports success
+    while the local origin is down.
 
 .PARAMETER RepoRoot
     Primary checkout (default C:\Users\super\Desktop\enginedurability).
@@ -29,6 +37,11 @@
     Optional commit/ref to deploy. When it differs from the checkout HEAD the
     release is built in a temporary detached Git worktree that is removed again,
     so the primary checkout working tree is never switched, reset or modified.
+
+.PARAMETER SettleSeconds
+    Stability window after the release switch. The origin is probed every
+    `-OriginProbeIntervalSec` seconds for that long; a single failed probe
+    means the origin died with the switch and triggers the restart.
 
 .PARAMETER DryRun
     Resolve and print the plan; build nothing and switch nothing.
@@ -46,6 +59,12 @@ param(
     [int]$LocalPort = 4173,
     [int]$HttpTimeoutSec = 15,
     [int]$PublicVerifyAttempts = 5,
+    [int]$SettleSeconds = 12,
+    [int]$OriginProbeIntervalSec = 3,
+    [int]$OriginRestartAttempts = 15,
+    [int]$OriginRestartTimeoutSec = 120,
+    [string]$ReliabilityLogPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\logs\reliability.jsonl'),
+    [string]$DeployLockPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\state\deploy.lock'),
     [switch]$SkipInstall,
     [switch]$DryRun
 )
@@ -56,6 +75,10 @@ $expectedTitle = '<title>ENGINE FAILURE LAB</title>'
 $libPath = Join-Path $PSScriptRoot 'lib-deploy.ps1'
 if (!(Test-Path -LiteralPath $libPath)) { throw "shared helpers are missing: $libPath" }
 . $libPath
+
+$reliabilityLibPath = Join-Path $PSScriptRoot 'lib-reliability.ps1'
+if (!(Test-Path -LiteralPath $reliabilityLibPath)) { throw "shared reliability helper is missing: $reliabilityLibPath" }
+. $reliabilityLibPath
 
 $repoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 $stateRoot = Join-Path $StateDir 'state'
@@ -72,14 +95,53 @@ $script:tempWorktree = $null
 $script:liveBackup = $null
 $script:result = [ordered]@{ status = 'unknown'; commit = $null; releasePath = $null; local = $null; public = $null; exitCode = 1 }
 
+function Restart-LocalOrigin {
+    <#
+        Restarts the origin through the existing scripts\start-public.ps1 path.
+        That script reuses the existing tunnel and never creates one, so the
+        public URL keeps working while the origin comes back.
+
+        The script is started in its own console through a tiny wrapper:
+        the server it starts lives for hours, and a standard handle inherited
+        from the deploy would keep the caller's output pipe open forever (the
+        caller's shell would never see the end of the output). The wrapper
+        redirects the script's own output to a log file, so the evidence is
+        kept without sharing a handle.
+    #>
+    param([string]$Reason)
+
+    if (!(Test-Path -LiteralPath $startScript)) {
+        Write-Output "cannot restart the origin: $startScript is missing"
+        return $false
+    }
+    Write-Output "origin is not serving ($Reason); restarting it through scripts\start-public.ps1"
+    $logFile = Join-Path $logsRoot "origin-restart-$stamp.log"
+    $wrapper = Join-Path $logsRoot "origin-restart-$stamp.ps1"
+    $wrapperBody = @"
+`$ErrorActionPreference = 'Continue'
+try {
+    & '$startScript' 1> '$logFile' 2> '$logFile.err'
+    exit 0
+} catch {
+    exit 1
+}
+"@
+    Set-Content -LiteralPath $wrapper -Value $wrapperBody -Encoding UTF8
+    # No output redirection here: Start-Process then starts the child in its own
+    # console, so no standard handle of this process is inherited.
+    Start-Process -FilePath 'powershell.exe' `
+        -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$wrapper`"") `
+        -WorkingDirectory $repoRoot -WindowStyle Hidden | Out-Null
+    return $true
+}
+
 function Ensure-OriginRunning {
-    $origin = Test-LocalOrigin -LocalPort $LocalPort -ExpectedTitle $expectedTitle
+    <# The origin must serve before anything is switched; this is the pre-switch guard. #>
+    $origin = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @()
     if ($origin.ok) { return $true }
-    if (!(Test-Path -LiteralPath $startScript)) { return $false }
-    Write-Output 'origin is not serving; starting it with scripts\start-public.ps1'
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startScript | Out-Null
-    Start-Sleep -Seconds 2
-    return (Test-LocalOrigin -LocalPort $LocalPort -ExpectedTitle $expectedTitle).ok
+    if (!(Restart-LocalOrigin -Reason $origin.error)) { return $false }
+    $origin = Wait-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @() -Attempts $OriginRestartAttempts
+    return [bool]$origin.ok
 }
 
 # ------------------------------------------------------------------- guards
@@ -91,6 +153,20 @@ if ($dirty.Count -gt 0) { throw "tracked working tree is not clean; refusing to 
 
 $headSha = (Invoke-Git -RepoPath $repoRoot -GitArgs @('rev-parse', 'HEAD') | Select-Object -First 1).Trim()
 $headBranch = (Invoke-Git -RepoPath $repoRoot -GitArgs @('rev-parse', '--abbrev-ref', 'HEAD') | Select-Object -First 1).Trim()
+
+# ------------------------------------------------- single-instance deploy lock
+# Two concurrent deploys would interleave the directory switch and can take the
+# origin down. The lock is an exclusive file handle: the operating system
+# releases it when the process dies, so a killed deploy cannot block the next one.
+New-Item -ItemType Directory -Path (Split-Path -Parent $DeployLockPath) -Force | Out-Null
+$deployLockStream = $null
+try {
+    $deployLockStream = [System.IO.File]::Open($DeployLockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+} catch {
+    Write-Output "another deploy holds the lock ($DeployLockPath); refusing to deploy concurrently"
+    Write-DeployLog -LogPath $deployLogPath -Event @{ event = 'deploy-refused'; reason = 'another deploy holds the lock'; lockPath = $DeployLockPath }
+    exit 3
+}
 
 Write-DeployLog -LogPath $deployLogPath -Event @{
     event      = 'deploy-start'
@@ -190,13 +266,50 @@ try {
     # -------------------------------------------------------------- switch
     Write-Output "switching $stagePath -> $livePath"
     $script:liveBackup = Invoke-DistSwitch -Repo $repoRoot -Stage $stagePath -Live $livePath -Stamp $stamp
+    Write-DeployLog -LogPath $deployLogPath -Event @{
+        event = 'switched'; commit = $targetSha; releasePath = $releasePath
+        previousReleasePath = $previousReleasePath; previousCommit = $previousCommit
+    }
 
     # -------------------------------------------------------------- verify
-    Start-Sleep -Seconds 1
-    $localCheck = Test-SiteTitle -Url "http://127.0.0.1:$LocalPort/" -TimeoutSec 8 -ExpectedTitle $expectedTitle
-    Write-Output "local after switch: status=$($localCheck.statusCode) title=$($localCheck.titleMatch)"
+    # The origin can die with the release switch: the served directory is
+    # renamed out from under the server. The deploy therefore watches the
+    # origin for a settle window instead of probing it once. Every probe must
+    # see the origin LISTENING and serving the NEW release (the title alone
+    # cannot tell the new release from the old one).
+    $marker = Get-ReleaseMarker -Path $livePath
+    $settleProbes = [math]::Max(1, [math]::Ceiling($SettleSeconds / [math]::Max(1, $OriginProbeIntervalSec)))
+    $localCheck = $null
+    $originFailure = $null
+    for ($probe = 1; $probe -le $settleProbes; $probe++) {
+        Start-Sleep -Seconds $OriginProbeIntervalSec
+        $localCheck = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker $marker -TimeoutSec 8
+        if (!$localCheck.ok) {
+            $originFailure = $localCheck
+            Write-Output "origin check failed during the settle window: $($localCheck.error) (listening=$($localCheck.listening) status=$($localCheck.statusCode) marker=$($localCheck.markerMatch))"
+            break
+        }
+    }
+
+    $originRecovered = $false
+    if ($originFailure) {
+        # The origin did not survive the switch. Restart it now through the
+        # existing start-public path and verify the new release is live again.
+        Write-DeployLog -LogPath $deployLogPath -Event @{
+            event = 'origin-down-after-switch'; commit = $targetSha
+            listening = $originFailure.listening; statusCode = $originFailure.statusCode
+            markerMatch = $originFailure.markerMatch; error = $originFailure.error
+        }
+        $null = Restart-LocalOrigin -Reason $originFailure.error
+        $localCheck = Wait-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker $marker -Attempts $OriginRestartAttempts
+        $originRecovered = [bool]$localCheck.ok
+        Write-Output "origin after restart: listening=$($localCheck.listening) status=$($localCheck.statusCode) title=$($localCheck.titleMatch) marker=$($localCheck.markerMatch) ok=$($localCheck.ok)"
+    }
+
     $publicCheck = if ($localCheck.ok) { Wait-ForPublicSite -Url $PublicUrl -ExpectedTitle $expectedTitle -Attempts $PublicVerifyAttempts -TimeoutSec $HttpTimeoutSec } else { $localCheck }
 
+    # The status may only become "deployed" when the local origin AND the public
+    # URL both answer 200 with the expected title.
     $ok = ($localCheck.ok -and $publicCheck.ok)
     $state.status = if ($ok) { 'deployed' } else { 'failed' }
     $state.deployedCommit = $targetSha
@@ -216,7 +329,14 @@ try {
             Restore-DistBackup -Repo $repoRoot -Live $livePath -Backup $script:liveBackup -Stamp $stamp
             $script:liveBackup = $null
             Start-Sleep -Seconds 1
-            $restoredLocal = Test-SiteTitle -Url "http://127.0.0.1:$LocalPort/" -TimeoutSec 8 -ExpectedTitle $expectedTitle
+            $restoredLocal = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @()
+            if (!$restoredLocal.ok) {
+                # The origin is down: bring it back before the public check, so a
+                # rollback never leaves the site offline.
+                Write-Output "origin is down after the rollback ($($restoredLocal.error)); restarting it through scripts\start-public.ps1"
+                $null = Restart-LocalOrigin -Reason $restoredLocal.error
+                $restoredLocal = Wait-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @() -Attempts $OriginRestartAttempts
+            }
             $restoredPublic = Wait-ForPublicSite -Url $PublicUrl -ExpectedTitle $expectedTitle -Attempts $PublicVerifyAttempts -TimeoutSec $HttpTimeoutSec
             Write-Output "after restore: local=$($restoredLocal.ok) public=$($restoredPublic.ok)"
             $state.releasePath = $previousReleasePath
@@ -226,11 +346,24 @@ try {
             $state.previousCommit = $targetSha
             $script:result.local = $restoredLocal.statusCode
             $script:result.public = $restoredPublic.statusCode
+            Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
+                -Incident 'deploy-origin-died' `
+                -Severity $(if ($state.status -eq 'restored-after-failure') { 'recovered' } else { 'unrecovered' }) `
+                -Cause "The release switch of $targetSha killed the local origin on port $LocalPort ($($originFailure.error)); the public URL answered 502 while the origin was gone." `
+                -RecoveryAction "The deploy did not report success with a dead origin. It restarted the origin through scripts\start-public.ps1, and when the origin could not be verified it rolled the release back to $previousCommit." `
+                -Verification "after the rollback: local HTTP $($restoredLocal.statusCode) title=$($restoredLocal.titleMatch), public HTTP $($restoredPublic.statusCode) title=$($restoredPublic.titleMatch); deploy status '$($state.status)'." `
+                -Extra @{ commit = $targetSha; previousCommit = $previousCommit; status = $state.status }
         } else {
             $state.status = 'broken'
             $script:result.status = 'broken'
             Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
             Write-DeployLog -LogPath $deployLogPath -Event @{ event = 'deploy-broken'; commit = $targetSha; reason = 'verification failed and no live backup was available' }
+            Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
+                -Incident 'deploy-origin-died' -Severity 'unrecovered' `
+                -Cause "The release switch of $targetSha killed the local origin on port $LocalPort ($($originFailure.error)) and no live backup was available." `
+                -RecoveryAction 'The deploy refused to report success and left the release state as broken.' `
+                -Verification "deploy status 'broken'." `
+                -Extra @{ commit = $targetSha }
             throw 'deploy failed and the live release could not be restored'
         }
         $script:result.status = $state.status
@@ -243,6 +376,17 @@ try {
         exit 4
     }
 
+    if ($originRecovered) {
+        # The origin died with the switch and was brought back inside this run:
+        # a recovered failure that belongs in the daily report.
+        Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
+            -Incident 'deploy-origin-died' `
+            -Cause "The release switch of $targetSha killed the local origin on port $LocalPort ($($originFailure.error)); the public URL would have answered 502 while the origin was gone." `
+            -RecoveryAction "The deploy detected the dead origin during its $SettleSeconds s settle window, restarted it through scripts\start-public.ps1 and verified the new release before reporting success - no recovery cycle of the watchdog was needed." `
+            -Verification "after the restart: local HTTP $($localCheck.statusCode), title=$($localCheck.titleMatch), new release marker=$($localCheck.markerMatch), public HTTP $($publicCheck.statusCode), title=$($publicCheck.titleMatch); deploy status 'deployed'." `
+            -Extra @{ commit = $targetSha; releasePath = $releasePath; settleSeconds = $SettleSeconds }
+    }
+
     $script:result.status = 'deployed'
     $script:result.exitCode = 0
     Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
@@ -250,13 +394,45 @@ try {
         event = 'deployed'; commit = $targetSha; releasePath = $releasePath
         previousReleasePath = $previousReleasePath; previousCommit = $previousCommit
         localStatus = $localCheck.statusCode; publicStatus = $publicCheck.statusCode
+        originRestarted = [bool]$originRecovered
+        markerMatch = [bool]$localCheck.markerMatch
     }
     Write-Output "deployed $targetSha -> $releasePath"
-    Write-Output "local=$($localCheck.statusCode) title=$($localCheck.titleMatch); public=$($publicCheck.statusCode) title=$($publicCheck.titleMatch)"
+    Write-Output "local=$($localCheck.statusCode) title=$($localCheck.titleMatch) marker=$($localCheck.markerMatch); public=$($publicCheck.statusCode) title=$($publicCheck.titleMatch)"
+    if ($originRecovered) { Write-Output 'the origin died with the release switch and was restarted by the deploy' }
     exit 0
 } finally {
+    if ($deployLockStream) {
+        $deployLockStream.Dispose()
+        $deployLockStream = $null
+    }
     if ($script:liveBackup -and (Test-Path -LiteralPath $script:liveBackup)) {
         try { Remove-Item -LiteralPath $script:liveBackup -Recurse -Force } catch { Write-Output "warning: could not remove $($script:liveBackup): $($_.Exception.Message)" }
+    }
+    # Backups of a killed deploy would pile up in the checkout. The deploy lock
+    # makes sure no other deploy is using one.
+    Get-ChildItem -LiteralPath $repoRoot -Directory -Filter 'dist.live-backup-*' -ErrorAction SilentlyContinue | ForEach-Object {
+        try { Remove-Item -LiteralPath $_.FullName -Recurse -Force } catch { Write-Output "warning: could not remove $($_.Name): $($_.Exception.Message)" }
+    }
+    # The parked release is removed above, and that touches the served
+    # directory tree. The origin is checked once more and restarted if it died
+    # with it, so a deploy can never leave the site offline behind its back.
+    try {
+        $finalOrigin = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @()
+        if (!$finalOrigin.ok) {
+            Write-Output "the origin is down after the release cleanup ($($finalOrigin.error)); restarting it through scripts\start-public.ps1"
+            $null = Restart-LocalOrigin -Reason $finalOrigin.error
+            $finalOrigin = Wait-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @() -Attempts $OriginRestartAttempts
+            Write-Output "origin after the cleanup restart: status=$($finalOrigin.statusCode) title=$($finalOrigin.titleMatch) ok=$($finalOrigin.ok)"
+            Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
+                -Incident 'deploy-origin-died' `
+                -Cause "The origin on port $LocalPort was gone after the release cleanup of the deploy of $targetSha ($($finalOrigin.error))." `
+                -RecoveryAction 'The deploy restarted the origin through scripts\start-public.ps1 in its cleanup step.' `
+                -Verification "local HTTP $($finalOrigin.statusCode), title=$($finalOrigin.titleMatch), ok=$($finalOrigin.ok)." `
+                -Extra @{ commit = $targetSha; phase = 'post-cleanup' }
+        }
+    } catch {
+        Write-Output "warning: the final origin check failed: $($_.Exception.Message)"
     }
     if (Test-Path -LiteralPath $stagePath) {
         try { Remove-Item -LiteralPath $stagePath -Recurse -Force } catch { Write-Output "warning: could not remove ${stagePath}: $($_.Exception.Message)" }
