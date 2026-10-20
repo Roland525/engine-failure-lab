@@ -1,6 +1,7 @@
 import type { EngineState, Impact, Strike, FailureType } from "../core/types";
 import { getEngineSpec } from "../data/engines";
 import { clamp } from "../core/math";
+import { impactMaterial } from "./impact-material";
 
 export const impactNames: Record<Strike["target"], string> = {
   "supercharger-belt": "Ремень компрессора",
@@ -66,15 +67,7 @@ export function applyStrike(
     (s.impacts?.length ?? 0) >= 64
   )
     return;
-  const material =
-    strike.material ??
-    (["oil", "coolant"].includes(strike.target)
-      ? "thin"
-      : ["block", "head", "turbo", "gearbox", "alternator"].includes(
-            strike.target,
-          )
-        ? "cast"
-        : "steel");
+  const material = impactMaterial(strike.target, strike.material);
   const thin = material === "thin",
     cast = material === "cast",
     plastic = material === "plastic";

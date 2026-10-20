@@ -1,6 +1,7 @@
 import type { EngineState, Status, FailureType, Failure } from "../core/types";
 import { revMatchTarget } from "../simulation/transmission";
 import { accessoryCondition } from "../simulation/electrical";
+import { impactMaterial } from "../simulation/impact-material";
 import { approvedS85Recordings, type S85RecordingBank } from "./s85-recordings";
 import {
   S85RecordingPlayer,
@@ -338,13 +339,7 @@ export class AudioTimeline {
         hit.time >= (marks.highWater < 0 ? s.time - 0.05 : marks.highWater)
       ) {
         const strength = 0.2 + hit.energy / 250;
-        const material =
-          hit.material ??
-          (["oil", "coolant"].includes(hit.target)
-            ? "thin"
-            : ["head", "block", "turbo", "gearbox"].includes(hit.target)
-              ? "cast"
-              : "steel");
+        const material = impactMaterial(hit.target, hit.material);
         impact = Math.max(impact, strength);
         damageEvents.push({
           kind:
