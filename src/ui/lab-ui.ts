@@ -194,9 +194,11 @@ export class LabUI {
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
     const profile = getEngineSpec(setup.engineId);
-    (this.el("oil") as HTMLInputElement).max = profile.id !== "i4-turbo"
-      ? "12"
-      : "8";
+    // The engine spec is the single source of both bounds: the oil capacity
+    // is the full mark of the oil field, and the redline is the highest
+    // rev/min the limiter may be set to.
+    (this.el("oil") as HTMLInputElement).max = String(profile.oilCapacity);
+    (this.el("limiter") as HTMLInputElement).max = String(profile.redline);
     (this.el("engine-choice") as HTMLSelectElement).value = profile.id;
     const audi = profile.id === "audi-ea837";
     const power = audi
