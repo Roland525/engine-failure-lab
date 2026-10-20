@@ -351,6 +351,41 @@ product behaviour for a browser/WebGL gate to judge. The other two merge
 conditions are unchanged: preapproved scope, and never merging with failing
 mandatory checks.
 
+**The CI-only exception substitutes only the independent gate. It never removes
+the diff-scope condition.**
+
+The exception is a *substitute for one gate*, never a waiver of the scope rules.
+The review depth is proportional to the diff:
+
+- a diff that touches only `docs/**` needs green hosted CI and preapproved scope;
+- a diff that touches `src/**` or `tests/**` additionally needs W5's explicit
+  verdict, always;
+- a diff that touches **deployment, tunnel, scheduling or credential handling** —
+  `ops\deploy.ps1`, `ops\rollback.ps1`, `ops\lib-deploy.ps1`,
+  `ops\install-tasks.ps1` — needs **all three** of:
+
+  1. **green hosted CI** on that exact SHA;
+  2. **an explicit deployment review** — W5 verifies the deploy and rollback
+     semantics and performs a **rollback rehearsal**;
+  3. **a credential/dependency scan** run over the diff.
+
+A green CI run alone is **never** sufficient for that class of diff, and the
+CI-only exception does not apply to it.
+
+**Authoritative ops branch.** The ops work is owned by the W6 replacement
+session **`enginedurability-37`** on **`codex/w6-devops-v3-20261020`**. Any ops,
+deployment, tunnel, scheduling or credential-handling change is reviewed and
+published from that branch. The legacy **`codex/w6-devops-v2-20261020`** stays
+**preserved and unpublished** — it holds `5171978` (`ops/**`) but is superseded;
+do not publish from it.
+
+**Authoritative publication vehicle for the tune policy.**
+`codex/w4-tune003-gearbox-routing-20261020` (W4) is the single branch for
+W2-T2 and W4-TUNE-003: it carries the resolver `1935160`, the P5 extension
+`ab8a165`, the P1–P5 apply point in `src/game/lab.ts`, W3's gearbox labels and
+the confirmation fix, and it is the one PR the supervisor publishes. The other
+apply-point branches and PR #39 are duplicates of it and stay local.
+
 **Pre-push base rule.** A branch must **contain `origin/main`** before it is
 pushed.
 
