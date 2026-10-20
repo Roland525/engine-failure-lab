@@ -116,6 +116,7 @@ $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 $script:tempWorktree = $null
 $script:liveBackup = $null
 $script:targetSha = $null
+$script:releasePath = $null
 # The dry run must not be able to stop the live origin: nothing that touches
 # the origin or the staging directory runs on that path.
 $script:originTouched = $false
@@ -137,10 +138,13 @@ function Set-LastAttempt {
         atUtc              = (Get-Date).ToUniversalTime().ToString('o')
         action             = $Action
         mode               = if ($Verification) { 'verification' } else { 'production' }
-        targetCommit       = $script:targetSha
+        status             = $Outcome
         outcome            = $Outcome
         exitCode           = $ExitCode
         error              = $Error
+        commit             = $script:targetSha
+        targetCommit       = $script:targetSha
+        releasePath        = if ($script:releasePath) { $script:releasePath } else { $script:state.releasePath }
         activeCommit       = $script:state.deployedCommit
         activeReleasePath  = $script:state.releasePath
         liveBackupPath     = $script:state.liveBackupPath
@@ -586,6 +590,7 @@ try {
     $releaseId = "$stamp-$($targetSha.Substring(0, 7))"
     $releasePath = Join-Path $releasesRoot $releaseId
     Copy-Release -Source $stagePath -Destination $releasePath
+    $script:releasePath = $releasePath
     Write-Output "release archived: $releasePath"
 
     $previousReleasePath = $state.releasePath
