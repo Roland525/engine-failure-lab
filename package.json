@@ -11,6 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=4",
+    "test:gate": "vitest run --no-file-parallelism --testTimeout=30000",
+    "verify:release": "npm run typecheck && npm run test:gate && npm run harness && npm run build",
     "harness": "tsx scripts/harness.ts",
     "smoke": "node scripts/smoke.mjs"
   },
