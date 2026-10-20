@@ -25,6 +25,11 @@ import {
 } from "./instruments";
 import { GearLever } from "./shifter";
 import { updateAuxiliaryInstruments } from "./aux-instruments";
+import {
+  experimentHint,
+  experimentLabel,
+} from "./experiment-labels";
+import { experiments } from "../game/experiments";
 import { tunes, gearboxTunes, resolveTunePatch } from "../data/tuning";
 import {
   createIcons,
@@ -214,6 +219,19 @@ export class LabUI {
         `[data-action="experiment"][data-value="${id}"]`,
       );
       if (button) button.hidden = profile.induction !== "turbo";
+    }
+    // An experiment may promise a boost the engine cannot deliver: the policy
+    // floors the boost at the engine's own ceiling, so on the naturally
+    // aspirated S85 there is no boost and on the supercharged Audi it is
+    // capped. The label and the tooltip read the resolved value, so neither can
+    // disagree with what the apply point will install.
+    for (const id of Object.keys(experiments)) {
+      const button = this.root.querySelector<HTMLElement>(
+        `[data-action="experiment"][data-value="${id}"]`,
+      );
+      if (!button) continue;
+      button.textContent = experimentLabel(id, profile.id);
+      button.title = experimentHint(id, profile.id);
     }
     const scale = tachometerScale(setup);
     this.tachMaximum = scale.maximum;
