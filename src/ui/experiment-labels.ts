@@ -95,6 +95,24 @@ export function experimentHasNoEffect(
   );
 }
 
+/**
+ * The experiment's name without the figure a note contradicts.
+ *
+ * One experiment carries the preset boost in its own name ("Наддув 3 bar").
+ * Where a note states what the engine really gets, that number would
+ * contradict the note, so it is dropped - but only then: on the engine
+ * where the preset applies unchanged, the name is honest and stays.
+ */
+function nameWithoutContradiction(
+  experiment: { name: string; patch: { boost?: number } },
+  boost: string,
+): string {
+  const wanted = experiment.patch.boost;
+  return boost && wanted !== undefined && experiment.name.includes(`${wanted} bar`)
+    ? experiment.name.replace(`${wanted} bar`, "").trim()
+    : experiment.name;
+}
+
 /** Label of the experiment for this engine - the button text in the drawer. */
 export function experimentLabel(
   experimentId: string,
@@ -108,14 +126,7 @@ export function experimentLabel(
   // The resolver can leave the experiment with nothing to do at all, and then
   // the button must not look like it does something.
   if (experimentHasNoEffect(experimentId, engineId)) notes.push("без эффекта");
-  const wanted = experiment.patch.boost;
-  // One experiment carries the preset boost in its own name ("Наддув 3 bar").
-  // That number would contradict the note, so it is dropped from the label -
-  // but only when there is a note that contradicts it.
-  const name =
-    boost && wanted !== undefined && experiment.name.includes(`${wanted} bar`)
-      ? experiment.name.replace(`${wanted} bar`, "").trim()
-      : experiment.name;
+  const name = nameWithoutContradiction(experiment, boost);
   return notes.length ? `${name} · ${notes.join(" · ")}` : name;
 }
 
@@ -142,9 +153,10 @@ export function experimentHint(
   // turbo. Then the hint must not promise the effect it cannot produce.
   if (experimentHasNoEffect(experimentId, engineId)) {
     const why = experimentBoostNote(experimentId, engineId);
-    return `Опыт «${experiment.name}» на этом моторе ничего не меняет${
-      why ? `: ${why}` : ""
-    }.`;
+    return `Опыт «${nameWithoutContradiction(
+      experiment,
+      why,
+    )}» на этом моторе ничего не меняет${why ? `: ${why}` : ""}.`;
   }
   let hint = experiment.hint;
   const wantedBoost = experiment.patch.boost;
