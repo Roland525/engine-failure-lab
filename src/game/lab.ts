@@ -12,8 +12,8 @@ import {
 import { defaultSetup, parts } from "../data/catalog";
 import type { View, PartSlot } from "../core/types";
 import { clamp } from "../core/math";
-import { experiments } from "./experiments";
-import { tunes, gearboxTunes } from "../data/tuning";
+import { experiments, resolveExperimentPatch } from "./experiments";
+import { tunes, gearboxTunes, resolveTunePatch } from "../data/tuning";
 import { engineSetup, getEngineSpec } from "../data/engines";
 export class Lab {
   save = loadSave();
@@ -250,7 +250,13 @@ export class Lab {
         if (this.replay) break;
         const tune = (action === "tune" ? tunes : gearboxTunes)[value ?? ""];
         if (!tune) break;
-        this.engine.configure(structuredClone(tune.patch));
+        // Both catalogues are resolved against the loaded engine, so the policy
+        // of the recorded W4-TUNE-001 decision (P1-P5) holds at the single
+        // apply point: the limiter, the turbo part, the boost per induction,
+        // the oil fill and grade, and the gearbox floor. A gearbox tune may
+        // raise the ratings but never lower them below the engine's own.
+        const engineId = getEngineSpec(this.engine.setup.engineId).id;
+        this.engine.configure(resolveTunePatch(tune.patch, engineId));
         this.ui.syncSetup(this.engine.setup);
         this.ui.toast(
           tune.name + " установлена; существующие повреждения сохранены",
@@ -342,13 +348,14 @@ export class Lab {
       case "experiment": {
         const experiment = experiments[value ?? ""];
         if (!experiment) break;
-        const profile = getEngineSpec(this.engine.setup.engineId);
+        // The experiment patch is resolved against the loaded engine. The
+        // resolver covers the old inline neutralisation (boost, turboOilLeak)
+        // and, in addition, the limiter, the turbo part, the oil and the
+        // gearbox floor.
+        const engineId = getEngineSpec(this.engine.setup.engineId).id;
         this.engine.configure({
           ...engineSetup(this.engine.setup.engineId),
-          ...experiment.patch,
-          ...(profile.induction !== "turbo"
-            ? { boost: engineSetup(profile.id).boost, turboOilLeak: 0 }
-            : {}),
+          ...resolveExperimentPatch(value ?? "", engineId),
           load: 0,
         });
         this.rebuild();

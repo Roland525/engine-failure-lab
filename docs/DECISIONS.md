@@ -26,6 +26,7 @@ new dated entry that supersedes it, not by silently rewriting history.
 | 2026-10-19 | **Dispatch is gated by `dispatchEnabled`; the owner owns the START/STOP flag.** | Autonomous feature development stays off until the product owner sends START. The supervisor automation is enabled on a 20-minute RRULE but runs **monitoring-only** while the flag is `false`. STOP lets running tasks finish and checkpoint, discards nothing, and leaves production hosting, the watchdog and the health checks running without restarting the tunnel. | Accepted / flag currently `false`                 |
 | 2026-10-19 | **Concurrency is capped at 2 heavy AI tasks, 1 full suite, 1 browser run, 1 Codex session.** | Heavy geometry/test work in parallel causes false timeouts and unreliable screenshots. One capacity slot stays free for W5's independent gate on a frozen head. Shared contract files keep a single writer. | Accepted                                          |
 | 2026-10-20 | **The owner issued START; `dispatchEnabled` is `true`.** | The live supervisor state moved to `phase: ACTIVE`, `dispatchEnabled: true`, with the gate note "START received 2026-10-20. Supervisor may dispatch ready backlog items. Publishing still requires per-task local gate evidence; no merge of unverified changes." The first wave dispatched `W2-T1` and `W3-U1`. START authorises *dispatch*, not merging. | Accepted / active                                 |
+| 2026-10-20 | **`gearboxTunes` joins the P1–P4 tune policy (new rule P5) and gets its own tracked row `W4-TUNE-003` (P1, owner W4).** | The gearbox presets are the same defect class as the engine-tune buttons — I4-blind presets applied to every engine — and the same fix mechanism, the per-engine resolver. Unlike the engine-tune path it is a **live reachable downgrade**: the `stock` button is rendered and gives 320/450 N·m to every engine, while the S85's factory is 650/750 and the Audi's 550/650. **P5 — a gearbox tune may never leave an engine below its rated gearbox or clutch** (I4 320/450, S85 650/750, Audi 550/650, read from `engineSetup`), and a legitimate upgrade above the rating still applies — the rule is a floor, not a pin. Implemented by W2 as `ab8a165`; the apply point in `src/game/lab.ts` routes both tune catalogues through the resolver. W3 owns the button labels, W5 owns the resolver test. | Accepted |
 | 2026-10-20 | **Push and PR creation are allowed; merging needs three independent green lights.** | GitHub authentication now works (`Roland525`, scopes `repo, workflow`, token in the Windows keyring — never printed or committed), so the auth blocker is cleared. Publishing policy: feature branches and PRs may be pushed (new remote branches only, never a force-push); **merging requires green hosted CI + a green local gate reported by the responsible worker + preapproved scope**. A green local gate alone does not authorise a merge, and neither does a green hosted run alone. The worker that opens a PR does not merge it. | Accepted                                          |
 | 2026-10-20 | **The engine-tune buttons are not restored; the dead engine-tune path is deleted, and any future tune surface must satisfy an engine-aware policy (P1–P4).** | There is no engine-tune button to restore — `src/ui/layout.ts` renders only `gearbox-tune`, and no `data-action="tune"` markup exists in `src/**`, so `src/ui/lab-ui.ts:249-252` styles a selector that matches nothing and `src/game/lab.ts:248-253` handles an action no control can emit. The four `src/data/tuning.ts` presets are I4-blind and wrong for two of three engines, the same blind patch is live today through `src/game/experiments.ts`, and `src/persistence/save.ts` does not constrain the limiter to the engine's redline. Full evidence, the P1–P4 policy, and exactly what W2-T2 and W3 may implement: see "W4-TUNE-001 — engine-tune decision and policy" below. | Accepted / W4 contract decision — `W2-T2` unblocked |
 
@@ -81,6 +82,7 @@ Any future tune surface is admissible only under the engine-aware policy below.
 | **P2** | `parts.turbo` may only be offered when `spec.induction === "turbo"`. The naturally aspirated S85 and the supercharged Audi must never receive a turbo part, and it must not be offered to them in the UI. |
 | **P3** | Boost is per induction. **I4 (turbo):** a free experimental input — the existing unbounded save contract and the `unlimited-boost` test stay as they are; this is a deliberate sandbox input, not a defect. **S85 (natural):** boost must be **0**. **Audi (supercharger):** boost is capped at the fixed **0.8 bar** stock ceiling (`src/simulation/engine.ts:630` — "the 0.8 bar stock ceiling is not tuning"), so 0.8 is a hard limit, not a tunable. |
 | **P4** | Oil fill may not exceed `spec.oilCapacity` — I4 **4.5 L**, S85 **9.3 L**, Audi **8.1 L** — and the oil grade may not be thinner than the engine's rated grade, the S85's being **10W-60**. The rated grade is currently a literal in `engineSetup`, not an `EngineSpec` field; W2 keeps the per-engine rating table inside `src/data/tuning.ts` (no contract change). If W2 prefers a single source in `EngineSpec`, it requests that from W4 first and does not edit `src/data/engines.ts` itself. |
+| **P5** | **No tune surface may downgrade an engine below its rated gearbox.** The gearbox and clutch ratings a tune applies may never be **lower** than the engine's own — I4 **320 / 450 N·m**, S85 **650 / 750 N·m**, Audi **550 / 650 N·m**, read from `engineSetup`. A gearbox tune that carries lower ratings than the engine's own is a downgrade, not a tune. **A tune may still raise them above the rating** — the floor is not a pin: the "stock" option must mean *that engine's* stock gearbox, and a legitimate upgrade such as the 750/850 N·m race tune still applies on every engine. Added 2026-10-20 by the `W4-TUNE-003` decision; the gearbox preset surface joins the same resolver and the same P1–P4 mechanism — see "W4-TUNE-003 — gearbox tune policy extension" below. |
 
 ### What W2-T2 and W3 are now allowed to do
 
@@ -155,6 +157,66 @@ to the S85 **downgrades** its gearbox — and unlike the engine-tune path, those
 buttons **are** rendered. This is outside the W4-TUNE-001 scope (it is neither an
 engine-tune button nor part of the limiter/oil/boost/parts policy) and is not
 decided here. It is raised for the coordinator as a candidate backlog row.
+
+→ **Resolved 2026-10-20** by the coordinator decision below: `gearboxTunes` joins
+the policy as **P5**, and it gets its own tracked row `W4-TUNE-003`.
+
+## W4-TUNE-003 — gearbox tune policy extension
+
+Recorded 2026-10-20 by the coordinator. This subsection extends the policy above;
+the policy table in "W4-TUNE-001 — engine-tune decision and policy" remains the
+single authoritative list of rules, and **P5** is the added one.
+
+### Decision
+
+**`gearboxTunes` joins the P1–P4 tune policy** and gets its own tracked backlog
+row **`W4-TUNE-003`** (P1, owner W4).
+
+**Rationale.** It is the same defect class as the engine-tune buttons — I4-blind
+presets applied to every engine — and the same fix mechanism, the per-engine
+resolver from `W2-T2`. And unlike the engine-tune path, it is a **live reachable
+downgrade**: the `stock` button **is** rendered and gives 320/450 N·m to every
+engine, while the S85's factory is 650/750 and the Audi's 550/650.
+
+### The added rule
+
+**P5 — no tune surface may downgrade an engine below its rated gearbox or oil
+fill.** The gearbox and clutch ratings a tune applies may never be **lower** than
+the engine's own — I4 320/450 N·m, S85 650/750 N·m, Audi 550/650 N·m, read from
+`engineSetup`. The oil fill half of the rule is already P4.
+
+**The rule is a floor, not a pin.** A tune may still raise the ratings above the
+rating — the 750/850 N·m race tune still applies on every engine. The "stock"
+option must mean *that engine's* stock gearbox, not the inline-four's.
+
+**Wording reconciliation.** The live task description for this row says "clamp
+every gearbox tune to the engine rated values", which could be read as pinning the
+value to exactly the rating. The authoritative W2-P5 task file says the tune must
+resolve "**not below**" the rating "**while a legitimate upgrade above the rating
+still applies**" — the floor. The floor is also what the recorded rule P5 above
+says, and it is what the implementation does.
+
+### What is now allowed
+
+**W2** carries the rated gearbox and clutch values in the resolver, read from
+`engineSetup` so that no rated value is written twice, and floors the two ratings.
+**Implemented** in commit `ab8a165` on `codex/w2-p5-gearbox-policy-v2-20261020`:
+`engineTunePolicy` gains `ratedGearboxRating` and `ratedClutchRating`, and
+`resolveTunePatch` applies them with `Math.max`, guarded by `!== undefined`, so
+the resolver stays pure, key-preserving and idempotent.
+
+**W4** owns the apply point in `src/game/lab.ts`: both tune catalogues are
+resolved, so the gearbox tune is resolved too.
+
+**W3** owns the label wording — the buttons still read the inline-four's numbers,
+so they must show the effective rating for the selected engine.
+
+**W5** owns the resolver regression test; none exists yet.
+
+### Dependencies
+
+`W4-TUNE-003` depends on the W2 P5 resolver extension (`ab8a165`), the W4 apply
+point in `src/game/lab.ts`, and W3's label wording.
 
 ## Carried forward (unchanged)
 
