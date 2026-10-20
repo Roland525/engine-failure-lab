@@ -145,7 +145,10 @@ export class Engine {
       radiatorFlow: 0,
       startAttempts: 0,
       startWarmth: 0,
-      oilLevel: Math.min(this.setup.oil, spec.oilCapacity),
+      // The sump holds the engine's own capacity: a fill past it (a legacy
+      // save may still carry one) runs with the capacity, while the setup
+      // keeps the value the player set.
+      oilLevel: clamp(this.setup.oil, 0, spec.oilCapacity),
       oilSpilled: 0,
       oilLeak: 0,
       oilLeakTime: -1,
@@ -215,6 +218,8 @@ export class Engine {
         box.synchronizer = clamp(patch.synchronizerCondition);
     }
     if (patch.oil !== undefined)
+      // The physical ceiling is the engine's own oil capacity, not a fixed
+      // litre band: the sump cannot hold more than the spec says.
       this.state.oilLevel = clamp(
         patch.oil,
         0,
@@ -660,23 +665,23 @@ export class Engine {
       running &&
       shiftTargetRpm !== undefined &&
       s.rpm > Math.max(s.idleTargetRpm ?? 850, shiftTargetRpm) + 80;
-    // The fuel cut never fires above the engine's own redline (P1): a limiter
-    // above it is bounded here, at the place the value is used, so no path can
-    // leave the engine outside the policy. `limiter === 0` is the documented
-    // unrestricted state and stays unrestricted.
-    const effectiveLimiter = c.limiter > 0 ? Math.min(c.limiter, spec.redline) : 0;
+    // The stored limiter may be an illegal value (a legacy save, a hand-edited
+    // file). The engine can never be commanded past its own mechanical limit,
+    // so the effective cut is the redline. A limiter of 0 still means "no cut":
+    // the sandbox mode the player chooses, with the over-rev failure reachable.
+    // The stored value is not rewritten - the clamp belongs where it is used.
+    const limiter = c.limiter > 0 ? Math.min(c.limiter, spec.redline) : 0;
     s.fuelCut =
       shiftTorqueCut ||
       s.overrunCut ||
       (running &&
-        effectiveLimiter > 0 &&
-        (s.rpm > effectiveLimiter ||
-          (s.fuelCut && s.rpm > effectiveLimiter - 250)));
+        limiter > 0 &&
+        (s.rpm > limiter || (s.fuelCut && s.rpm > limiter - 250)));
     const abusingLimiter =
       running &&
-      effectiveLimiter >= 6500 &&
+      limiter >= 6500 &&
       this.throttle > 0.88 &&
-      s.rpm >= effectiveLimiter - 300;
+      s.rpm >= limiter - 300;
     s.limiterStress = clamp(
       s.limiterStress + (abusingLimiter ? dt / 11 : -dt / 14),
     );
