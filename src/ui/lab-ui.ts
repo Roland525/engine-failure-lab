@@ -82,6 +82,7 @@ export class LabUI {
   private needles = new NeedleDynamics();
   private tachMaximum = 8000;
   private cylinderCount = 4;
+  private drawerOpener: HTMLElement | null = null;
   constructor(private action: (a: string, v?: string) => void) {
     document.getElementById("app")!.innerHTML = layout;
     this.root = this.el("lab");
@@ -158,12 +159,51 @@ export class LabUI {
       else if (input.dataset.action && input.type !== "range")
         this.action(input.dataset.action, input.value);
     });
+    this.root.addEventListener("keydown", (e) => {
+      const drawer = this.el("drawer");
+      if (!drawer.hidden && e.key === "Tab") {
+        // The drawer is a modal dialog: Tab stays inside it.
+        const items = this.drawerFocusables();
+        if (!items.length) {
+          e.preventDefault();
+          drawer.focus();
+          return;
+        }
+        const first = items[0],
+          last = items[items.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        const inside = !!active && drawer.contains(active);
+        if (e.shiftKey && (!inside || active === first)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (!inside || active === last)) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        const target = e.target as HTMLElement;
+        const list = target.closest<HTMLElement>('[role="tablist"]');
+        if (list && target.getAttribute("role") === "tab") {
+          e.preventDefault();
+          this.moveTab(list, target, e.key === "ArrowRight" ? 1 : -1);
+        }
+      }
+    });
   }
   el(id: string) {
     return document.getElementById(id)!;
   }
   private text(id: string, value: string) {
-    this.el(id).textContent = value;
+    const el = this.el(id);
+    // Only write on a real change: a live region that is rewritten with the
+    // same text on every frame would be announced over and over.
+    if (el.textContent !== value) el.textContent = value;
+  }
+  private html(id: string, value: string) {
+    const el = this.el(id);
+    if (el.innerHTML !== value) el.innerHTML = value;
   }
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
@@ -349,6 +389,10 @@ export class LabUI {
   }
   closeModal() {
     this.el("drawer").hidden = true;
+    // Give the keyboard back to whatever opened the drawer.
+    const opener = this.drawerOpener;
+    this.drawerOpener = null;
+    if (opener && document.contains(opener)) opener.focus();
   }
   showMenu(save: SaveData, page = "conditions") {
     const names: Record<string, string> = {
@@ -359,17 +403,40 @@ export class LabUI {
       tuning: "Тюнинг",
     };
     if (!names[page]) page = "conditions";
+    const drawer = this.el("drawer");
+    const active = document.activeElement as HTMLElement | null;
+    if (active && !drawer.contains(active)) this.drawerOpener = active;
     this.text("drawer-title", names[page]);
     this.root
       .querySelectorAll<HTMLElement>(".drawer-page")
       .forEach((p) => (p.hidden = p.id !== page + "-content"));
-    this.el("drawer").hidden = false;
+    drawer.hidden = false;
     (this.el("volume") as HTMLInputElement).value = String(
       save.settings.volume,
     );
     (this.el("quality") as HTMLSelectElement).value = String(
       save.settings.quality,
     );
+    // The dialog itself takes the focus, so a screen reader announces its
+    // name and the first Tab lands inside the panel.
+    drawer.focus();
+  }
+  /** Focusable elements inside the drawer, in tab order. */
+  private drawerFocusables(): HTMLElement[] {
+    return [
+      ...this.el("drawer").querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => el.getClientRects().length > 0);
+  }
+  /** Move to the next or previous tab of a tab list and activate it. */
+  private moveTab(list: HTMLElement, current: HTMLElement, step: number) {
+    const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+    if (!tabs.length) return;
+    const index = tabs.indexOf(current);
+    const next = tabs[(index + step + tabs.length) % tabs.length];
+    next.focus();
+    next.click();
   }
   selectCylinder(index: number) {
     this.selectedCylinder = Math.max(
@@ -378,12 +445,16 @@ export class LabUI {
     );
     this.root
       .querySelectorAll<HTMLElement>("[data-cylinder]")
-      .forEach((x) =>
-        x.classList.toggle(
-          "active",
-          Number(x.dataset.cylinder) === this.selectedCylinder,
-        ),
-      );
+      .forEach((x) => {
+        const active = Number(x.dataset.cylinder) === this.selectedCylinder;
+        x.classList.toggle("active", active);
+        x.setAttribute("aria-selected", String(active));
+        x.setAttribute("tabindex", active ? "0" : "-1");
+      });
+    this.el("cylinder-detail").setAttribute(
+      "aria-labelledby",
+      `cylinder-tab-${this.selectedCylinder}`,
+    );
   }
   private syncCylinders(count: number) {
     if (count !== this.cylinderCount) {
@@ -391,7 +462,7 @@ export class LabUI {
       this.el("cylinder-tabs").innerHTML = Array.from(
         { length: count },
         (_, i) =>
-          `<button data-cylinder="${i}">${count === 10 || count === 6 ? `${i < count / 2 ? "A" : "B"}${(i % (count / 2)) + 1}` : `Цилиндр ${i + 1}`}</button>`,
+          `<button role="tab" id="cylinder-tab-${i}" data-cylinder="${i}" aria-controls="cylinder-detail" aria-selected="${i === 0}">${count === 10 || count === 6 ? `${i < count / 2 ? "A" : "B"}${(i % (count / 2)) + 1}` : `Цилиндр ${i + 1}`}</button>`,
       ).join("");
     }
     this.selectCylinder(this.selectedCylinder);
@@ -401,7 +472,12 @@ export class LabUI {
       this.el(name + "-page").hidden = name !== tab;
     this.root
       .querySelectorAll<HTMLElement>("[data-tab]")
-      .forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
+      .forEach((x) => {
+        const active = x.dataset.tab === tab;
+        x.classList.toggle("active", active);
+        x.setAttribute("aria-selected", String(active));
+        x.setAttribute("tabindex", active ? "0" : "-1");
+      });
   }
   resetGraph() {
     this.graphFrames = [];
@@ -725,17 +801,21 @@ export class LabUI {
       .join(" · ");
     this.el("warning").hidden = !warning || s.seized;
     this.text("warning", warning);
-    this.el("events").innerHTML = events
-      .slice(-16)
-      .reverse()
-      .map(
-        (e) =>
-          `<li class="${e.kind}"><time>${e.time.toFixed(1)} с</time>${escape(e.message)}</li>`,
-      )
-      .join("");
+    this.html(
+      "events",
+      events
+        .slice(-16)
+        .reverse()
+        .map(
+          (e) =>
+            `<li class="${e.kind}"><time>${e.time.toFixed(1)} с</time>${escape(e.message)}</li>`,
+        )
+        .join(""),
+    );
     const c = s.cylinders[this.selectedCylinder],
       diagnosis = diagnoseCylinder(s, this.selectedCylinder);
-    this.el("cylinder-detail").innerHTML =
+    this.html(
+      "cylinder-detail",
       `<h3>${escape(diagnosis.title)}</h3><p>${escape(diagnosis.advice)}</p><div class="health-list">${[
         ["Поршень", c.piston],
         ["Шатун", c.rod],
@@ -748,7 +828,8 @@ export class LabUI {
         )
         .join(
           "",
-        )}</div><p>Цилиндр ${c.temp.toFixed(1)}°C · вкладыш ${(c.bearingTemp ?? c.temp).toFixed(1)}°C<br>Масляная плёнка ${Math.round((c.oilFilm ?? c.lubrication) * 100)}% · детонация ${Math.round(c.knock * 100)}%<br>АКБ ${(s.batteryVoltage ?? 12.6).toFixed(1)} V · ток стартера ${Math.round(s.starterCurrent ?? 0)} A</p>`;
+        )}</div><p>Цилиндр ${c.temp.toFixed(1)}°C · вкладыш ${(c.bearingTemp ?? c.temp).toFixed(1)}°C<br>Масляная плёнка ${Math.round((c.oilFilm ?? c.lubrication) * 100)}% · детонация ${Math.round(c.knock * 100)}%<br>АКБ ${(s.batteryVoltage ?? 12.6).toFixed(1)} V · ток стартера ${Math.round(s.starterCurrent ?? 0)} A</p>`,
+    );
     if (!replay && s.time >= this.lastTime + 0.1) {
       this.graphFrames.push(structuredClone(s));
       this.lastTime = s.time;
@@ -808,6 +889,9 @@ export class LabUI {
   showFailure(s: EngineState) {
     if (!s.failure) return;
     const f = failures[s.failure.type];
+    // The panel is an alert region: it has to be visible before its content
+    // is filled, otherwise the announcement never happens.
+    this.el("failure-panel").hidden = false;
     this.text(
       "failure-title",
       s.failure.damage ? mechanismNames[s.failure.damage.mechanism] : f.title,
@@ -816,11 +900,11 @@ export class LabUI {
       "failure-cause",
       `${s.failure.damage ? `Цилиндр ${s.failure.cylinder + 1}.` : `Цилиндр ${s.failure.cylinder + 1} · ${Math.round(s.failure.rpm)} RPM.`} ${s.failure.cause} ${s.seized ? "Механизм заблокирован." : s.status === "RUNNING" ? "Мотор работает с повреждением." : "Можно попробовать запустить снова; повреждение остаётся."}`,
     );
-    this.el("failure-chain").innerHTML = s.failure.chain
-      .map((x) => `<li>${escape(x)}</li>`)
-      .join("");
+    this.html(
+      "failure-chain",
+      s.failure.chain.map((x) => `<li>${escape(x)}</li>`).join(""),
+    );
     this.text("failure-fix", f.fix);
-    this.el("failure-panel").hidden = false;
   }
   toast(message: string) {
     this.text("toast", message);
