@@ -26,7 +26,11 @@ import {
 } from "./transmission";
 import { stepAirManagement } from "./air-management";
 import { superchargerDrive } from "./supercharger";
-import { stepThermalManagement } from "./thermal-management";
+import {
+  stepThermalManagement,
+  BEARING_HEAT_FLOW,
+  BEARING_TEMPERATURE_LIMIT,
+} from "./thermal-management";
 import { lowOilPressure } from "../core/engine-readings";
 import { freshExhaust, ignitionEfficiency, stepExhaust } from "./exhaust";
 
@@ -882,9 +886,19 @@ export class Engine {
       const localHeat = rotating
         ? contact * (14 + Math.max(0, rpmRatio) * 35) + (1 - x.bearing) * 10
         : 0;
-      x.bearingTemp =
-        (x.bearingTemp ?? s.oilTemp) +
-        (localHeat - ((x.bearingTemp ?? s.oilTemp) - s.oilTemp) * 0.06) * dt;
+      x.bearingTemp = approach(
+        x.bearingTemp ?? s.oilTemp,
+        // A bearing without an oil film runs metal-to-metal on its shell. The
+        // shell survives up to its melting limit; above it the bearing is
+        // destroyed, so the temperature settles on that limit instead of
+        // running away with the friction heat.
+        Math.min(
+          BEARING_TEMPERATURE_LIMIT,
+          s.oilTemp + localHeat / BEARING_HEAT_FLOW,
+        ),
+        BEARING_HEAT_FLOW,
+        dt,
+      );
     }
     if (running) {
       s.health.oilPump = clamp(
