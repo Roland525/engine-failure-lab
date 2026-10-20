@@ -209,9 +209,37 @@ oil input's own maximum moves onto the same value in `src/ui/lab-ui.ts` (W3). **
 UI change may only be lowered together with this decision and the v1 compatibility
 fixtures, so the two land in the same release and never a rewritten save.**
 
-**Fixtures.** W5 owns the test file. Each row is one accepted-and-preserved case,
-plus the rejected cases that must stay rejected — an I4 fill of 8.1 L or 9.3 L, an
-S85 or Audi fill of 12.1 L, and a negative fill.
+**Fixtures.** W5 owns the test file; this table is the fixture set, so the cases live
+in the repository and not only in a message. Every row is one `validateSave` round
+trip, and the two groups are the whole contract: the first must **keep its stored
+value**, the second must **stay rejected**.
+
+| Case | In | Out |
+| ---- | -- | --- |
+| I4 fill at the top of the v1 range | `oil: 8` | stored **8** — preserved |
+| S85 fill at the top of the v1 range | `oil: 12` | stored **12** — preserved |
+| Audi fill at the top of the v1 range | `oil: 12` | stored **12** — preserved |
+| I4 default | `oil: 4.5` | stored 4.5 |
+| S85 default | `oil: 9.3` | stored 9.3 |
+| Audi default | `oil: 8.1` | stored 8.1 |
+| No oil | `oil: 0` | stored 0 |
+| Limiter above the redline | `limiter: 12000` | stored **12000** — preserved |
+| No limiter | `limiter: 0` | stored 0 — the engine's own limit applies |
+| S85 limiter above the redline | `limiter: 9000` | stored 9000 — preserved |
+| Legacy file with no `engineId` | `oil: 8` | the I4; stored 8 |
+| Out of the v1 range | `oil: 8.1` on the I4 | **rejected** — `null` |
+| Out of the v1 range | `oil: 9.3` on the I4 | **rejected** — `null` |
+| Out of the v1 range | `oil: 12.1` on the S85 or the Audi | **rejected** — `null` |
+| The edge of the range | `oil: 8` accepted, `oil: 8.0000001` rejected on the I4 | the range is a boundary, not a hint |
+| Negative fill | `oil: -1` | **rejected** — `null` |
+| Not a number | `oil: NaN` | **rejected** — `null` |
+| Limiter under 3 000 | `limiter: 2999` | **rejected** — `null` |
+| Progress with a legacy fill | `oil: 12` on the S85, 4 200 points, one completed challenge, one unlocked part | all three **kept** |
+
+The three existing W5 files that assert rejection — `tests/audi-simulation.test.ts`
+(oil 8.1 on an I4 is null), `tests/s85-simulation.test.ts` (oil 9.3 on an I4 is null)
+and `tests/systems.test.ts` (oil −1 is null) — must keep passing **unchanged**, and
+they do, because the accepted range did not change.
 
 ### Flagged, not decided here
 
