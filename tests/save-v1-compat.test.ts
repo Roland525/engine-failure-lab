@@ -121,20 +121,28 @@ describe("SaveData v1 compatibility", () => {
       oil: 12,
       limiter: 10000,
     }).setup;
-    const applied = resolveTunePatch({ limiter: 8000 }, "bmw-s85");
-    const record = withChangedSetupFields(stored, applied, ["limiter"]);
+    const record = withChangedSetupFields(
+      stored,
+      { limiter: 8000 },
+      ["limiter"],
+    );
 
     expect(record.limiter).toBe(8000);
     expect(record.oil).toBe(12);
     expect(record.engineId).toBe("bmw-s85");
   });
 
-  it("records the value the engine actually got for the field that changed", () => {
+  it("records the value the user set, not the value the engine runs", () => {
+    // The clamp is a runtime ceiling, not a data migration: a limiter of 10 000
+    // on the S85 is stored as 10 000, and the engine runs it at 8 250.
     const stored = saveFile({ engineId: "bmw-s85", oil: 12 }).setup;
-    const applied = resolveTunePatch({ limiter: 10000 }, "bmw-s85");
-    const record = withChangedSetupFields(stored, applied, ["limiter"]);
+    const record = withChangedSetupFields(
+      stored,
+      { limiter: 10000 },
+      ["limiter"],
+    );
 
-    expect(record.limiter).toBe(8250);
+    expect(record.limiter).toBe(10000);
     expect(record.oil).toBe(12);
   });
 
@@ -178,8 +186,9 @@ describe("the apply point", () => {
     lab.action("setup", "limiter");
     // the engine takes the policy's bound for it
     expect(lab.engine.setup.limiter).toBe(8250);
-    // the edited field is recorded, and the field the user did not touch is not
-    expect(lab.save.setup.limiter).toBe(8250);
+    // the file keeps what the user typed - the clamp is a runtime ceiling, not
+    // a data migration - and the field the user did not touch is not rewritten
+    expect(lab.save.setup.limiter).toBe(10000);
     expect(lab.save.setup.oil).toBe(12);
   });
 

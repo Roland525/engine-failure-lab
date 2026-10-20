@@ -279,15 +279,15 @@ export class Lab {
         // the oil fill and grade, and the gearbox floor. A gearbox tune may
         // raise the ratings but never lower them below the engine's own.
         const engineId = getEngineSpec(this.engine.setup.engineId).id;
-        const applied = resolveTunePatch(tune.patch, engineId);
-        this.engine.configure(applied);
+        const patch = tune.patch;
+        this.engine.configure(resolveTunePatch(patch, engineId));
         // A tune changes the fields it names and nothing else, so the record
-        // takes those fields - the resolved values the engine got - and keeps
-        // every other stored value as it was.
+        // takes those fields - the values the player chose - and keeps every
+        // other stored value as it was.
         this.save.setup = withChangedSetupFields(
           this.save.setup,
-          applied,
-          Object.keys(applied),
+          patch,
+          Object.keys(patch),
         );
         this.ui.syncSetup(this.engine.setup);
         // The confirmation must state the rating that was actually installed,
@@ -437,11 +437,16 @@ export class Lab {
         // is applied to the engine without rewriting a stored value the user
         // did not edit.
         const engineId = getEngineSpec(this.engine.setup.engineId).id;
-        const applied = resolveTunePatch(this.ui.readSetup(value!), engineId);
-        this.engine.configure(applied);
+        const patch = this.ui.readSetup(value!);
+        this.engine.configure(resolveTunePatch(patch, engineId));
+        // The file keeps the player's own value for the field they just
+        // changed - the clamp is a runtime ceiling, not a data migration - and
+        // every other stored value stays as it was, so the policy bounds what
+        // is applied to the engine without rewriting a stored value the user
+        // did not edit.
         this.save.setup = withChangedSetupFields(
           this.save.setup,
-          applied,
+          patch,
           [value!],
         );
         this.ui.syncSetup(this.engine.setup);
@@ -452,14 +457,15 @@ export class Lab {
         const p = parts.find((p) => p.id === value);
         if (p) {
           if (p.slot === "turbo" && getEngineSpec(this.engine.setup.engineId).induction !== "turbo") break;
-          const applied = resolveTunePatch(
-            { parts: { ...this.engine.setup.parts, [p.slot]: p.id } },
-            getEngineSpec(this.engine.setup.engineId).id,
+          const patch = {
+            parts: { ...this.engine.setup.parts, [p.slot]: p.id },
+          };
+          this.engine.configure(
+            resolveTunePatch(patch, getEngineSpec(this.engine.setup.engineId).id),
           );
-          this.engine.configure(applied);
           this.save.setup = withChangedSetupFields(
             this.save.setup,
-            applied,
+            patch,
             ["parts"],
           );
           this.ui.syncSetup(this.engine.setup);
@@ -470,14 +476,18 @@ export class Lab {
       case "stock":
         if (this.replay) break;
         if (Object.hasOwn(defaultSetup.parts, value!)) {
-          const applied = resolveTunePatch(
-            { parts: { ...this.engine.setup.parts, [value as PartSlot]: "stock" } },
-            getEngineSpec(this.engine.setup.engineId).id,
+          const patch = {
+            parts: {
+              ...this.engine.setup.parts,
+              [value as PartSlot]: "stock",
+            },
+          };
+          this.engine.configure(
+            resolveTunePatch(patch, getEngineSpec(this.engine.setup.engineId).id),
           );
-          this.engine.configure(applied);
           this.save.setup = withChangedSetupFields(
             this.save.setup,
-            applied,
+            patch,
             ["parts"],
           );
           this.ui.syncSetup(this.engine.setup);

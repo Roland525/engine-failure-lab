@@ -19,7 +19,10 @@ const number = (x: unknown, min: number, max: number) =>
  * The policy is enforced where a value is applied to the engine, never in the
  * stored data. A stored value the user did not edit must not be rewritten by
  * that enforcement, so the record keeps the values it had and only the fields
- * the user just chose are replaced - with the values the engine actually got.
+ * the user just chose are replaced - with **the values the user set**, not the
+ * clamped ones the engine runs. The clamp is a runtime ceiling, not a data
+ * migration: a limiter of 10 000 on the S85 is stored as 10 000 and the engine
+ * runs it at 8 250.
  *
  * This is the whole of the SaveData v1 compatibility rule in one place: the
  * accepted range is permissive, a stored value is never mutated by the policy,
