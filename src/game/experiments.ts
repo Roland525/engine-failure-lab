@@ -1,4 +1,5 @@
-import type { Setup } from "../core/types";
+import type { EngineId, Setup } from "../core/types";
+import { resolveTunePatch } from "../data/tuning";
 
 export const experiments: Record<
   string,
@@ -207,3 +208,25 @@ export const experiments: Record<
     patch: { oilPump: false, boost: 1.5 },
   },
 };
+
+/**
+ * Resolve an experiment patch against the selected engine (W4-TUNE-001,
+ * P1–P4, see `resolveTunePatch` in `src/data/tuning.ts`).
+ *
+ * The experiment patches are written for the turbo inline-four, so applying
+ * one verbatim could take the Audi above its own limiter, put a turbo part
+ * on an engine that has no turbo, or ask the supercharger for more than its
+ * fixed stock ceiling. Resolving the patch here keeps every experiment
+ * honest for the engine that is actually loaded.
+ *
+ * An unknown experiment id resolves to an empty patch; the coordinator
+ * ignores an unknown experiment before it gets here.
+ */
+export function resolveExperimentPatch(
+  experimentId: string,
+  engineId: EngineId,
+): Partial<Setup> {
+  const experiment = experiments[experimentId];
+  if (!experiment) return {};
+  return resolveTunePatch(experiment.patch, engineId);
+}
