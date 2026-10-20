@@ -29,6 +29,9 @@ try {
     [390, 844],
     [320, 667],
     [844, 390],
+    [720, 400],
+    [667, 375],
+    [640, 360],
   ]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
@@ -64,12 +67,54 @@ try {
       if (document.documentElement.scrollWidth > innerWidth)
         problems.push("Horizontal overflow");
       if (scene.bottom > deck.top + 1) problems.push("Deck covers scene");
+      const cluster = document
+        .querySelector(".instrument-cluster")
+        .getBoundingClientRect();
+      let clusterOcclusion = 0;
+      for (const sel of [".viewbar", ".camera-tools", ".impact-tools"]) {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        const w = Math.max(
+          0,
+          Math.min(r.right, cluster.right) - Math.max(r.left, cluster.left),
+        );
+        const h = Math.max(
+          0,
+          Math.min(r.bottom, cluster.bottom) - Math.max(r.top, cluster.top),
+        );
+        clusterOcclusion += w * h;
+      }
+      const insideViewport = (rect) =>
+        rect.left >= 0 &&
+        rect.right <= innerWidth &&
+        rect.top >= 0 &&
+        rect.bottom <= innerHeight;
+      const overlays = (() => {
+        const warn = document.querySelector("#warning");
+        const fail = document.querySelector("#failure-panel");
+        warn.hidden = false;
+        fail.hidden = false;
+        const warningRect = warn.getBoundingClientRect();
+        const failureRect = fail.getBoundingClientRect();
+        const failureStyle = getComputedStyle(fail);
+        const measured = {
+          warningInside: insideViewport(warningRect),
+          failureInside: insideViewport(failureRect),
+          failureOverflowY: failureStyle.overflowY,
+          failureScrollHeight: fail.scrollHeight,
+          failureClientHeight: fail.clientHeight,
+        };
+        warn.hidden = true;
+        fail.hidden = true;
+        return measured;
+      })();
       return {
         width: innerWidth,
         height: innerHeight,
         sceneHeight: scene.height,
         fraction: scene.height / innerHeight,
         deckHeight: deck.height,
+        clusterOcclusion,
+        overlays,
         problems,
       };
     });
@@ -89,6 +134,30 @@ try {
           result.sceneHeight >= 280,
           `Phone scene too short: ${result.sceneHeight}`,
         );
+      if (width === 667 || width === 640 || width === 720) {
+        assert(
+          result.fraction >= 0.4,
+          `Engine view share must reach 40% at ${width}x${height}: ${(result.fraction * 100).toFixed(1)}%`,
+        );
+        assert(
+          result.clusterOcclusion === 0,
+          `Toolbar/instrument-cluster overlap at ${width}x${height}: ${result.clusterOcclusion}px²`,
+        );
+        assert(
+          result.overlays.warningInside,
+          `#warning leaves the viewport at ${width}x${height}`,
+        );
+        assert(
+          result.overlays.failureInside,
+          `#failure-panel leaves the viewport at ${width}x${height}`,
+        );
+        assert(
+          result.overlays.failureOverflowY === "auto" &&
+            result.overlays.failureScrollHeight >=
+              result.overlays.failureClientHeight,
+          `#failure-panel sheet is not scrollable at ${width}x${height} (overflow-y: ${result.overlays.failureOverflowY}, scrollHeight ${result.overlays.failureScrollHeight} vs clientHeight ${result.overlays.failureClientHeight})`,
+        );
+      }
     }
     for (const action of ["diagnostics", "conditions", "tuning", "settings"]) {
       await page.locator(`[data-action="${action}"]`).first().click();
