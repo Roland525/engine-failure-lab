@@ -198,11 +198,15 @@ if ($Ref) {
 }
 
 try {
+    # The deployment state is read up front: a refused deploy has to record
+    # what is still live, and that is the state of the previous release.
+    $state = Read-DeployState -StatePath $deployStatePath
+
     if ($DryRun) {
         Write-Output "dry run: repo=$repoRoot head=$headSha branch=$headBranch"
         Write-Output "dry run: would build $targetSha from $sourcePath into $stagePath"
         Write-Output "dry run: would validate, archive under $releasesRoot, switch $livePath and verify $PublicUrl"
-        Save-DeployState -State (Read-DeployState -StatePath $deployStatePath) -StatePath $deployStatePath -Action 'dry-run'
+        Save-DeployState -State $state -StatePath $deployStatePath -Action 'dry-run'
         $script:result.status = 'dry-run'
         $script:result.exitCode = 0
         exit 0
@@ -235,10 +239,33 @@ try {
         event = 'staged'; stagePath = $stagePath; commit = $targetSha; valid = $validation.ok
         errors = $validation.errors; fileCount = $validation.fileCount; referenced = $validation.referenced
     }
-    if (!$validation.ok) { throw "staged release failed validation: $($validation.errors -join '; ')" }
+    if (!$validation.ok) {
+        # The staged release is not usable. Nothing was switched, so the working
+        # release stays live; the state records the refused attempt so a failed
+        # deploy is visible instead of silent.
+        $state.status = 'deploy_failed'
+        Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
+        Write-DeployLog -LogPath $deployLogPath -Event @{
+            event = 'deploy-refused-invalid-release'; commit = $targetSha
+            errors = $validation.errors; liveCommit = $state.deployedCommit; liveReleasePath = $state.releasePath
+        }
+        Write-Output "staged release failed validation: $($validation.errors -join '; ')"
+        Write-Output "the deploy is refused; the working release stays live ($($state.deployedCommit))"
+        $script:result.status = 'deploy_failed'
+        $script:result.exitCode = 3
+        exit 3
+    }
     Write-Output "staged release validated ($($validation.fileCount) files, $($validation.referenced) asset references)"
 
-    if (!(Ensure-OriginRunning)) { throw "local origin on port $LocalPort is not serving; deploy aborted before switching" }
+    if (!(Ensure-OriginRunning)) {
+        $state.status = 'deploy_failed'
+        Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
+        Write-DeployLog -LogPath $deployLogPath -Event @{ event = 'deploy-refused-origin-down'; commit = $targetSha; liveCommit = $state.deployedCommit }
+        Write-Output "the local origin on port $LocalPort is not serving; the deploy is refused before switching and the working release stays live"
+        $script:result.status = 'deploy_failed'
+        $script:result.exitCode = 3
+        exit 3
+    }
 
     # ------------------------------------------------------------ archive
     $releaseId = "$stamp-$($targetSha.Substring(0, 7))"
@@ -246,7 +273,6 @@ try {
     Copy-Release -Source $stagePath -Destination $releasePath
     Write-Output "release archived: $releasePath"
 
-    $state = Read-DeployState -StatePath $deployStatePath
     $previousReleasePath = $state.releasePath
     $previousCommit = $state.deployedCommit
     if (!$previousReleasePath -or !(Test-Path -LiteralPath $previousReleasePath)) {
@@ -270,6 +296,19 @@ try {
         event = 'switched'; commit = $targetSha; releasePath = $releasePath
         previousReleasePath = $previousReleasePath; previousCommit = $previousCommit
     }
+
+    # The release is switched in, but it is NOT live yet: the origin may still
+    # be serving the old release or may be gone. The state says so explicitly
+    # until local and public have answered 200 with the expected title, so a
+    # deploy that dies half-way cannot leave a false "deployed" behind.
+    $state.status = 'deployed_pending_origin'
+    $state.deployedCommit = $targetSha
+    $state.deployedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+    $state.releasePath = $releasePath
+    $state.previousReleasePath = $previousReleasePath
+    $state.previousCommit = $previousCommit
+    $state.previousReleaseAtUtc = $state.deployedAtUtc
+    Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy-pending-origin'
 
     # -------------------------------------------------------------- verify
     # The origin can die with the release switch: the served directory is
@@ -341,14 +380,14 @@ try {
             Write-Output "after restore: local=$($restoredLocal.ok) public=$($restoredPublic.ok)"
             $state.releasePath = $previousReleasePath
             $state.deployedCommit = $previousCommit
-            $state.status = if ($restoredLocal.ok -and $restoredPublic.ok) { 'restored-after-failure' } else { 'broken' }
+            $state.status = if ($restoredLocal.ok -and $restoredPublic.ok) { 'deploy_failed' } else { 'broken' }
             $state.previousReleasePath = $releasePath
             $state.previousCommit = $targetSha
             $script:result.local = $restoredLocal.statusCode
             $script:result.public = $restoredPublic.statusCode
             Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
                 -Incident 'deploy-origin-died' `
-                -Severity $(if ($state.status -eq 'restored-after-failure') { 'recovered' } else { 'unrecovered' }) `
+                -Severity $(if ($state.status -eq 'deploy_failed') { 'recovered' } else { 'unrecovered' }) `
                 -Cause "The release switch of $targetSha killed the local origin on port $LocalPort ($($originFailure.error)); the public URL answered 502 while the origin was gone." `
                 -RecoveryAction "The deploy did not report success with a dead origin. It restarted the origin through scripts\start-public.ps1, and when the origin could not be verified it rolled the release back to $previousCommit." `
                 -Verification "after the rollback: local HTTP $($restoredLocal.statusCode) title=$($restoredLocal.titleMatch), public HTTP $($restoredPublic.statusCode) title=$($restoredPublic.titleMatch); deploy status '$($state.status)'." `

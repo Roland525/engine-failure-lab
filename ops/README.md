@@ -76,7 +76,7 @@ process is missing. The watchdog reuses it and never reimplements tunnel setup.
 
 `state\deploy.json` keys: `schema`, `source`, `timestampUtc`, `deployedCommit`,
 `previousCommit`, `releasePath`, `previousReleasePath`, `status`
-(`deployed` / `rolled-back` / `restored-after-failure` / `rollback-failed-restored`).
+(`deployed` / `deployed_pending_origin` / `deploy_failed` / `broken` / `rolled-back` / `rollback-failed-restored`).
 
 ## What the watchdog does per run
 
@@ -208,19 +208,28 @@ What it does, in order:
 7. Verifies `http://127.0.0.1:4173/` and the public URL (HTTP 200 + title).
    **The status only becomes `deployed` when both answer 200 with the expected
    title** — a deploy never reports success while the local origin is down.
-   On failure it puts the parked previous release back automatically and
-   records `restored-after-failure`.
+   On failure it puts the parked previous release back automatically, restarts a
+   dead origin and records `deploy_failed`.
 8. Writes `state\deploy.json` (deployed commit, previous commit, release paths,
    timestamps, status) and appends to `logs\deploy.jsonl`. A recovery during
    the deploy is also written to `logs\reliability.jsonl`, so it shows up in
    the next daily report as a recovered failure.
 
+`state\deploy.json` → `status` tells the truth at every moment:
+
+| Status | Meaning |
+| --- | --- |
+| `deployed` | local **and** public answered 200 with the expected title; the release is live |
+| `deployed_pending_origin` | the release is switched in, but the origin/public verification has not passed yet. It is written right after the switch, so a deploy that dies half-way cannot leave a false `deployed` behind |
+| `deploy_failed` | the deploy failed; the previous known-good release is live again (or was never switched) |
+| `broken` | the previous release could not be restored — the site is down |
+
 Exit codes: `0` deployed, `3` refused before switching (dirty tree, bad ref,
-invalid stage, origin down, another deploy holds the lock), `4` verification
-failed (previous release restored). Temporary directories (`dist.next`,
-`dist.live-backup-*`, `build\release-*`, `dist.failed-*`) are cleaned up even on
-failure; a `dist.live-backup-*` left behind by a killed deploy is removed by
-the next deploy.
+invalid staged release, origin down, another deploy holds the lock), `4`
+verification failed after the switch (previous release restored). Temporary
+directories (`dist.next`, `dist.live-backup-*`, `build\release-*`,
+`dist.failed-*`) are cleaned up even on failure; a `dist.live-backup-*` left
+behind by a killed deploy is removed by the next deploy.
 
 Notes:
 - A build is required, so run deploys from a shell where `node`/`npm` are on

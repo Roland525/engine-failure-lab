@@ -386,7 +386,7 @@ if ($recovery.quarantinedUntilUtc) {
     $until = [datetime]::Parse($recovery.quarantinedUntilUtc).ToUniversalTime()
     if ($until -gt $generatedUtc) { $blockers += "watchdog quarantined until $($recovery.quarantinedUntilUtc) after $($recovery.consecutiveFailures) consecutive failure(s)" }
 }
-if ($deploy -and $deploy.status -in @('failed', 'broken', 'rollback-failed-restored')) {
+if ($deploy -and $deploy.status -in @('failed', 'broken', 'rollback-failed-restored', 'deploy_failed', 'deployed_pending_origin')) {
     $blockers += "last deploy status is '$($deploy.status)'"
 }
 if ($health -and $health.checks.tunnel -and [int]$health.checks.tunnel.duplicateEngineCount -gt 0) {
