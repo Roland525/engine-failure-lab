@@ -9,6 +9,10 @@ import { opensCrankcase } from "../simulation/failure-pattern";
 import { s85PinHeight } from "./s85-layout";
 import { getEngineSpec } from "../data/engines";
 
+/** Long axis of an instance: the droplets and jets are stretched along their
+ * local +Y, so that axis has to be aimed at the direction they travel. */
+const UP = new T.Vector3(0, 1, 0);
+
 /** The V10's actual ten residual films remain visible when pump pressure drops.
  * Fixed 60 samples reconstruct oil jets from snapshot time, not a second sim. */
 export class S85OilSystem {
@@ -22,6 +26,8 @@ export class S85OilSystem {
   private dummy = new T.Object3D();
   private start = new T.Vector3();
   private end = new T.Vector3();
+  private direction = new T.Vector3();
+  private axis = new T.Vector3();
   constructor(parent: T.Group, bearings: T.Mesh[], root = parent) {
     this.group.name = "S85 recorded lubrication";
     parent.add(this.group);
@@ -123,6 +129,30 @@ export class S85OilSystem {
     this.spray.visible = false;
     this.external.add(this.spray);
   }
+
+  /** Aim the shared dummy's long axis (its local +Y) along `direction`.
+   * The dummy is shared by the jet and the spray loop and a quaternion written
+   * by one loop leaves Euler components the other loop would inherit, so every
+   * write here replaces the whole orientation instead of one component. */
+  private orientAlong(direction: T.Vector3) {
+    const length = direction.length();
+    if (length < 1e-6) {
+      // Degenerate direction: the spray's velocity vanishes at the apex of the
+      // arc, where the stretch direction is undefined, so it falls back to up.
+      this.dummy.quaternion.identity();
+      return;
+    }
+    this.axis.copy(direction).divideScalar(length);
+    this.dummy.quaternion.setFromUnitVectors(UP, this.axis);
+  }
+
+  /** Explicit orientation reset before a loop writes its instances, so a jet
+   * can never inherit the spray's rotation and the spray never inherits a
+   * jet's. */
+  private resetOrientation() {
+    this.dummy.quaternion.identity();
+  }
+
   private updateExternal(s: EngineState) {
     const faults = [...(s.faults ?? []), ...(s.failure ? [s.failure] : [])]
         .filter((f) => s.time >= f.time && opensCrankcase(f))
@@ -164,6 +194,7 @@ export class S85OilSystem {
     this.spray.visible = strength > 0.005 && s.time >= birth;
     this.spray.count = 0;
     if (!this.spray.visible) return;
+    this.resetOrientation();
     for (let i = 0; i < 64; i++) {
       const age = ((elapsed * 2.8 + i / 64) % 1) / 2.8;
       if (age > elapsed || age > flight) continue;
@@ -172,6 +203,13 @@ export class S85OilSystem {
       this.dummy.position.x += Math.sin(i * 13.7) * age * 0.13;
       this.dummy.position.z += Math.cos(i * 9.1) * age * 0.1;
       const size = 0.008 + (Math.sin(i * 17.3) * 0.5 + 0.5) * 0.012 * strength;
+      // The burst is thrown mostly sideways, so the droplet is stretched along
+      // its own instantaneous velocity (gravity included) instead of world up;
+      // at the apex of the arc that velocity degenerates and the stretch falls
+      // back to up.
+      this.direction.copy(velocity);
+      this.direction.y -= gravity * age;
+      this.orientAlong(this.direction);
       this.dummy.scale.set(size, size * (1.2 + age * 4), size);
       this.dummy.updateMatrix();
       this.spray.setMatrixAt(this.spray.count++, this.dummy.matrix);
@@ -198,6 +236,7 @@ export class S85OilSystem {
     const pumping = s.oilPressure > 0.15 && s.oilLevel > 0.01 && s.rpm > 100;
     this.jets.visible = see && pumping;
     if (!pumping) return;
+    this.resetOrientation();
     for (let i = 0; i < 60; i++) {
       const cylinder = Math.floor(i / 6),
         age =
@@ -216,6 +255,14 @@ export class S85OilSystem {
       );
       this.dummy.position.copy(this.start).lerp(this.end, age);
       this.dummy.position.x += Math.sin(i * 2.7 + age * 8) * 0.025 * age;
+      // The jet path already runs along the bore axis; the droplet is stretched
+      // along that same bank axis instead of world up, so the streak follows
+      // the 45 degree bank instead of staircasing down the bore. A rotation
+      // about X by the bank angle sends local +Y to (0, cos, sin), which is the
+      // sign convention of s85BankAngle for both banks.
+      const bank = s85BankAngle(cylinder);
+      this.direction.set(0, Math.cos(bank), Math.sin(bank));
+      this.orientAlong(this.direction);
       this.dummy.scale.set(0.65, 1.8, 0.65);
       this.dummy.updateMatrix();
       this.jets.setMatrixAt(i, this.dummy.matrix);
