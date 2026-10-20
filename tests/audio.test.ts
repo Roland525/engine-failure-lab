@@ -454,6 +454,10 @@ describe("audio event timeline", () => {
     timeline.update(off, 0, false, 1);
     const starting = { ...state(180), status: "CRANKING" as const };
     expect(timeline.update(starting, 0, false, 1).starterEdge).toBe(0);
+    // The OFF frame at time zero is not a rewind, but the cranking frame at
+    // t=1 is the start of the replayed window: that pass re-announces the
+    // failure once when it reaches it.
+    expect(timeline.update(failed, 0, false, 1).impact).toBeGreaterThan(0);
     expect(timeline.update(failed, 0, false, 1).impact).toBe(0);
   });
 
@@ -490,7 +494,7 @@ describe("audio event timeline", () => {
     expect(timeline.update(failed, 1, false, 1).impact).toBeGreaterThan(0);
   });
 
-  it("plays one forward failure impact without repeating during pause or rewind", () => {
+  it("plays one failure impact per forward pass, not during pause or twice in a pass", () => {
     const timeline = new Audio.AudioTimeline();
     const running = state();
     expect(timeline.update(running, 1, false, 1).impact).toBe(0);
@@ -509,6 +513,9 @@ describe("audio event timeline", () => {
     expect(timeline.update(failed, 1, false, 1).impact).toBe(0);
     expect(timeline.update(failed, 1, true, 1).impact).toBe(0);
     timeline.update(running, 1, false, 1);
+    // The rewind starts a new forward pass: its replay hears the failure once
+    // more, and still never twice inside that pass.
+    expect(timeline.update(failed, 1, false, 1).impact).toBeGreaterThan(0);
     expect(timeline.update(failed, 1, false, 1).impact).toBe(0);
   });
 
