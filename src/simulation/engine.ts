@@ -145,7 +145,7 @@ export class Engine {
       radiatorFlow: 0,
       startAttempts: 0,
       startWarmth: 0,
-      oilLevel: this.setup.oil,
+      oilLevel: Math.min(this.setup.oil, spec.oilCapacity),
       oilSpilled: 0,
       oilLeak: 0,
       oilLeakTime: -1,
@@ -218,7 +218,7 @@ export class Engine {
       this.state.oilLevel = clamp(
         patch.oil,
         0,
-        getEngineSpec(this.state.engineId).id === "i4-turbo" ? 8 : 12,
+        getEngineSpec(this.state.engineId).oilCapacity,
       );
     if (patch.coolant !== undefined)
       this.state.coolantLevel = clamp(patch.coolant, 0, 100);
@@ -660,17 +660,23 @@ export class Engine {
       running &&
       shiftTargetRpm !== undefined &&
       s.rpm > Math.max(s.idleTargetRpm ?? 850, shiftTargetRpm) + 80;
+    // The fuel cut never fires above the engine's own redline (P1): a limiter
+    // above it is bounded here, at the place the value is used, so no path can
+    // leave the engine outside the policy. `limiter === 0` is the documented
+    // unrestricted state and stays unrestricted.
+    const effectiveLimiter = c.limiter > 0 ? Math.min(c.limiter, spec.redline) : 0;
     s.fuelCut =
       shiftTorqueCut ||
       s.overrunCut ||
       (running &&
-        c.limiter > 0 &&
-        (s.rpm > c.limiter || (s.fuelCut && s.rpm > c.limiter - 250)));
+        effectiveLimiter > 0 &&
+        (s.rpm > effectiveLimiter ||
+          (s.fuelCut && s.rpm > effectiveLimiter - 250)));
     const abusingLimiter =
       running &&
-      c.limiter >= 6500 &&
+      effectiveLimiter >= 6500 &&
       this.throttle > 0.88 &&
-      s.rpm >= c.limiter - 300;
+      s.rpm >= effectiveLimiter - 300;
     s.limiterStress = clamp(
       s.limiterStress + (abusingLimiter ? dt / 11 : -dt / 14),
     );
