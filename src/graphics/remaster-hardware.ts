@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import * as T from "three";
 import { AssemblyBuilder, type Point } from "./geometry";
 import type { EngineRig } from "./detailing";
@@ -334,7 +335,7 @@ export function remasterHardware(
   plate.name = "Cam cover specification plate";
   if (typeof document !== "undefined") {
     const material=(plate.material as T.MeshStandardMaterial).clone();
-    const map=new T.TextureLoader().load("/assets/labels/engine-spec.svg");
+    const map=new T.TextureLoader().load(`${import.meta.env.BASE_URL}assets/labels/engine-spec.svg`);
     map.colorSpace=T.SRGBColorSpace; map.anisotropy=4;
     material.map=map; plate.material=material;
     plate.userData.ownedTexture=map;

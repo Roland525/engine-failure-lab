@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SceneRenderer, studioEnvironment } from "./scene-renderer";
@@ -158,7 +159,7 @@ export class LabScene {
     this.environment = pmrem.fromScene(room, 0.04);
     this.scene.environment = this.environment.texture;
     new RGBELoader().load(
-      "/assets/lighting/studio_small_09_1k.hdr",
+      `${import.meta.env.BASE_URL}assets/lighting/studio_small_09_1k.hdr`,
       (hdr) => {
         if (this.disposed) {
           hdr.dispose();

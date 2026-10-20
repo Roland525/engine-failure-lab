@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import * as T from "three";
 import type { Zone } from "./geometry";
 
@@ -10,7 +11,7 @@ function map(file: string, repeat: number, color = false) {
   let texture = maps.get(key);
   if (!texture) {
     texture = new T.TextureLoader().load(
-      `/assets/engine-surfaces/${file}.webp`,
+      `${import.meta.env.BASE_URL}assets/engine-surfaces/${file}.webp`,
     );
     texture.name = `ambientCG:${file}`;
     texture.wrapS = texture.wrapT = T.RepeatWrapping;
