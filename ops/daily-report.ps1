@@ -146,7 +146,7 @@ if ($watchdog) {
 }
 
 # -------------------------------------------------------------- deploy
-$deployment = [ordered]@{ status = 'unknown'; deployedCommit = $null; deployedAtUtc = $null; releasePath = $null; liveBackupPath = $null; previousCommit = $null; previousReleasePath = $null }
+$deployment = [ordered]@{ status = 'unknown'; deployedCommit = $null; deployedAtUtc = $null; releasePath = $null; liveBackupPath = $null; previousCommit = $null; previousReleasePath = $null; lastOutcome = $null; lastAttemptUtc = $null; lastError = $null }
 if ($deploy) {
     $deployment.status = $deploy.status
     $deployment.deployedCommit = $deploy.deployedCommit
@@ -155,6 +155,11 @@ if ($deploy) {
     $deployment.liveBackupPath = if ($deploy.PSObject.Properties.Name -contains 'liveBackupPath') { $deploy.liveBackupPath } else { $null }
     $deployment.previousCommit = $deploy.previousCommit
     $deployment.previousReleasePath = $deploy.previousReleasePath
+    if ($deploy.PSObject.Properties.Name -contains 'lastAttempt' -and $deploy.lastAttempt) {
+        $deployment.lastOutcome = "$($deploy.lastAttempt.outcome)"
+        $deployment.lastAttemptUtc = "$($deploy.lastAttempt.atUtc)"
+    }
+    $deployment.lastError = if ($deploy.PSObject.Properties.Name -contains 'lastError') { $deploy.lastError } else { $null }
 }
 
 # -------------------------------------------------------------- supervisor state
@@ -390,6 +395,14 @@ if ($recovery.quarantinedUntilUtc) {
 if ($deploy -and $deploy.status -in @('failed', 'broken', 'rollback-failed-restored', 'deploy_failed', 'deployed_pending_origin')) {
     $blockers += "last deploy status is '$($deploy.status)'"
 }
+# The status describes the ACTIVE release; a failed attempt is recorded
+# separately in lastAttempt/lastError.
+if ($deploy -and $deploy.PSObject.Properties.Name -contains 'lastAttempt' -and $deploy.lastAttempt) {
+    $outcome = "$($deploy.lastAttempt.outcome)"
+    if ($outcome -in @('failed', 'refused-invalid-release', 'refused-origin-down', 'restored-after-failure', 'broken', 'refused-verification-target')) {
+        $blockers += "the last deploy attempt ($outcome) failed at $($deploy.lastAttempt.atUtc): $($deploy.lastError)"
+    }
+}
 if ($health -and $health.checks.tunnel -and [int]$health.checks.tunnel.duplicateEngineCount -gt 0) {
     $blockers += "duplicate engine tunnel processes: $($health.checks.tunnel.duplicateEngineCount)"
 }
@@ -452,6 +465,8 @@ $lines += "| Public site | $(if ($publicOk) { 'OK' } else { 'DOWN' }) $(if ($rep
 $lines += "| AO daemon | $(if ($aoOk) { "ready (pid $($report.aoDaemon.pid))" } else { 'not ready' }) |"
 $lines += "| Deployed commit | $($deployment.deployedCommit) |"
 $lines += "| Deploy status | $($deployment.status) at $($deployment.deployedAtUtc) |"
+$lines += "| Last deploy attempt | $($deployment.lastOutcome) at $($deployment.lastAttemptUtc) |"
+$lines += "| Last deploy error | $(if ($deployment.lastError) { $deployment.lastError } else { 'none' }) |"
 $lines += "| Release path | $($deployment.releasePath) |"
 $lines += "| Parked live backup | $($deployment.liveBackupPath) |"
 $lines += "| Previous release | $($deployment.previousCommit) — $($deployment.previousReleasePath) |"

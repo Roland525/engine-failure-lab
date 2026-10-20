@@ -24,6 +24,7 @@ Git under `%USERPROFILE%\.engine-failure-lab\`.
 | `ops/supervisor-tick.ps1` | Supervisor reconciliation tick (every 15 min). Runs health check; spawns AI tick only when dispatchEnabled=true, health degraded, or -ForceAiTick. Terminates and reclaims its own tick session. No model call when idle. Logs to `logs\supervisor-tick.jsonl`. |
 | `ops/codex-escalate.ps1` | Deterministic gate for the Codex **CTO / Strategic Technical Architect** session. Enforces the CTO budget (4 invocations per rolling 24 h = 3 strategy + 1 emergency reserve) and concurrency (max 1). Spawns a Codex session only when the gates pass. Read-only usage query with `-StatusOnly`. Logs to `logs\codex-escalations.jsonl`. |
 | `ops/stall-check.ps1` | Deterministic, AI-free stall detector. For every ACTIVE task it reports the hours since the last **substantive artefact** (a new commit on the owner's branch, a new/updated worker report artifact, or a changed acceptance-relevant file in the owner's worktree) and flags `STALLED` past `-StallHours` (default 4). Read-only against the repository; writes only `state\stall-check.json` and `logs\stall-check.jsonl`. |
+| `ops/verify-deploy.ps1` | Isolated verification harness for `ops\deploy.ps1`: its own port, release/staging directories and state directory, no tunnel. Modes `normal`, `forced-kill` (the incident, reproduced safely) and `negative` (an invalid staged release). It fails when the live origin or the public URL is not 200. |
 | `ops/README.md` | This document. |
 
 Supporting (unchanged) production script: `scripts/start-public.ps1` — serves
@@ -77,7 +78,8 @@ process is missing. The watchdog reuses it and never reimplements tunnel setup.
 
 `state\deploy.json` keys: `schema`, `source`, `timestampUtc`, `deployedCommit`,
 `releasePath`, `liveBackupPath` (the parked live release under
-`state\live-backups\`), `previousCommit`, `releasePath`, `previousReleasePath`, `status`
+`state\live-backups\`), `previousCommit`, `previousReleasePath`, `status`,
+`lastAttempt`, `lastError`
 (`deployed` / `deployed_pending_origin` / `deploy_failed` / `broken` / `rolled-back` / `rollback-failed-restored`).
 
 ## What the watchdog does per run
@@ -170,6 +172,61 @@ check degraded or daily report has blockers; `2` = watchdog down/quarantined.
 
 ## Deployment, rollback and daily report
 
+`state\deploy.json` → `status` describes the **active release**, and the last
+attempt is recorded **separately** in `lastAttempt` / `lastError`:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `deployed` — the active release is live and verified (local **and** public answer 200 with the expected title); `deployed_pending_origin` — a release was switched in but the verification has not passed yet; `deploy_failed` — the active release really is broken (the origin does not serve it) |
+| `lastAttempt` | the last attempt as a record: `atUtc`, `action`, `mode` (`production`/`verification`), `targetCommit`, `outcome`, `exitCode`, `error`, and the active commit/release/backup it left behind |
+| `lastError` | the error of the last failed attempt (`null` after a successful one) |
+
+So a refused or failed attempt never makes the active release look broken: the status stays
+`deployed` (the working release is still live) and the failure shows up in `lastAttempt.outcome`
+(`refused-invalid-release`, `refused-origin-down`, `failed`, `restored-after-failure`, `broken`,
+`refused-verification-target`) and in `lastError`.
+
+### Verifying a deploy — never against the live site
+
+> **The public game is not a test bed.** An earlier verification run of this script killed the
+> live origin on port 4173 right after the release switch; the public URL answered 502 Bad
+> Gateway for about 20 seconds (and for about 45 seconds in an earlier run) until the deploy's own
+> self-heal brought the origin back. The incident is recorded in `logs\reliability.jsonl` as
+> `deploy-verification-took-the-live-origin-down`.
+
+All deploy verification therefore runs against an **isolated origin**, through
+`ops\verify-deploy.ps1`:
+
+```powershell
+# a plain deploy against an isolated origin (port 4273, own dirs, own state, no tunnel)
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode normal
+
+# the incident itself: the isolated origin is killed right after the release switch
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode forced-kill
+
+# the negative case: the staged release has no index.html, the deploy must refuse
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode negative
+
+# with the deterministic release-candidate gate before the deploy
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\verify-deploy.ps1 -Mode normal -RunGate
+```
+
+The harness gives the isolated origin its own port (4273), its own live and staging directories,
+its own state/log/release/backup directories and **no tunnel at all**; the deploy runs with
+`-SkipPublicCheck` so it never probes the live public URL. The harness probes the live origin and
+the public URL before and after every run and **fails the verification if either of them is not
+HTTP 200**.
+
+The deploy itself enforces this: a run with `-Verification` is **refused** (exit `3`, nothing
+built, nothing switched, `deploy.json` not touched) when it would target
+
+* the live origin port (`4173`),
+* the live release path (`<repo>\dist`, or the release the live state points at), or
+* the live state directory.
+
+Only the final, verified script may be exercised against the live runtime, and then only as a
+single controlled smoke that leaves local and public at 200 with the watchdog armed.
+
 ### Deploy
 
 ```powershell
@@ -230,8 +287,10 @@ What it does, in order:
 | --- | --- |
 | `deployed` | local **and** public answered 200 with the expected title; the release is live |
 | `deployed_pending_origin` | the release is switched in, but the origin/public verification has not passed yet. It is written right after the switch, so a deploy that dies half-way cannot leave a false `deployed` behind |
-| `deploy_failed` | the deploy failed; the previous known-good release is live again (or was never switched) |
-| `broken` | the previous release could not be restored — the site is down |
+| `deploy_failed` | the active release really is broken — the origin does not serve it (the rollback could not restore a working release) |
+
+A failed *attempt* never sets `deploy_failed`: the active release keeps its `deployed` status and
+the failure is recorded in `lastAttempt` / `lastError` (see below).
 
 Exit codes: `0` deployed, `3` refused before switching (dirty tree, bad ref,
 invalid staged release, origin down, another deploy holds the lock), `4`
@@ -595,8 +654,9 @@ Useful parameters:
 - `-StateDir <path>`, `-RepoRoot <path>`, `-Ref <ref>`, `-PublicUrl`,
   `-LocalPort`, `-HttpTimeoutSec`, `-PublicVerifyAttempts`, `-SettleSeconds`,
   `-OriginProbeIntervalSec`, `-OriginRestartAttempts`, `-OriginRestartTimeoutSec`,
-  `-ReliabilityLogPath`, `-DeployLockPath`, `-SkipInstall`, `-DryRun`
-  (`deploy.ps1`).
+  `-ReliabilityLogPath`, `-DeployLockPath`, `-LiveBackupRoot`, `-LivePath`,
+  `-StagePath`, `-OriginStartScript`, `-SkipPublicCheck`, `-Verification`,
+  `-SkipInstall`, `-DryRun` (`deploy.ps1`).
 - `-RepoRoot <path>` — production checkout (default `$env:ENGINE_LAB_REPO`, then
   `C:\Users\super\Desktop\enginedurability`, then the parent of `ops/`).
 - `-PublicUrl`, `-LocalPort`, `-DaemonPort`, `-TunnelId`, `-HttpTimeoutSec`

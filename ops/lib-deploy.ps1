@@ -272,6 +272,8 @@ function New-DefaultDeployState {
         previousCommit       = $null
         previousReleaseAtUtc = $null
         lastAction           = $null
+        lastAttempt          = $null
+        lastError            = $null
         history              = @()
     }
 }
@@ -293,6 +295,8 @@ function Read-DeployState {
             previousCommit       = $raw.previousCommit
             previousReleaseAtUtc = $raw.previousReleaseAtUtc
             lastAction           = $raw.lastAction
+            lastAttempt          = if ($raw.PSObject.Properties.Name -contains 'lastAttempt') { $raw.lastAttempt } else { $null }
+            lastError            = if ($raw.PSObject.Properties.Name -contains 'lastError') { $raw.lastError } else { $null }
             history              = @($raw.history)
         }
     } catch {
@@ -314,9 +318,11 @@ function Save-DeployState {
                 liveBackupPath      = $State.liveBackupPath
                 previousReleasePath = $State.previousReleasePath
                 status              = $State.status
+                lastOutcome         = if ($State.lastAttempt -and ($State.lastAttempt.PSObject.Properties.Name -contains 'outcome')) { $State.lastAttempt.outcome } else { $null }
+                lastError           = $State.lastError
             }) | Select-Object -Last 25)
     $tmp = "$StatePath.tmp"
-    Set-Content -LiteralPath $tmp -Value ($State | ConvertTo-Json -Depth 6) -Encoding UTF8
+    Set-Content -LiteralPath $tmp -Value ($State | ConvertTo-Json -Depth 8) -Encoding UTF8
     Move-Item -LiteralPath $tmp -Destination $StatePath -Force
 }
 

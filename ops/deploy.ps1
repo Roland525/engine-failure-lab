@@ -66,12 +66,20 @@ param(
     [string]$ReliabilityLogPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\logs\reliability.jsonl'),
     [string]$DeployLockPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\state\deploy.lock'),
     [string]$LiveBackupRoot,
+    [string]$LivePath,
+    [string]$StagePath,
+    [string]$OriginStartScript,
+    [switch]$SkipPublicCheck,
+    [switch]$Verification,
     [switch]$SkipInstall,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 $expectedTitle = '<title>ENGINE FAILURE LAB</title>'
+# The port of the live origin (scripts\start-public.ps1 and health-check.ps1
+# both use it). A verification run must never target it.
+$LiveOriginPort = 4173
 
 $libPath = Join-Path $PSScriptRoot 'lib-deploy.ps1'
 if (!(Test-Path -LiteralPath $libPath)) { throw "shared helpers are missing: $libPath" }
@@ -91,14 +99,47 @@ $deployLogPath = Join-Path $logsRoot 'deploy.jsonl'
 # The parked live backup lives OUTSIDE the repository: a deploy must never
 # leave an untracked directory behind in the checkout.
 if (!$LiveBackupRoot) { $LiveBackupRoot = Join-Path $stateRoot 'live-backups' }
-$livePath = Join-Path $repoRoot 'dist'
-$stagePath = Join-Path $repoRoot 'dist.next'
-$startScript = Join-Path $repoRoot 'scripts\start-public.ps1'
+if (!$LivePath) { $LivePath = Join-Path $repoRoot 'dist' }
+if (!$StagePath) { $StagePath = Join-Path $repoRoot 'dist.next' }
+if (!$OriginStartScript) { $OriginStartScript = Join-Path $repoRoot 'scripts\start-public.ps1' }
+$livePath = $LivePath
+$stagePath = $StagePath
+$startScript = $OriginStartScript
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 $script:tempWorktree = $null
 $script:liveBackup = $null
 $script:targetSha = $null
+# The dry run must not be able to stop the live origin: nothing that touches
+# the origin or the staging directory runs on that path.
+$script:originTouched = $false
+$script:stageBuilt = $false
 $script:result = [ordered]@{ status = 'unknown'; commit = $null; releasePath = $null; local = $null; public = $null; exitCode = 1 }
+
+function Set-LastAttempt {
+    <#
+        Records what the last attempt did. The deployment state keeps two
+        separate truths:
+          * status        - what the ACTIVE release looks like right now
+          * lastAttempt   - what the last attempt did, with its own outcome
+        A failed attempt is therefore visible without making the active release
+        look broken.
+    #>
+    param([string]$Outcome, [int]$ExitCode, [string]$Error, [string]$Action = 'deploy')
+
+    $script:state.lastAttempt = [ordered]@{
+        atUtc              = (Get-Date).ToUniversalTime().ToString('o')
+        action             = $Action
+        mode               = if ($Verification) { 'verification' } else { 'production' }
+        targetCommit       = $script:targetSha
+        outcome            = $Outcome
+        exitCode           = $ExitCode
+        error              = $Error
+        activeCommit       = $script:state.deployedCommit
+        activeReleasePath  = $script:state.releasePath
+        liveBackupPath     = $script:state.liveBackupPath
+    }
+    $script:state.lastError = if ($Error) { $Error } else { $null }
+}
 
 function Restart-LocalOrigin {
     <#
@@ -180,6 +221,47 @@ Write-DeployLog -LogPath $deployLogPath -Event @{
     headBranch = $headBranch
     ref        = $Ref
     dryRun     = [bool]$DryRun
+    verification = [bool]$Verification
+    livePath   = $livePath
+    stagePath  = $stagePath
+    localPort  = $LocalPort
+}
+
+# ------------------------------------------------------ verification guard
+# A verification run must never touch the live runtime: not the live origin,
+# not the live release path, not the live state. It is refused before anything
+# is built, switched or written.
+if ($Verification) {
+    $liveStateDir = Join-Path $env:USERPROFILE '.engine-failure-lab'
+    $liveReleasePaths = @((Join-Path $repoRoot 'dist'))
+    $liveStatePath = Join-Path $liveStateDir 'state\deploy.json'
+    if (Test-Path -LiteralPath $liveStatePath) {
+        try {
+            $liveState = Get-Content -LiteralPath $liveStatePath -Raw | ConvertFrom-Json
+            if ($liveState.releasePath) { $liveReleasePaths += "$($liveState.releasePath)" }
+            if ($liveState.liveBackupPath) { $liveReleasePaths += "$($liveState.liveBackupPath)" }
+        } catch { }
+    }
+    $problems = @()
+    if ([int]$LocalPort -eq $LiveOriginPort) { $problems += "the live origin port ($LocalPort)" }
+    foreach ($liveReleasePath in $liveReleasePaths) {
+        if ($livePath -eq $liveReleasePath) { $problems += "the live release path ($livePath)" }
+    }
+    try {
+        if ((Resolve-Path -LiteralPath $StateDir).Path -eq (Resolve-Path -LiteralPath $liveStateDir).Path) {
+            $problems += "the live state directory ($StateDir)"
+        }
+    } catch { }
+    if ($problems.Count -gt 0) {
+        Write-Output "a verification run must not touch the live runtime; refused: $($problems -join ', ')"
+        Write-DeployLog -LogPath $deployLogPath -Event @{
+            event = 'deploy-refused-verification-target'; reasons = $problems
+            port = $LocalPort; livePath = $livePath; stateDir = $StateDir
+        }
+        $script:result.status = 'refused-verification-target'
+        $script:result.exitCode = 3
+        exit 3
+    }
 }
 
 # ------------------------------------------------------- resolve build source
@@ -212,6 +294,7 @@ try {
         Write-Output "dry run: repo=$repoRoot head=$headSha branch=$headBranch"
         Write-Output "dry run: would build $targetSha from $sourcePath into $stagePath"
         Write-Output "dry run: would validate, archive under $releasesRoot, switch $livePath and verify $PublicUrl"
+        Set-LastAttempt -Outcome 'dry-run' -ExitCode 0 -Error $null -Action 'dry-run'
         Save-DeployState -State $state -StatePath $deployStatePath -Action 'dry-run'
         $script:result.status = 'dry-run'
         $script:result.exitCode = 0
@@ -238,6 +321,7 @@ try {
         & npm exec -- vite build --outDir $stagePath --emptyOutDir | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "vite build failed ($LASTEXITCODE)" }
     } finally { Pop-Location }
+    $script:stageBuilt = $true
 
     # ------------------------------------------------------------ validate
     $validation = Test-ReleaseDir -Path $stagePath -ExpectedTitle $expectedTitle
@@ -247,28 +331,30 @@ try {
     }
     if (!$validation.ok) {
         # The staged release is not usable. Nothing was switched, so the working
-        # release stays live; the state records the refused attempt so a failed
-        # deploy is visible instead of silent.
-        $state.status = 'deploy_failed'
+        # release stays live and keeps its status; the refused attempt is
+        # recorded separately.
+        $errorText = "staged release failed validation: $($validation.errors -join '; ')"
+        Set-LastAttempt -Outcome 'refused-invalid-release' -ExitCode 3 -Error $errorText
         Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
         Write-DeployLog -LogPath $deployLogPath -Event @{
             event = 'deploy-refused-invalid-release'; commit = $targetSha
             errors = $validation.errors; liveCommit = $state.deployedCommit; liveReleasePath = $state.releasePath
         }
-        Write-Output "staged release failed validation: $($validation.errors -join '; ')"
+        Write-Output $errorText
         Write-Output "the deploy is refused; the working release stays live ($($state.deployedCommit))"
-        $script:result.status = 'deploy_failed'
+        $script:result.status = 'refused-invalid-release'
         $script:result.exitCode = 3
         exit 3
     }
     Write-Output "staged release validated ($($validation.fileCount) files, $($validation.referenced) asset references)"
 
     if (!(Ensure-OriginRunning)) {
-        $state.status = 'deploy_failed'
+        $errorText = "the local origin on port $LocalPort is not serving"
+        Set-LastAttempt -Outcome 'refused-origin-down' -ExitCode 3 -Error $errorText
         Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
         Write-DeployLog -LogPath $deployLogPath -Event @{ event = 'deploy-refused-origin-down'; commit = $targetSha; liveCommit = $state.deployedCommit }
-        Write-Output "the local origin on port $LocalPort is not serving; the deploy is refused before switching and the working release stays live"
-        $script:result.status = 'deploy_failed'
+        Write-Output "$errorText; the deploy is refused before switching and the working release stays live"
+        $script:result.status = 'refused-origin-down'
         $script:result.exitCode = 3
         exit 3
     }
@@ -297,6 +383,7 @@ try {
 
     # -------------------------------------------------------------- switch
     Write-Output "switching $stagePath -> $livePath"
+    $script:originTouched = $true
     $script:liveBackup = Invoke-DistSwitch -Repo $repoRoot -Stage $stagePath -Live $livePath -Stamp $stamp -BackupRoot $LiveBackupRoot
     Write-Output "live release parked outside the checkout: $script:liveBackup"
     Write-DeployLog -LogPath $deployLogPath -Event @{
@@ -354,12 +441,20 @@ try {
         Write-Output "origin after restart: listening=$($localCheck.listening) status=$($localCheck.statusCode) title=$($localCheck.titleMatch) marker=$($localCheck.markerMatch) ok=$($localCheck.ok)"
     }
 
-    $publicCheck = if ($localCheck.ok) { Wait-ForPublicSite -Url $PublicUrl -ExpectedTitle $expectedTitle -Attempts $PublicVerifyAttempts -TimeoutSec $HttpTimeoutSec } else { $localCheck }
+    $publicCheck = if ($SkipPublicCheck) {
+        # Isolated verification run: there is no public URL for this origin, so
+        # the public probe is not applicable and must not touch the live site.
+        [ordered]@{ ok = $true; url = $PublicUrl; statusCode = $null; titleMatch = $true; error = $null; skipped = $true }
+    } elseif ($localCheck.ok) {
+        Wait-ForPublicSite -Url $PublicUrl -ExpectedTitle $expectedTitle -Attempts $PublicVerifyAttempts -TimeoutSec $HttpTimeoutSec
+    } else {
+        $localCheck
+    }
 
     # The status may only become "deployed" when the local origin AND the public
     # URL both answer 200 with the expected title.
     $ok = ($localCheck.ok -and $publicCheck.ok)
-    $state.status = if ($ok) { 'deployed' } else { 'failed' }
+    $state.status = if ($ok) { 'deployed' } else { 'deployed_pending_origin' }
     $state.deployedCommit = $targetSha
     $state.deployedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
     $state.releasePath = $releasePath
@@ -372,7 +467,8 @@ try {
     $script:result.public = $publicCheck.statusCode
 
     if (!$ok) {
-        Write-Output "verification failed (local=$($localCheck.ok) public=$($publicCheck.ok)); restoring the previous release"
+        $failureText = "verification failed (local=$($localCheck.ok) public=$($publicCheck.ok))"
+        Write-Output "$failureText; restoring the previous release"
         if ($script:liveBackup -and (Test-Path -LiteralPath $script:liveBackup)) {
             Restore-DistBackup -Repo $repoRoot -Live $livePath -Backup $script:liveBackup -Stamp $stamp -BackupRoot $LiveBackupRoot
             $script:liveBackup = $null
@@ -387,39 +483,47 @@ try {
             }
             $restoredPublic = Wait-ForPublicSite -Url $PublicUrl -ExpectedTitle $expectedTitle -Attempts $PublicVerifyAttempts -TimeoutSec $HttpTimeoutSec
             Write-Output "after restore: local=$($restoredLocal.ok) public=$($restoredPublic.ok)"
+            # The active release is the restored one. It keeps the status
+            # "deployed" when it serves again; only a release that really does
+            # not serve gets "deploy_failed".
             $state.releasePath = $previousReleasePath
             $state.deployedCommit = $previousCommit
             $state.liveBackupPath = $null
-            $state.status = if ($restoredLocal.ok -and $restoredPublic.ok) { 'deploy_failed' } else { 'broken' }
+            $restoredOk = ($restoredLocal.ok -and $restoredPublic.ok)
+            $state.status = if ($restoredOk) { 'deployed' } else { 'deploy_failed' }
             $state.previousReleasePath = $releasePath
             $state.previousCommit = $targetSha
             $script:result.local = $restoredLocal.statusCode
             $script:result.public = $restoredPublic.statusCode
+            Set-LastAttempt -Outcome $(if ($restoredOk) { 'restored-after-failure' } else { 'broken' }) -ExitCode 4 -Error $failureText
             Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
                 -Incident 'deploy-origin-died' `
-                -Severity $(if ($state.status -eq 'deploy_failed') { 'recovered' } else { 'unrecovered' }) `
+                -Severity $(if ($restoredOk) { 'recovered' } else { 'unrecovered' }) `
                 -Cause "The release switch of $targetSha killed the local origin on port $LocalPort ($($originFailure.error)); the public URL answered 502 while the origin was gone." `
                 -RecoveryAction "The deploy did not report success with a dead origin. It restarted the origin through scripts\start-public.ps1, and when the origin could not be verified it rolled the release back to $previousCommit." `
-                -Verification "after the rollback: local HTTP $($restoredLocal.statusCode) title=$($restoredLocal.titleMatch), public HTTP $($restoredPublic.statusCode) title=$($restoredPublic.titleMatch); deploy status '$($state.status)'." `
+                -Verification "after the rollback: local HTTP $($restoredLocal.statusCode) title=$($restoredLocal.titleMatch), public HTTP $($restoredPublic.statusCode) title=$($restoredPublic.titleMatch); active release status '$($state.status)'." `
                 -Extra @{ commit = $targetSha; previousCommit = $previousCommit; status = $state.status }
         } else {
-            $state.status = 'broken'
-            $script:result.status = 'broken'
+            # Nothing could be restored: the active release really is broken.
+            $state.status = 'deploy_failed'
+            $script:result.status = 'deploy_failed'
+            Set-LastAttempt -Outcome 'broken' -ExitCode 4 -Error "$failureText and no live backup was available"
             Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
             Write-DeployLog -LogPath $deployLogPath -Event @{ event = 'deploy-broken'; commit = $targetSha; reason = 'verification failed and no live backup was available' }
             Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
                 -Incident 'deploy-origin-died' -Severity 'unrecovered' `
                 -Cause "The release switch of $targetSha killed the local origin on port $LocalPort ($($originFailure.error)) and no live backup was available." `
-                -RecoveryAction 'The deploy refused to report success and left the release state as broken.' `
-                -Verification "deploy status 'broken'." `
+                -RecoveryAction 'The deploy refused to report success and left the release state as deploy_failed.' `
+                -Verification "deploy status 'deploy_failed'." `
                 -Extra @{ commit = $targetSha }
             throw 'deploy failed and the live release could not be restored'
         }
-        $script:result.status = $state.status
+        $script:result.status = $state.lastAttempt.outcome
         Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
         Write-DeployLog -LogPath $deployLogPath -Event @{
             event = 'deploy-failed'; commit = $targetSha; localOk = $localCheck.ok; publicOk = $publicCheck.ok
-            localStatus = $localCheck.statusCode; publicStatus = $publicCheck.statusCode; status = $state.status
+            localStatus = $localCheck.statusCode; publicStatus = $publicCheck.statusCode
+            status = $state.status; outcome = $state.lastAttempt.outcome
         }
         $script:result.exitCode = 4
         exit 4
@@ -438,6 +542,7 @@ try {
 
     $script:result.status = 'deployed'
     $script:result.exitCode = 0
+    Set-LastAttempt -Outcome 'deployed' -ExitCode 0 -Error $null
     Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy'
     Write-DeployLog -LogPath $deployLogPath -Event @{
         event = 'deployed'; commit = $targetSha; releasePath = $releasePath
@@ -445,6 +550,7 @@ try {
         localStatus = $localCheck.statusCode; publicStatus = $publicCheck.statusCode
         originRestarted = [bool]$originRecovered
         markerMatch = [bool]$localCheck.markerMatch
+        mode = if ($Verification) { 'verification' } else { 'production' }
     }
     Write-Output "deployed $targetSha -> $releasePath"
     Write-Output "local=$($localCheck.statusCode) title=$($localCheck.titleMatch) marker=$($localCheck.markerMatch); public=$($publicCheck.statusCode) title=$($publicCheck.titleMatch)"
@@ -453,20 +559,22 @@ try {
 } catch {
     # Any unhandled failure (build, git, a refused move) must still leave the
     # deployment state truthful: what is live, which commit, which release and
-    # where the parked backup is.
+    # where the parked backup is. The status keeps describing the ACTIVE
+    # release; the failed attempt is recorded separately.
     $message = $_.Exception.Message
-    $state.status = 'deploy_failed'
     if ($script:liveBackup -and (Test-Path -LiteralPath $script:liveBackup)) {
         $state.liveBackupPath = $script:liveBackup
     }
+    Set-LastAttempt -Outcome 'failed' -ExitCode 1 -Error $message
     try { Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy' } catch { }
     Write-DeployLog -LogPath $deployLogPath -Event @{
         event = 'deploy-error'; commit = $script:targetSha; error = $message
         liveBackupPath = $state.liveBackupPath; liveCommit = $state.deployedCommit
+        status = $state.status; outcome = 'failed'
     }
     Write-Output "deploy failed: $message"
     Write-Output "the working release stays live ($($state.deployedCommit)); the parked backup is at $($state.liveBackupPath)"
-    $script:result.status = 'deploy_failed'
+    $script:result.status = 'failed'
     $script:result.exitCode = 1
     exit 1
 } finally {
@@ -479,6 +587,10 @@ try {
         # release, and state\deploy.json points at it (liveBackupPath). It
         # lives under <StateDir>\state\live-backups\, outside the repository,
         # so nothing is ever left behind in the checkout.
+        # The deploy never deletes a backup it did not create in this run: the
+        # only path it may ever remove is the one it parked itself, and only
+        # from the backup root. A backup in the checkout (for example the
+        # protected dist.live-backup-* of an earlier run) is never touched.
         if ($state.liveBackupPath -ne $script:liveBackup) {
             $state.liveBackupPath = $script:liveBackup
             try { Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy' } catch { }
@@ -486,25 +598,29 @@ try {
     }
     # The origin is checked once more after the switch and its cleanup, and
     # restarted if it died with it, so a deploy can never leave the site
-    # offline behind its back.
-    try {
-        $finalOrigin = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @()
-        if (!$finalOrigin.ok) {
-            Write-Output "the origin is down after the release cleanup ($($finalOrigin.error)); restarting it through scripts\start-public.ps1"
-            $null = Restart-LocalOrigin -Reason $finalOrigin.error
-            $finalOrigin = Wait-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @() -Attempts $OriginRestartAttempts
-            Write-Output "origin after the cleanup restart: status=$($finalOrigin.statusCode) title=$($finalOrigin.titleMatch) ok=$($finalOrigin.ok)"
-            Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
-                -Incident 'deploy-origin-died' `
-                -Cause "The origin on port $LocalPort was gone after the release cleanup of the deploy of $targetSha ($($finalOrigin.error))." `
-                -RecoveryAction 'The deploy restarted the origin through scripts\start-public.ps1 in its cleanup step.' `
-                -Verification "local HTTP $($finalOrigin.statusCode), title=$($finalOrigin.titleMatch), ok=$($finalOrigin.ok)." `
-                -Extra @{ commit = $targetSha; phase = 'post-cleanup' }
+    # offline behind its back. A dry run never gets here: it must not be able
+    # to stop or restart the live origin.
+    if ($script:originTouched) {
+        try {
+            $finalOrigin = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @()
+            if (!$finalOrigin.ok) {
+                Write-Output "the origin is down after the release cleanup ($($finalOrigin.error)); restarting it through scripts\start-public.ps1"
+                $null = Restart-LocalOrigin -Reason $finalOrigin.error
+                $finalOrigin = Wait-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @() -Attempts $OriginRestartAttempts
+                Write-Output "origin after the cleanup restart: status=$($finalOrigin.statusCode) title=$($finalOrigin.titleMatch) ok=$($finalOrigin.ok)"
+                Write-ReliabilityEntry -LogPath $ReliabilityLogPath -Source 'ops/deploy.ps1' `
+                    -Incident 'deploy-origin-died' `
+                    -Cause "The origin on port $LocalPort was gone after the release cleanup of the deploy of $targetSha ($($finalOrigin.error))." `
+                    -RecoveryAction 'The deploy restarted the origin through scripts\start-public.ps1 in its cleanup step.' `
+                    -Verification "local HTTP $($finalOrigin.statusCode), title=$($finalOrigin.titleMatch), ok=$($finalOrigin.ok)." `
+                    -Extra @{ commit = $targetSha; phase = 'post-cleanup' }
+            }
+        } catch {
+            Write-Output "warning: the final origin check failed: $($_.Exception.Message)"
         }
-    } catch {
-        Write-Output "warning: the final origin check failed: $($_.Exception.Message)"
     }
-    if (Test-Path -LiteralPath $stagePath) {
+    # The staging directory is only removed when this run created it.
+    if ($script:stageBuilt -and (Test-Path -LiteralPath $stagePath)) {
         try { Remove-Item -LiteralPath $stagePath -Recurse -Force } catch { Write-Output "warning: could not remove ${stagePath}: $($_.Exception.Message)" }
     }
     # Legacy leftovers of the old switch mechanism (it parked the failed
