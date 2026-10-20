@@ -194,6 +194,9 @@ export class LabUI {
           last = items[items.length - 1];
         const active = document.activeElement as HTMLElement | null;
         const inside = !!active && drawer.contains(active);
+        // The trap has to catch the browser's own last focusable inside the
+        // drawer, not just ours: anything the browser would step past the
+        // drawer has to be pulled back in.
         if (e.shiftKey && (!inside || active === first)) {
           e.preventDefault();
           last.focus();
@@ -461,7 +464,7 @@ export class LabUI {
   private drawerFocusables(): HTMLElement[] {
     return [
       ...this.el("drawer").querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), summary, [tabindex]:not([tabindex="-1"])',
       ),
     ].filter((el) => el.getClientRects().length > 0);
   }
