@@ -391,11 +391,21 @@ export class Lab {
         });
         this.ui.syncSetup(this.engine.setup);
         break;
-      case "setup":
-        this.engine.configure(this.ui.readSetup(value!));
+      case "setup": {
+        // The manual path is a patch application too, so it goes through the
+        // resolver like the tune and experiment paths: the policy is enforced
+        // at the single apply point, and the value the player sees is the
+        // value that is installed. Without this the setup drawer could set a
+        // limiter past the engine's redline - and the fuel cut would then
+        // never fire - or an oil fill past the capacity.
+        const engineId = getEngineSpec(this.engine.setup.engineId).id;
+        this.engine.configure(
+          resolveTunePatch(this.ui.readSetup(value!), engineId),
+        );
         this.save.setup = structuredClone(this.engine.setup);
         this.ui.syncSetup(this.engine.setup);
         break;
+      }
       case "equip": {
         if (this.replay) break;
         const p = parts.find((p) => p.id === value);
