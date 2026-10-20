@@ -20,8 +20,9 @@ import { getEngineSpec } from "../data/engines";
  * read a value that the heat balance no longer supports).
  *
  * Limits, in °C:
- * - Coolant, 140: the boiling point of a 50/50 glycol mix under the 1.0 bar
- *   (gauge) cap of the laboratory circuit (≈2.0 bar absolute). Above it the
+ * - Coolant, 150: the boiling point of a 50/50 glycol mix under the 1.5 bar
+ *   (gauge) cap of the laboratory circuit (≈2.5 bar absolute), the operating
+ *   pressure of the coolant systems this model imitates. Above it the
  *   surplus is latent heat: the coolant boils off instead of heating up, and
  *   the inventory drops with it.
  * - Head, 480: a dry head has no coolant path. The casting, the valve seats
@@ -37,7 +38,7 @@ import { getEngineSpec } from "../data/engines";
  * - Bearing, 350: a bearing without a film runs metal-to-metal on its
  *   babbitt/white-metal shell (≈250–450 °C); above this the shell melts.
  */
-export const COOLANT_BOIL_POINT = 140;
+export const COOLANT_BOIL_POINT = 150;
 export const HEAD_TEMPERATURE_LIMIT = 480;
 export const BLOCK_TEMPERATURE_LIMIT = 420;
 export const OIL_TEMPERATURE_LIMIT = 200;
