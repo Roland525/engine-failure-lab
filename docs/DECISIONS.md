@@ -31,6 +31,8 @@ new dated entry that supersedes it, not by silently rewriting history.
 | 2026-10-20 | **One publication vehicle for the tune policy: `codex/w4-tune003-gearbox-routing-20261020`.** | W2-T2 and W4-TUNE-003 are one change to one file, so they ship as one branch: it carries the resolver `1935160`, the P5 extension `ab8a165`, the P1–P5 apply point in `src/game/lab.ts`, W3's gearbox labels `c23db4b` and the confirmation fix that makes the toast state the installed rating rather than the preset's raw number. The other apply-point branches and PR #39 are duplicates and are **not** published; PR #38 and PR #39 are closed by the supervisor because their content is already inside the vehicle. The supervisor publishes this branch as the single PR and W5 runs **exactly one** gate on its tip. The clamp stays at the apply point: SaveData v1, the replay snapshot format and the `EngineState` field set are unchanged, and no save bound is touched. | Accepted |
 | 2026-10-20 | **Push and PR creation are allowed; merging needs three independent green lights.** | GitHub authentication now works (`Roland525`, scopes `repo, workflow`, token in the Windows keyring — never printed or committed), so the auth blocker is cleared. Publishing policy: feature branches and PRs may be pushed (new remote branches only, never a force-push); **merging requires green hosted CI + a green local gate reported by the responsible worker + preapproved scope**. A green local gate alone does not authorise a merge, and neither does a green hosted run alone. The worker that opens a PR does not merge it. | Accepted                                          |
 | 2026-10-20 | **The engine-tune buttons are not restored; the dead engine-tune path is deleted, and any future tune surface must satisfy an engine-aware policy (P1–P4).** | There is no engine-tune button to restore — `src/ui/layout.ts` renders only `gearbox-tune`, and no `data-action="tune"` markup exists in `src/**`, so `src/ui/lab-ui.ts:249-252` styles a selector that matches nothing and `src/game/lab.ts:248-253` handles an action no control can emit. The four `src/data/tuning.ts` presets are I4-blind and wrong for two of three engines, the same blind patch is live today through `src/game/experiments.ts`, and `src/persistence/save.ts` does not constrain the limiter to the engine's redline. Full evidence, the P1–P4 policy, and exactly what W2-T2 and W3 may implement: see "W4-TUNE-001 — engine-tune decision and policy" below. | Accepted / W4 contract decision — `W2-T2` unblocked |
+| 2026-10-20 | **SaveData v1: the oil fill and the limiter are bounded by the engine, and a value outside that bound is normalised, never rejected.** | The policy above (P1: the limiter may not exceed the engine's redline) needs a SaveData v1 consequence, and the same question was open for the oil fill. There were **four** hardcoded 8/12 litre bounds in the tree — the oil input in `src/ui/lab-ui.ts`, the static markup in `src/ui/layout.ts`, the save contract in `src/persistence/save.ts` and the simulation clamp in `src/simulation/engine.ts` — while the engine specs publish the real capacities (4.5 L / 9.3 L / 8.1 L) and the model's own defaults and normalisation already use them. `loadSave` answers a rejected file with a fresh save, so narrowing the accepted band would destroy the player's points, completed challenges and unlocked parts over a single out-of-range number. The accepted band therefore stays exactly as it was and the **stored** value is normalised to the engine's own bound. The full table, the migration note and the fixture set are in "SaveData v1 — the oil and limiter bounds" below. | **Superseded** by the entry below — normalising the stored value rewrites a persisted value on a read path |
+| 2026-10-20 | **SaveData v1 stays permissive: the v1 range is the compatibility contract, the spec capacity is the physical truth, and the UI domain limit is an input limit that must not mutate a stored value.** | Coordinator decision, 2026-10-20, superseding the entry above. Three distinct things were being conflated: the **v1 accepted range** (oil 0..8 and 0..12, limiter 0..12000) is the compatibility contract and never narrows, because `loadSave` answers a rejected file with a fresh save and the player's points, completed challenges and unlocked parts would be lost over one out-of-range number; the **spec capacity** (4.5 / 9.3 / 8.1 L) and the engine's `redline` are the physical truth, enforced where the value is *used* — the simulation and the apply point; and the **UI domain limit** is an input limit that bounds what may be entered and must never rewrite what is stored. An existing save therefore keeps loading **with its stored value** — an I4's 8 L stays 8 L, an S85's 12 L stays 12 L — and no read path silently rewrites a persisted value. The earlier design, which normalised the stored value on read, was rejected for exactly that reason and is recorded in the note rather than removed. The UI maximum may only be lowered together with this decision and the v1 compatibility fixtures, so the two land in the same release. | Accepted / W4 contract decision — `W4-2` unblocked |
 
 ## W4-TUNE-001 — engine-tune decision and policy
 
@@ -150,6 +152,132 @@ I4-blind set.
 
 The normal publish policy is unchanged: any resulting PR still needs green hosted
 CI, a green local gate reported by the responsible worker, and preapproved scope.
+
+### SaveData v1 — the oil and limiter bounds, and the migration note
+
+Recorded 2026-10-20 by W4 (`enginedurability-18`) on `codex/w4-save-v1-bounds-20261020`.
+This subsection records the SaveData v1 consequence of the policy above: the rule that
+the limiter may not exceed the engine's redline, and the matching rule for the oil
+fill.
+
+**The three layers — one rule, three places.**
+
+| Layer | What it is | Whose |
+| ----- | ---------- | ----- |
+| **The v1 range is the compatibility contract** | what `validateSave` accepts: oil 0..8 (I4) and 0..12 (S85, Audi), limiter 0..12000 with the 3 000 lower bound. It never narrows. | `src/persistence/save.ts` (W4) |
+| **The spec capacity is the physical truth** | the sump holds `oilCapacity` litres (4.5 / 9.3 / 8.1) and the engine's own limit is its `redline`. Enforced where the value is **used** — the simulation, and the apply point for the P1 limiter rule. | `src/simulation/engine.ts` (W2), the apply point |
+| **The UI domain limit is an input limit** | the maximum the oil control accepts is the capacity. It limits what may be **entered** — it must not mutate a stored value. | `src/ui/lab-ui.ts` (W3) |
+
+**The rule.** **SaveData v1 stays permissive, and no read path may silently rewrite a
+persisted value.** An existing save keeps loading *with its stored value*: an I4 save
+that carries 8 L still carries 8 L, an S85 save that carries 12 L still carries 12 L.
+A value is normalised only where the value is *used*, never in the file.
+
+**Why the accepted range is not narrowed.** `loadSave` answers a rejected file with a
+fresh save. A file carrying 8 L for the I4, or a limiter of 12 000, is *valid data*
+from the generation that wrote it, and rejecting it would destroy the player's
+points, completed challenges and unlocked parts along with the engine settings.
+
+**Considered and rejected: normalising the stored value on read.** An earlier design
+of this note had `validateSave` bring the stored oil down to `oilCapacity` and the
+stored limiter down to the redline. It was rejected, because it rewrites a persisted
+value on a read path — the S85's 12 L would silently become 9.3 L and the I4's 8 L
+would silently become 4.5 L, and the file would no longer say what the player set.
+The physical ceiling is enforced in the simulation instead, so the engine still holds
+no more than the sump can take while the file stays a faithful record. The rejected
+design is recorded here rather than removed, because the difference between the two
+is exactly the rule above.
+
+**What a player sees.** Nothing in the save changes: the file keeps the value it had.
+A legacy S85 save that carries 12 L runs with 9.3 L in the sump — the physical
+ceiling, shown in the instruments — while the saved value stays 12 until the player
+edits the oil control themselves, at which point the input limit applies to what
+they type.
+
+**What is not changed.** The accepted oil range, the `limiter` lower bound of 3 000,
+`version: 1`, the file shape, the replay snapshot format, the `EngineState` field
+set and the unknown-key policy. The gearbox rating bounds are **not** touched here:
+P5 governs them at the apply point and they are absolute bounds, not
+engine-specific ones. This also restores consistency with the W4-TUNE-001 decision,
+which recorded that the clamp stays at the apply point and **no save bound is
+touched**.
+
+**Contract owners.** `src/persistence/save.ts` (W4) carries the accepted range. The
+simulation's oil inventory — the constructor and the `configure` clamp — is the
+physical ceiling and moves onto `oilCapacity` in `src/simulation/engine.ts` (W2). The
+oil input's own maximum moves onto the same value in `src/ui/lab-ui.ts` (W3). **The
+UI change may only be lowered together with this decision and the v1 compatibility
+fixtures, so the two land in the same release and never a rewritten save.**
+
+**Fixtures.** W5 owns the test file; this table is the fixture set, so the cases live
+in the repository and not only in a message. Every row is one `validateSave` round
+trip, and the two groups are the whole contract: the first must **keep its stored
+value**, the second must **stay rejected**.
+
+| Case | In | Out |
+| ---- | -- | --- |
+| I4 fill at the top of the v1 range | `oil: 8` | stored **8** — preserved |
+| S85 fill at the top of the v1 range | `oil: 12` | stored **12** — preserved |
+| Audi fill at the top of the v1 range | `oil: 12` | stored **12** — preserved |
+| I4 default | `oil: 4.5` | stored 4.5 |
+| S85 default | `oil: 9.3` | stored 9.3 |
+| Audi default | `oil: 8.1` | stored 8.1 |
+| No oil | `oil: 0` | stored 0 |
+| Limiter above the redline | `limiter: 12000` | stored **12000** — preserved |
+| No limiter | `limiter: 0` | stored 0 — the engine's own limit applies |
+| S85 limiter above the redline | `limiter: 9000` | stored 9000 — preserved |
+| Legacy file with no `engineId` | `oil: 8` | the I4; stored 8 |
+| Out of the v1 range | `oil: 8.1` on the I4 | **rejected** — `null` |
+| Out of the v1 range | `oil: 9.3` on the I4 | **rejected** — `null` |
+| Out of the v1 range | `oil: 12.1` on the S85 or the Audi | **rejected** — `null` |
+| The edge of the range | `oil: 8` accepted, `oil: 8.0000001` rejected on the I4 | the range is a boundary, not a hint |
+| Negative fill | `oil: -1` | **rejected** — `null` |
+| Not a number | `oil: NaN` | **rejected** — `null` |
+| Limiter under 3 000 | `limiter: 2999` | **rejected** — `null` |
+| Progress with a legacy fill | `oil: 12` on the S85, 4 200 points, one completed challenge, one unlocked part | all three **kept** |
+
+The three existing W5 files that assert rejection — `tests/audi-simulation.test.ts`
+(oil 8.1 on an I4 is null), `tests/s85-simulation.test.ts` (oil 9.3 on an I4 is null)
+and `tests/systems.test.ts` (oil −1 is null) — must keep passing **unchanged**, and
+they do, because the accepted range did not change.
+
+### The limiter bound — the migration note
+
+The W4-TUNE-001 decision asked for this note, and it is the same rule applied to
+the limiter. **The SaveData v1 `limiter` bound is not changed.** The accepted range
+stays 0..12 000 with the 3 000 lower bound, a file that carries a limiter above the
+engine's redline is **accepted and keeps its stored value**, and the clamping happens
+at the **apply point** — `src/game/lab.ts`, where the resolver runs — not at the
+storage boundary. That is what "clamping happens at the apply point, not at the
+storage boundary, so existing saves keep their stored values" means, and it is why
+the two are not in tension.
+
+The values the apply point now enforces, which is what the fixtures pin:
+
+| Engine | `redline` | a manual limiter above it | becomes | a manual fill above `oilCapacity` | becomes |
+| ------ | --------- | ------------------------- | ------- | ------------------------------- | ------- |
+| `i4-turbo` | 7 000 | 12 000 | **7 000** | 8 L → **4.5 L** | 4.5 |
+| `bmw-s85` | 8 250 | 10 000 | **8 250** | 12 L → **9.3 L** | 9.3 |
+| `audi-ea837` | 7 000 | 12 000 | **7 000** | 12 L → **8.1 L** | 8.1 |
+
+A legal value is never changed: an S85 limiter of 8 250 stays 8 250, an S85 fill of
+9.3 L stays 9.3 L. `limiter === 0` — "no limiter", the engine's own limit applies —
+is not a value above the redline and is left alone.
+
+**What the player sees.** The panel shows the value that is installed, because the
+resolved value is what the engine holds and what the panel is synced from. A save
+that still carries 12 L on the S85 keeps 12 L **in the file**; the engine's fill is
+the capacity.
+
+**What is not changed.** The file's accepted range, `version: 1`, the file shape, the
+replay snapshot format, the `EngineState` field set, and the unknown-key policy.
+
+**The one thing that is still open.** The paths that take a *stored* setup — the load
+and the import — are deliberately **not** clamped, because those are the
+existing-save case this note protects. So a save that already carries a limiter
+above the redline still holds it, and the fuel cut would fire above the redline.
+Closing that without touching a stored value belongs at the cut site in the
+simulation, not at the apply point; it is raised with the coordinator.
 
 ### Flagged, not decided here
 
