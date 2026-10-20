@@ -266,7 +266,6 @@ function housing() {
 
 /** Photo-guided rear casting and bench clutch; not factory SMG/CAD dimensions. */
 export class S85RearAssembly {
-  private friction: T.Mesh;
   private pressure: T.Mesh;
   private collar: T.Mesh;
   private pivots: T.Group[] = [];
@@ -393,7 +392,11 @@ export class S85RearAssembly {
         `S85 clutch diaphragm leaf ${i + 1}`;
       this.pivots.push(pivot);
     }
-    this.friction = find("Clutch friction disc");
+    // The S85 replaces the flywheel with a turned casting whose hub face sits
+    // at 2.126, so the disc must withdraw *away* from it as the clutch
+    // releases. The gearbox owns the disc and is its only writer; the travel
+    // it needs against these castings is injected here.
+    gearbox.clutchDiscTravel = 0.006;
     // Initialize leaf hinges without changing any pre-existing local frame.
     for (const pivot of this.pivots) pivot.rotation.z = clutchAngle(0);
   }
@@ -404,6 +407,5 @@ export class S85RearAssembly {
     for (const pivot of this.pivots) pivot.rotation.z = clutchAngle(amount);
     this.pressure.position.x = 2.24 + outerContact(amount) - outerContact(0);
     this.collar.position.x = 2.14 - amount * 0.07;
-    this.friction.position.x = 2.14 + amount * 0.006;
   }
 }

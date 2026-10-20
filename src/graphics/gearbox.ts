@@ -100,6 +100,11 @@ export class Gearbox {
   }[] = [];
   private release: T.Group;
   private drivenPlate: T.Mesh;
+  /** Axial travel of the driven friction disc per unit of clutch engagement,
+   * in the drivetrain's +x direction. The gearbox owns the disc and is its
+   * only writer; a rig whose own castings set a different flywheel face
+   * injects the travel it needs instead of writing the transform again. */
+  clutchDiscTravel = -0.045;
   private inputTransfer: T.Mesh;
   private layTransfer: T.Mesh;
   readonly damage: TransmissionDamage;
@@ -702,7 +707,10 @@ export class Gearbox {
     this.layshaft.rotation.x = this.layTransfer.rotation.x = -inputAngle;
     this.output.rotation.x = outputAngle;
     this.drivenPlate.rotation.x = inputAngle;
-    this.drivenPlate.position.x = 2.14 - clutch * 0.045;
+    // The only write of the friction disc's position: the disc is clamped
+    // against the flywheel at full engagement and withdraws as the clutch
+    // releases, by the travel the rig asks for.
+    this.drivenPlate.position.x = 2.14 + clutch * this.clutchDiscTravel;
     this.release.position.x = 2.38 - clutch * 0.07;
     for (let i = 0; i < 5; i++) {
       this.layWheels[i].rotation.x = -inputAngle;
