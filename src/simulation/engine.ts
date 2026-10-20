@@ -665,17 +665,23 @@ export class Engine {
       running &&
       shiftTargetRpm !== undefined &&
       s.rpm > Math.max(s.idleTargetRpm ?? 850, shiftTargetRpm) + 80;
+    // The stored limiter may be an illegal value (a legacy save, a hand-edited
+    // file). The engine can never be commanded past its own mechanical limit,
+    // so the effective cut is the redline. A limiter of 0 still means "no cut":
+    // the sandbox mode the player chooses, with the over-rev failure reachable.
+    // The stored value is not rewritten - the clamp belongs where it is used.
+    const limiter = c.limiter > 0 ? Math.min(c.limiter, spec.redline) : 0;
     s.fuelCut =
       shiftTorqueCut ||
       s.overrunCut ||
       (running &&
-        c.limiter > 0 &&
-        (s.rpm > c.limiter || (s.fuelCut && s.rpm > c.limiter - 250)));
+        limiter > 0 &&
+        (s.rpm > limiter || (s.fuelCut && s.rpm > limiter - 250)));
     const abusingLimiter =
       running &&
-      c.limiter >= 6500 &&
+      limiter >= 6500 &&
       this.throttle > 0.88 &&
-      s.rpm >= c.limiter - 300;
+      s.rpm >= limiter - 300;
     s.limiterStress = clamp(
       s.limiterStress + (abusingLimiter ? dt / 11 : -dt / 14),
     );
