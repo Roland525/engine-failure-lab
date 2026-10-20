@@ -146,12 +146,13 @@ if ($watchdog) {
 }
 
 # -------------------------------------------------------------- deploy
-$deployment = [ordered]@{ status = 'unknown'; deployedCommit = $null; deployedAtUtc = $null; releasePath = $null; previousCommit = $null; previousReleasePath = $null }
+$deployment = [ordered]@{ status = 'unknown'; deployedCommit = $null; deployedAtUtc = $null; releasePath = $null; liveBackupPath = $null; previousCommit = $null; previousReleasePath = $null }
 if ($deploy) {
     $deployment.status = $deploy.status
     $deployment.deployedCommit = $deploy.deployedCommit
     $deployment.deployedAtUtc = $deploy.deployedAtUtc
     $deployment.releasePath = $deploy.releasePath
+    $deployment.liveBackupPath = if ($deploy.PSObject.Properties.Name -contains 'liveBackupPath') { $deploy.liveBackupPath } else { $null }
     $deployment.previousCommit = $deploy.previousCommit
     $deployment.previousReleasePath = $deploy.previousReleasePath
 }
@@ -452,6 +453,7 @@ $lines += "| AO daemon | $(if ($aoOk) { "ready (pid $($report.aoDaemon.pid))" } 
 $lines += "| Deployed commit | $($deployment.deployedCommit) |"
 $lines += "| Deploy status | $($deployment.status) at $($deployment.deployedAtUtc) |"
 $lines += "| Release path | $($deployment.releasePath) |"
+$lines += "| Parked live backup | $($deployment.liveBackupPath) |"
 $lines += "| Previous release | $($deployment.previousCommit) — $($deployment.previousReleasePath) |"
 $lines += "| Disk free | $($report.resources.diskFreeGB) GB of $($report.resources.diskTotalGB) GB ($($report.resources.diskState)) |"
 $lines += "| Memory free | $(Format-Bytes -Megabytes ([double]$report.resources.memoryFreeMB)) of $(Format-Bytes -Megabytes ([double]$report.resources.memoryTotalMB)) ($($report.resources.memoryUsedPercent)% used) |"

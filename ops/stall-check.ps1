@@ -108,9 +108,9 @@ function Get-UtcOrNull {
 function Get-BranchToken {
     param($Branch)
     if (!$Branch) { return $null }
-    $token = ("$Branch" -split '\s+')[0].Trim()
-    if (!$token) { return $null }
-    return $token
+    $branchName = ("$Branch" -split '\s+')[0].Trim()
+    if (!$branchName) { return $null }
+    return $branchName
 }
 
 function Get-AoExePath {

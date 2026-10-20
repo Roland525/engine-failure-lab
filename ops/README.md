@@ -38,6 +38,7 @@ process is missing. The watchdog reuses it and never reimplements tunnel setup.
 │   ├── health.json          latest health snapshot (machine readable, schema 1)
 │   ├── watchdog.json        watchdog state: failures, quarantine, recovery history
 │   ├── deploy.json          deployment state: deployed/previous commit, release paths
+│   ├── live-backups\        parked live releases of the deploy (outside the repository)
 │   ├── supervisor-tick.json supervisor tick state
 │   ├── supervisor.json      supervisor state (includes the codex CTO budget)
 │   ├── stall-check.json     last stall check (per ACTIVE task, STALLED flags)
@@ -75,7 +76,8 @@ process is missing. The watchdog reuses it and never reimplements tunnel setup.
 `lastHealthyUtc`, `lastRecoveryUtc`, `lastRecoveryOutcome`, `recoveryHistory[]`.
 
 `state\deploy.json` keys: `schema`, `source`, `timestampUtc`, `deployedCommit`,
-`previousCommit`, `releasePath`, `previousReleasePath`, `status`
+`releasePath`, `liveBackupPath` (the parked live release under
+`state\live-backups\`), `previousCommit`, `releasePath`, `previousReleasePath`, `status`
 (`deployed` / `deployed_pending_origin` / `deploy_failed` / `broken` / `rolled-back` / `rollback-failed-restored`).
 
 ## What the watchdog does per run
@@ -181,6 +183,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -Ref 8485d8b
 powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -DryRun
 ```
 
+> The live release is parked **outside the repository**, under
+> `<StateDir>\state\live-backups\dist-live-backup-<stamp>`. A deploy therefore
+> never leaves an untracked directory in the checkout, and the parked backup is
+> kept: it is the ready-to-restore previous release and
+> `state\deploy.json` → `liveBackupPath` points at it. The durable copies live
+> under `<StateDir>\releases\`.
+
 What it does, in order:
 
 1. Refuses to run unless the tracked working tree is clean. It never resets,
@@ -254,7 +263,34 @@ Notes:
 > recovery is recorded in `logs\reliability.jsonl` and appears in the daily
 > report as a **recovered failure**.
 
-### Rollback
+### Deployment review (D1b) — required before this branch may be merged
+
+The ops branch touches **deployment tooling** (`ops/deploy.ps1`, `ops/rollback.ps1`,
+`ops/lib-deploy.ps1`, `ops/install-tasks.ps1`, `ops/watchdog.ps1`), so the **CI-only
+exception never applies to it**: a green hosted CI run does not substitute for the
+independent deployment review. Before the branch is merged, the reviewer (W5) has to:
+
+1. **Run the CI** for the exact head that will be merged — green, nothing skipped.
+2. **Verify the deploy/rollback semantics**:
+   * `ops\deploy.ps1 -DryRun` prints the plan and changes nothing;
+   * a real deploy of `main` leaves local **and** public at HTTP 200 with the
+     expected title, and `state\deploy.json` ends at `status = deployed`;
+   * the release switch never leaves an untracked directory in the checkout (the
+     live backup is parked under `<StateDir>\state\live-backups\`);
+   * `ops\rollback.ps1 -DryRun` refuses politely when there is nothing to roll
+     back to, and a rollback puts the previous release back and verifies it.
+3. **Rehearse a rollback** on the live site: deploy `main`, roll back with
+   `ops\rollback.ps1`, check local + public 200 with the previous release, then
+   deploy forward again and check the same. The rehearsal must leave
+   `state\deploy.json` consistent with what is actually served.
+4. **Scan the whole diff for credentials and dependency changes** — no secret,
+   token, credential, key file, lockfile, package manifest, Dockerfile or CI
+   workflow may appear in the diff, and no script may read or print the tunnel
+   credential (only its path and the tunnel id are used).
+
+The branch must contain `origin/main` before it is pushed (the 5b pre-push base
+rule). The diff of this branch against `main` is `ops/**` only.
+
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ops\rollback.ps1

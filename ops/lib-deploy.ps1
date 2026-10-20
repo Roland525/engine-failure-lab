@@ -185,21 +185,30 @@ function Copy-Release {
 
 function Invoke-DistSwitch {
     <#
-        Live directory switch on one volume:
-            dist      -> dist.live-backup-<stamp>   (live content parked)
-            dist.next -> dist                       (staged release goes live)
-        Returns the parked backup path so the caller can restore or delete it.
-        Throws with the exact OS message when a rename is refused.
+        Live directory switch:
+            <repo>\dist       ->  <BackupRoot>\dist-live-backup-<stamp>
+            <repo>\dist.next  ->  <repo>\dist
+
+        The parked live backup lives OUTSIDE the repository, under the runtime
+        state directory, so a deploy never leaves anything behind in the
+        checkout (an untracked directory in the checkout is a trap: it can be
+        committed, and it is easy to delete by accident). Both directories are
+        on the same volume, so the moves are renames, not copies.
+
+        Returns the parked backup path so the caller can restore or record it.
+        Throws with the exact OS message when a move is refused.
     #>
-    param([string]$Repo, [string]$Stage, [string]$Live, [string]$Stamp)
+    param([string]$Repo, [string]$Stage, [string]$Live, [string]$Stamp, [string]$BackupRoot)
 
     if (!(Test-Path -LiteralPath $Stage)) { throw (New-DeployFailure "staged directory missing: $Stage") }
-    $backup = Join-Path $Repo "dist.live-backup-$Stamp"
+    if (!$BackupRoot) { throw (New-DeployFailure "the live backup root must be given") }
+    if (!(Test-Path -LiteralPath $BackupRoot)) { New-Item -ItemType Directory -Path $BackupRoot -Force | Out-Null }
+    $backup = Join-Path $BackupRoot "dist-live-backup-$Stamp"
     if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
     $parked = $false
     if (Test-Path -LiteralPath $Live) {
         try {
-            Rename-Item -LiteralPath $Live -NewName (Split-Path -Leaf $backup) -ErrorAction Stop
+            Move-Item -LiteralPath $Live -Destination $backup -ErrorAction Stop
             $parked = $true
         } catch {
             throw (New-DeployFailure "could not park the live dist directory: $($_.Exception.Message)")
@@ -210,7 +219,7 @@ function Invoke-DistSwitch {
     } catch {
         $errorText = $_.Exception.Message
         if ($parked) {
-            try { Rename-Item -LiteralPath $backup -NewName (Split-Path -Leaf $Live) -ErrorAction Stop } catch { }
+            try { Move-Item -LiteralPath $backup -Destination $Live -ErrorAction Stop } catch { }
         }
         throw (New-DeployFailure "could not promote the staged release: $errorText")
     }
@@ -219,21 +228,22 @@ function Invoke-DistSwitch {
 
 function Restore-DistBackup {
     <#
-        Puts a parked live directory back in place. The failed attempt is parked
-        as dist.failed-<stamp> only for the duration of the rename and then
-        removed: its content is already archived under releases\, and the
-        checkout must be left clean.
+        Puts the parked live directory back in place. The failed attempt is
+        parked next to the backups (outside the repository) only for the
+        duration of the move and then removed: its content is already archived
+        under releases\, and the checkout must be left clean.
     #>
-    param([string]$Repo, [string]$Live, [string]$Backup, [string]$Stamp)
+    param([string]$Repo, [string]$Live, [string]$Backup, [string]$Stamp, [string]$BackupRoot)
 
     if (!(Test-Path -LiteralPath $Backup)) { throw (New-DeployFailure "no backup to restore from: $Backup") }
     $failed = $null
     if (Test-Path -LiteralPath $Live) {
-        $failed = Join-Path $Repo "dist.failed-$Stamp"
+        if (!$BackupRoot) { $BackupRoot = Split-Path -Parent $Backup }
+        $failed = Join-Path $BackupRoot "dist-failed-$Stamp"
         if (Test-Path -LiteralPath $failed) { Remove-Item -LiteralPath $failed -Recurse -Force }
-        Rename-Item -LiteralPath $Live -NewName (Split-Path -Leaf $failed) -ErrorAction Stop
+        Move-Item -LiteralPath $Live -Destination $failed -ErrorAction Stop
     }
-    Rename-Item -LiteralPath $Backup -NewName (Split-Path -Leaf $Live) -ErrorAction Stop
+    Move-Item -LiteralPath $Backup -Destination $Live -ErrorAction Stop
     if ($failed -and (Test-Path -LiteralPath $failed)) {
         try { Remove-Item -LiteralPath $failed -Recurse -Force } catch { }
     }
@@ -257,6 +267,7 @@ function New-DefaultDeployState {
         deployedCommit       = $null
         deployedAtUtc        = $null
         releasePath          = $null
+        liveBackupPath       = $null
         previousReleasePath  = $null
         previousCommit       = $null
         previousReleaseAtUtc = $null
@@ -277,6 +288,7 @@ function Read-DeployState {
             deployedCommit       = $raw.deployedCommit
             deployedAtUtc        = $raw.deployedAtUtc
             releasePath          = $raw.releasePath
+            liveBackupPath       = if ($raw.PSObject.Properties.Name -contains 'liveBackupPath') { $raw.liveBackupPath } else { $null }
             previousReleasePath  = $raw.previousReleasePath
             previousCommit       = $raw.previousCommit
             previousReleaseAtUtc = $raw.previousReleaseAtUtc
@@ -299,6 +311,7 @@ function Save-DeployState {
                 atUtc               = (Get-Date).ToUniversalTime().ToString('o')
                 commit              = $State.deployedCommit
                 releasePath         = $State.releasePath
+                liveBackupPath      = $State.liveBackupPath
                 previousReleasePath = $State.previousReleasePath
                 status              = $State.status
             }) | Select-Object -Last 25)

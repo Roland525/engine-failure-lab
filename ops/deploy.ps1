@@ -65,6 +65,7 @@ param(
     [int]$OriginRestartTimeoutSec = 120,
     [string]$ReliabilityLogPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\logs\reliability.jsonl'),
     [string]$DeployLockPath = (Join-Path $env:USERPROFILE '.engine-failure-lab\state\deploy.lock'),
+    [string]$LiveBackupRoot,
     [switch]$SkipInstall,
     [switch]$DryRun
 )
@@ -87,12 +88,16 @@ $releasesRoot = Join-Path $StateDir 'releases'
 $buildRoot = Join-Path $StateDir 'build'
 $deployStatePath = Join-Path $stateRoot 'deploy.json'
 $deployLogPath = Join-Path $logsRoot 'deploy.jsonl'
+# The parked live backup lives OUTSIDE the repository: a deploy must never
+# leave an untracked directory behind in the checkout.
+if (!$LiveBackupRoot) { $LiveBackupRoot = Join-Path $stateRoot 'live-backups' }
 $livePath = Join-Path $repoRoot 'dist'
 $stagePath = Join-Path $repoRoot 'dist.next'
 $startScript = Join-Path $repoRoot 'scripts\start-public.ps1'
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 $script:tempWorktree = $null
 $script:liveBackup = $null
+$script:targetSha = $null
 $script:result = [ordered]@{ status = 'unknown'; commit = $null; releasePath = $null; local = $null; public = $null; exitCode = 1 }
 
 function Restart-LocalOrigin {
@@ -180,6 +185,7 @@ Write-DeployLog -LogPath $deployLogPath -Event @{
 # ------------------------------------------------------- resolve build source
 $sourcePath = $repoRoot
 $targetSha = $headSha
+$script:targetSha = $targetSha
 if ($Ref) {
     $resolved = (Invoke-Git -RepoPath $repoRoot -GitArgs @('rev-parse', '--verify', "$Ref^{commit}") | Select-Object -First 1).Trim()
     if (!$resolved) { throw "ref not found locally: $Ref" }
@@ -291,9 +297,11 @@ try {
 
     # -------------------------------------------------------------- switch
     Write-Output "switching $stagePath -> $livePath"
-    $script:liveBackup = Invoke-DistSwitch -Repo $repoRoot -Stage $stagePath -Live $livePath -Stamp $stamp
+    $script:liveBackup = Invoke-DistSwitch -Repo $repoRoot -Stage $stagePath -Live $livePath -Stamp $stamp -BackupRoot $LiveBackupRoot
+    Write-Output "live release parked outside the checkout: $script:liveBackup"
     Write-DeployLog -LogPath $deployLogPath -Event @{
         event = 'switched'; commit = $targetSha; releasePath = $releasePath
+        liveBackupPath = $script:liveBackup
         previousReleasePath = $previousReleasePath; previousCommit = $previousCommit
     }
 
@@ -305,6 +313,7 @@ try {
     $state.deployedCommit = $targetSha
     $state.deployedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
     $state.releasePath = $releasePath
+    $state.liveBackupPath = $script:liveBackup
     $state.previousReleasePath = $previousReleasePath
     $state.previousCommit = $previousCommit
     $state.previousReleaseAtUtc = $state.deployedAtUtc
@@ -365,7 +374,7 @@ try {
     if (!$ok) {
         Write-Output "verification failed (local=$($localCheck.ok) public=$($publicCheck.ok)); restoring the previous release"
         if ($script:liveBackup -and (Test-Path -LiteralPath $script:liveBackup)) {
-            Restore-DistBackup -Repo $repoRoot -Live $livePath -Backup $script:liveBackup -Stamp $stamp
+            Restore-DistBackup -Repo $repoRoot -Live $livePath -Backup $script:liveBackup -Stamp $stamp -BackupRoot $LiveBackupRoot
             $script:liveBackup = $null
             Start-Sleep -Seconds 1
             $restoredLocal = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @()
@@ -380,6 +389,7 @@ try {
             Write-Output "after restore: local=$($restoredLocal.ok) public=$($restoredPublic.ok)"
             $state.releasePath = $previousReleasePath
             $state.deployedCommit = $previousCommit
+            $state.liveBackupPath = $null
             $state.status = if ($restoredLocal.ok -and $restoredPublic.ok) { 'deploy_failed' } else { 'broken' }
             $state.previousReleasePath = $releasePath
             $state.previousCommit = $targetSha
@@ -440,22 +450,43 @@ try {
     Write-Output "local=$($localCheck.statusCode) title=$($localCheck.titleMatch) marker=$($localCheck.markerMatch); public=$($publicCheck.statusCode) title=$($publicCheck.titleMatch)"
     if ($originRecovered) { Write-Output 'the origin died with the release switch and was restarted by the deploy' }
     exit 0
+} catch {
+    # Any unhandled failure (build, git, a refused move) must still leave the
+    # deployment state truthful: what is live, which commit, which release and
+    # where the parked backup is.
+    $message = $_.Exception.Message
+    $state.status = 'deploy_failed'
+    if ($script:liveBackup -and (Test-Path -LiteralPath $script:liveBackup)) {
+        $state.liveBackupPath = $script:liveBackup
+    }
+    try { Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy' } catch { }
+    Write-DeployLog -LogPath $deployLogPath -Event @{
+        event = 'deploy-error'; commit = $script:targetSha; error = $message
+        liveBackupPath = $state.liveBackupPath; liveCommit = $state.deployedCommit
+    }
+    Write-Output "deploy failed: $message"
+    Write-Output "the working release stays live ($($state.deployedCommit)); the parked backup is at $($state.liveBackupPath)"
+    $script:result.status = 'deploy_failed'
+    $script:result.exitCode = 1
+    exit 1
 } finally {
     if ($deployLockStream) {
         $deployLockStream.Dispose()
         $deployLockStream = $null
     }
     if ($script:liveBackup -and (Test-Path -LiteralPath $script:liveBackup)) {
-        try { Remove-Item -LiteralPath $script:liveBackup -Recurse -Force } catch { Write-Output "warning: could not remove $($script:liveBackup): $($_.Exception.Message)" }
+        # The parked backup is KEPT: it is the ready-to-restore previous
+        # release, and state\deploy.json points at it (liveBackupPath). It
+        # lives under <StateDir>\state\live-backups\, outside the repository,
+        # so nothing is ever left behind in the checkout.
+        if ($state.liveBackupPath -ne $script:liveBackup) {
+            $state.liveBackupPath = $script:liveBackup
+            try { Save-DeployState -State $state -StatePath $deployStatePath -Action 'deploy' } catch { }
+        }
     }
-    # Backups of a killed deploy would pile up in the checkout. The deploy lock
-    # makes sure no other deploy is using one.
-    Get-ChildItem -LiteralPath $repoRoot -Directory -Filter 'dist.live-backup-*' -ErrorAction SilentlyContinue | ForEach-Object {
-        try { Remove-Item -LiteralPath $_.FullName -Recurse -Force } catch { Write-Output "warning: could not remove $($_.Name): $($_.Exception.Message)" }
-    }
-    # The parked release is removed above, and that touches the served
-    # directory tree. The origin is checked once more and restarted if it died
-    # with it, so a deploy can never leave the site offline behind its back.
+    # The origin is checked once more after the switch and its cleanup, and
+    # restarted if it died with it, so a deploy can never leave the site
+    # offline behind its back.
     try {
         $finalOrigin = Test-ServedRelease -Url "http://127.0.0.1:$LocalPort/" -LocalPort $LocalPort -ExpectedTitle $expectedTitle -Marker @()
         if (!$finalOrigin.ok) {
@@ -476,6 +507,10 @@ try {
     if (Test-Path -LiteralPath $stagePath) {
         try { Remove-Item -LiteralPath $stagePath -Recurse -Force } catch { Write-Output "warning: could not remove ${stagePath}: $($_.Exception.Message)" }
     }
+    # Legacy leftovers of the old switch mechanism (it parked the failed
+    # release inside the checkout). The pattern is deliberately narrow: a
+    # "dist.live-backup-*" directory in the checkout is never touched by the
+    # deploy - the live backups live under <StateDir>\state\live-backups\ now.
     $failedPark = Join-Path $repoRoot "dist.failed-$stamp"
     if (Test-Path -LiteralPath $failedPark) {
         try { Remove-Item -LiteralPath $failedPark -Recurse -Force } catch { Write-Output "warning: could not remove ${failedPark}: $($_.Exception.Message)" }
