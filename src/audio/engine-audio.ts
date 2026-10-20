@@ -17,6 +17,44 @@ export interface DamageSoundEvent {
   kind: DamageSound;
   strength: number;
 }
+/**
+ * A backwards jump past this much simulation time is a replay rewind (Lab
+ * replays a recorded window), not the single stale frame the timeline guards
+ * against. Only a rewind re-announces the discrete events the replay passes.
+ */
+const REWIND_THRESHOLD = 0.5;
+
+/**
+ * What one forward pass has already announced.
+ *
+ * The live engine and a replayed window are two different passes over the
+ * same events: the live engine announces an event once, a replay announces
+ * the events it passes again, and the live engine must not sound them twice
+ * when the replay hands control back. Two sets of marks keep that apart.
+ */
+interface PassMarks {
+  /** The time floor: an event older than this belongs to an earlier pass. */
+  highWater: number;
+  /** Failure identities announced in this pass. */
+  failures: Set<string>;
+  /** The highest impact id consumed in this pass. */
+  hammer: number;
+  /** The highest exhaust afterfire sequence consumed in this pass. */
+  afterfire: number;
+  /** The highest gear-selector rejection counter consumed in this pass. */
+  reject: number;
+  /** The gearbox fault identities announced in this pass. */
+  boxFaults: Set<string>;
+}
+
+const freshMarks = (): PassMarks => ({
+  highWater: -1,
+  failures: new Set(),
+  hammer: 0,
+  afterfire: 0,
+  reject: -1,
+  boxFaults: new Set(),
+});
 
 export interface AudioFrame {
   /** Runtime S85 recording handoff, 0..1; absent/legacy keeps procedural tone. */
@@ -80,31 +118,64 @@ export interface AudioFrame {
 export class AudioTimeline {
   private engineKey = "";
   private highWater = -1;
-  private failures = new Set<string>();
   private throttle = 0;
   private boost = 0;
   private starter = false;
   private eventUntil = -1;
   private shiftHighWater = -1;
   private pendingShift = false;
-  private hammerHighWater = 0;
-  private boxFaults = new Set<string>();
-  private rejectHighWater = -1;
-  private afterfireHighWater = 0;
+  /**
+   * The live engine's own state object. The coordinator feeds that same
+   * object for every live frame and the recorded snapshots (structured
+   * clones) for a replay, so the object identity tells a live frame from a
+   * recorded one. The simulation time cannot: the live engine is frozen
+   * while a replay plays, so the first live frame after a replay carries the
+   * same time as the last recorded frame.
+   */
+  private liveState: EngineState | null = null;
+  /**
+   * What the live engine has already announced. A replay never clears it,
+   * so handing control back to the live engine cannot sound an event twice.
+   */
+  private live = freshMarks();
+  /** What the current recorded pass has announced; a rewind starts a new one. */
+  private pass = freshMarks();
+  /** Set by a rewind; the first forward frame re-baselines the transient
+   * detectors instead of fabricating a blowoff or starter clunk. */
+  private primedEdges = false;
 
   reset() {
     this.engineKey = "";
     this.highWater = -1;
-    this.failures.clear();
     this.throttle = this.boost = 0;
     this.starter = false;
     this.eventUntil = -1;
     this.shiftHighWater = -1;
     this.pendingShift = false;
-    this.hammerHighWater = 0;
-    this.boxFaults.clear();
-    this.rejectHighWater = -1;
-    this.afterfireHighWater = 0;
+    this.liveState = null;
+    this.live = freshMarks();
+    this.pass = freshMarks();
+    this.primedEdges = false;
+  }
+
+  /**
+   * Start a new recorded pass after the simulation time jumps back, which is
+   * what a replay start or scrub looks like from here.
+   *
+   * The recorded pass re-announces the events it passes — a failure, a hammer
+   * strike, an afterfire, a selector rejection — exactly once per pass. The
+   * live pass keeps its own marks, so the live engine does not sound those
+   * events a second time when the replay hands control back. Continuous
+   * synthesis state and the shift latch are kept: a shift that was already
+   * consumed must not repeat.
+   */
+  private rewind(time: number) {
+    this.pass = freshMarks();
+    this.pass.highWater = time;
+    this.highWater = time;
+    // The previous pass's event tail must not keep frames audible in the replay.
+    this.eventUntil = -1;
+    this.primedEdges = true;
   }
 
   update(
@@ -122,8 +193,18 @@ export class AudioTimeline {
           : "i4-turbo");
     if (this.engineKey && this.engineKey !== engineId) this.reset();
     this.engineKey = engineId;
-    // A rewind may include OFF/time=0; only an explicit rebuild starts a new
-    // event timeline (EngineAudio.reset is called by the coordinator).
+    // A live frame is the live engine's own state; a recorded frame is one of
+    // the replay snapshots. The first frame the timeline sees is the live one.
+    if (this.liveState === null) this.liveState = s;
+    const live = s === this.liveState;
+    const marks = live ? this.live : this.pass;
+    // Lab replays a recorded window without rebuilding the timeline, so a
+    // replay start or scrub reaches here as a large backwards jump. A jump to
+    // the stale OFF/time=0 frame is not a replay and stays silent; only an
+    // explicit rebuild starts a new timeline (EngineAudio.reset is called by
+    // the coordinator).
+    if (s.time > 0 && s.time < this.highWater - REWIND_THRESHOLD)
+      this.rewind(s.time);
     const forward = s.time > this.highWater;
     // Older replay snapshots may predate the explicit starter/fault fields.
     const mechanical = s as EngineState & {
@@ -144,6 +225,15 @@ export class AudioTimeline {
     );
     const starter =
       voltage > 2 && (mechanical.starterEngaged ?? s.status === "CRANKING");
+    if (this.primedEdges && forward) {
+      // The rewind itself is not an operator action: re-baseline the transient
+      // detectors so resuming a replay cannot fabricate a blowoff or a starter
+      // clunk from the state the live run ended in.
+      this.starter = starter;
+      this.throttle = throttle;
+      this.boost = s.boost;
+      this.primedEdges = false;
+    }
     const starterEdge =
       forward && !paused && volume > 0
         ? starter && !this.starter
@@ -159,21 +249,17 @@ export class AudioTimeline {
     const afterfireSequence = s.exhaust?.afterfireSequence ?? 0;
     const afterfire =
       canEmit &&
-      afterfireSequence > this.afterfireHighWater &&
+      afterfireSequence > marks.afterfire &&
       s.time - (s.exhaust?.afterfireTime ?? -10) < 0.25
         ? (s.exhaust?.afterfireStrength ?? 0)
         : 0;
-    if (forward)
-      this.afterfireHighWater = Math.max(
-        this.afterfireHighWater,
-        afterfireSequence,
-      );
+    if (forward) marks.afterfire = Math.max(marks.afterfire, afterfireSequence);
     if (forward) {
       const faults = s.transmission?.faults ?? [];
       for (const fault of faults) {
         if (
           canEmit &&
-          !this.boxFaults.has(fault) &&
+          !marks.boxFaults.has(fault) &&
           (s.rpm > 50 || s.speedKph > 1)
         ) {
           damageEvents.push({
@@ -186,14 +272,14 @@ export class AudioTimeline {
           });
         }
       }
-      this.boxFaults = new Set(faults);
+      marks.boxFaults = new Set(faults);
       const rejected = s.shiftRejectEvent ?? 0;
-      if (canEmit && rejected > this.rejectHighWater)
+      if (canEmit && rejected > marks.reject)
         damageEvents.push({
           kind: "selector",
           strength: s.rpm > 50 ? 0.65 : 0.3,
         });
-      this.rejectHighWater = Math.max(this.rejectHighWater, rejected);
+      marks.reject = Math.max(marks.reject, rejected);
     }
     const shiftEvent = Math.max(0, mechanical.shiftEvent ?? 0);
     if (s.time < this.highWater || paused || volume <= 0)
@@ -231,23 +317,25 @@ export class AudioTimeline {
         ? [s.failure]
         : [];
     for (const fault of faults) {
+      // One identity per pass: a replay re-announces the failure, the live
+      // engine does not sound it again when the replay hands control back.
       const key = `${fault.time}:${fault.type}:${fault.cylinder}`;
-      if (!this.failures.has(key)) {
+      if (!marks.failures.has(key)) {
         if (forward && this.highWater >= 0 && !paused && volume > 0) {
           impact = fault.type === "rod" || fault.type === "piston" ? 1 : 0.65;
           failureType = fault.type;
           damageEvents.push({ kind: fault.type, strength: impact });
         }
-        this.failures.add(key);
+        marks.failures.add(key);
       }
     }
     for (const hit of s.impacts ?? []) {
-      if (hit.id <= this.hammerHighWater) continue;
+      if (hit.id <= marks.hammer) continue;
       if (
         forward &&
         !paused &&
         volume > 0 &&
-        hit.time >= (this.highWater < 0 ? s.time - 0.05 : this.highWater)
+        hit.time >= (marks.highWater < 0 ? s.time - 0.05 : marks.highWater)
       ) {
         const strength = 0.2 + hit.energy / 250;
         const material =
@@ -268,7 +356,7 @@ export class AudioTimeline {
           strength,
         });
       }
-      this.hammerHighWater = hit.id;
+      marks.hammer = hit.id;
     }
     if (impact > 0 || damageEvents.length) this.eventUntil = s.time + 0.3;
     if (afterfire > 0)
@@ -290,6 +378,7 @@ export class AudioTimeline {
         : 0;
     if (forward) {
       this.highWater = s.time;
+      marks.highWater = s.time;
       this.throttle = throttle;
       this.boost = s.boost;
       this.starter = starter;
