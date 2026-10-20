@@ -173,6 +173,41 @@ task ID + owner session + branch + base SHA
 - A dirty/unknown worktree or an unexpected base-SHA change → stop dispatch and
   reconcile before continuing.
 
+## 8a. The release-candidate check, and a flaky timeout
+
+**When the release-candidate check runs.** After a batch of merges and **before**
+the deploy, on the candidate commit — never on a moving branch. It is one
+reproducible command:
+
+```sh
+npm run verify:release
+```
+
+which runs `typecheck` → `test:gate` → `harness` → `build` in order and stops at
+the first failure. `test:gate` is `vitest run --no-file-parallelism
+--testTimeout=30000` — sequential, with the same timeout margin the hosted CI
+already uses. The full reasoning and the measurements are in
+`docs/QUALITY_GATES.md` → "The three test commands, and why they differ".
+
+**A flaky timeout is retried once, and if it recurs it is a real defect to
+investigate — not something to ignore.**
+
+- **Retry once.** A timeout in `test:gate` on a test that passed moments before
+  is retried **once**, with the run's command, duration and the failing test
+  name recorded. A timeout that clears on the retry is a flake and is reported
+  as one.
+- **If it recurs, investigate it as a real defect.** A timeout that appears
+  again is a signal, not noise: find the test that is slow, measure it, and
+  decide whether the test is too slow by design (and fix the test or the code,
+  never by widening the timeout again) or whether the run is contended. Escalate
+  it as a defect with the two runs' evidence.
+- **Never let a green retry stand in for a red gate.** A retried timeout does not
+  make the release candidate verified on its own; the retry result is recorded
+  alongside the first failure, and the underlying cause is tracked to a decision.
+- **Distinguish the two kinds of failure.** A **timeout** is a harness limit and
+  may be a flake. An **assertion failure** is a real defect and is never retried
+  into green — it is fixed or the change is rejected.
+
 ## 9. Provider-quota handling and model fallback
 
 When a turn fails with a quota or rate-limit error:
