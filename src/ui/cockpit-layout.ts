@@ -1,5 +1,6 @@
 import { shifterMarkup } from "./shifter";
-import { dial, pedal, warningLamps } from "./instruments";
+import { dial, pedal, speedoScale, warningLamps } from "./instruments";
+import { defaultSetup } from "../data/catalog";
 
 const faultInputs = (fields: [string, string, number, number, string][]) =>
   fields
@@ -30,7 +31,7 @@ export const faultControls = `<details id="conditions-faults" class="conditions-
 export const cockpit = `<footer class="control-deck cockpit">
   <div class="cockpit-row">
     <section class="instrument-cluster" aria-label="Приборная панель">
-      <div class="dials">${dial("tach", "ТАХОМЕТР", "×1000 RPM", 12000, 12)}${dial("speedo", "СПИДОМЕТР", "km/h", 240, 12)}</div>
+      <div class="dials">${dial("tach", "ТАХОМЕТР", "×1000 RPM", 12000, 12)}${dial("speedo", "СПИДОМЕТР", "km/h", speedoScale(defaultSetup).maximum, 12)}</div>
       ${warningLamps()}<div class="cluster-strip"><span id="dashboard-gear">N</span><span id="battery-reading">12.6 V</span><span id="clutch-reading">Коробка исправна</span></div>
     </section>
     <section class="ignition-module" aria-label="Запуск и зажигание">

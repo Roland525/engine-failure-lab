@@ -2,6 +2,7 @@ import type { EngineState, Setup } from "../core/types";
 import { factor } from "../data/catalog";
 import { lowOilPressure } from "../core/engine-readings";
 import { getEngineSpec } from "../data/engines";
+import { engineRpmPerKph } from "../simulation/drive-coupling";
 
 export function gaugeAngle(value: number, maximum: number) {
   return (
@@ -25,6 +26,35 @@ export function tachometerScale(setup: Setup) {
       Math.min(setup.limiter || mechanicalLimit, mechanicalLimit) -
       (s85 || audi ? 0 : 500),
   };
+}
+
+/**
+ * Scale of the speedometer.
+ *
+ * The dial has to cover the speed the drivetrain can actually reach in top
+ * gear at the engine's own limiter. With a fixed 240 km/h scale the needle
+ * pegged while the car kept accelerating: the S85 reaches about 287 km/h at
+ * its 8250 rpm limiter, so the dial showed "full" at 240 and the needle never
+ * moved again. The digital readout was always exact, which made the gauge look
+ * broken.
+ *
+ * The maximum is a multiple of 60, so the 12 dial divisions stay on round
+ * 5 km/h steps, and it is never below the previous 240 km/h scale.
+ */
+export function speedoScale(setup: Setup) {
+  const topGear = 5;
+  const rpmPerKph = engineRpmPerKph({
+    gear: topGear,
+    transmission: { finalDrive: setup.finalDrive ?? 4.1 },
+  } as unknown as EngineState);
+  // With "Без отсечки" the engine may hold its mechanical limit, not just the
+  // redline - the same ceiling the tachometer uses.
+  const mechanicalLimit =
+    getEngineSpec(setup.engineId).valveLimit * factor(setup, "springs");
+  const rpmCeiling = setup.limiter > 0 ? setup.limiter : mechanicalLimit;
+  const required = rpmPerKph > 0 ? rpmCeiling / rpmPerKph : 0;
+  const maximum = 240 + 60 * Math.ceil(Math.max(0, required - 240) / 60);
+  return { maximum, divisions: 12, required };
 }
 
 /** Short instrument response only; digital readouts and the simulation stay exact. */

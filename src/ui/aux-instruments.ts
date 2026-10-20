@@ -1,5 +1,28 @@
 import type { EngineState } from "../core/types";
 import { lowOilPressure } from "../core/engine-readings";
+import { getEngineSpec } from "../data/engines";
+
+/** The boost gauge covers -1..3 bar. */
+export const boostGaugeMaximum = 3;
+
+/**
+ * Display policy for the boost reading.
+ *
+ * A naturally aspirated engine has no boost at all, so the reading is hidden
+ * rather than shown as a meaningless zero. The inline-four's boost is a free
+ * experimental input - the save contract allows any value, including 1e308 -
+ * so the reading is bounded by the gauge instead of being printed in
+ * exponential notation ("1e+308" is not a reading).
+ */
+export function boostReadout(
+  value: number,
+  induction: "turbo" | "natural" | "supercharger",
+) {
+  if (induction === "natural") return "";
+  if (!Number.isFinite(value)) return "—";
+  if (value > boostGaugeMaximum) return `≥${boostGaugeMaximum.toFixed(1)}`;
+  return value.toFixed(1);
+}
 
 const scales = [
   {
@@ -82,6 +105,13 @@ export function updateAuxiliaryInstruments(s: EngineState) {
     s.batteryVoltage ?? 12.6,
     ((s.manifoldPressureKpa ?? 101) - 101) / 100,
   ];
+  // A naturally aspirated engine has no boost: the gauge is hidden instead of
+  // showing a meaningless zero.
+  const boostGauge = document.querySelector<HTMLElement>(
+    '[data-gauge="manifold-reading"]',
+  )!;
+  const hideBoost = getEngineSpec(s.engineId).induction === "natural";
+  if (boostGauge.hidden !== hideBoost) boostGauge.hidden = hideBoost;
   if (!shown || s.time < previousTime) shown = [...values];
   const response =
     1 - Math.exp(-Math.min(0.2, Math.max(0, s.time - previousTime)) * 12);

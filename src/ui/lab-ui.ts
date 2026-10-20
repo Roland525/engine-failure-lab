@@ -20,10 +20,11 @@ import {
   dialScale,
   gaugeAngle,
   NeedleDynamics,
+  speedoScale,
   tachometerScale,
 } from "./instruments";
 import { GearLever } from "./shifter";
-import { updateAuxiliaryInstruments } from "./aux-instruments";
+import { boostReadout, updateAuxiliaryInstruments } from "./aux-instruments";
 import { tunes, gearboxTunes } from "../data/tuning";
 import {
   createIcons,
@@ -81,6 +82,7 @@ export class LabUI {
   private lever: GearLever;
   private needles = new NeedleDynamics();
   private tachMaximum = 8000;
+  private speedoMaximum = 240;
   private cylinderCount = 4;
   constructor(private action: (a: string, v?: string) => void) {
     document.getElementById("app")!.innerHTML = layout;
@@ -203,6 +205,17 @@ export class LabUI {
       scale.maximum,
       scale.maximum / 1000,
       scale.redline,
+    );
+    // The speedometer is scaled to the speed this drivetrain can actually
+    // reach, so the needle never pegs while the car keeps accelerating.
+    const speed = speedoScale(setup);
+    this.speedoMaximum = speed.maximum;
+    this.el("speedo-needle")
+      .closest("svg")!
+      .querySelector(".dial-scale")!.innerHTML = dialScale(
+      "speedo",
+      speed.maximum,
+      speed.divisions,
     );
     for (const id of [
       "ambient",
@@ -425,7 +438,7 @@ export class LabUI {
     );
     this.el("speedo-needle").setAttribute(
       "transform",
-      `rotate(${gaugeAngle(values.speed, 240)} 90 90)`,
+      `rotate(${gaugeAngle(values.speed, this.speedoMaximum)} 90 90)`,
     );
     this.lever.update(s.pendingGear ?? s.gear ?? 0, replay);
   }
@@ -471,7 +484,13 @@ export class LabUI {
     this.text("head-temp", Math.round(s.headTemp).toString());
     this.text("coolant-temp", Math.round(s.coolantTemp).toString());
     updateAuxiliaryInstruments(s);
-    this.text("boost-value", s.boost.toFixed(1));
+    // A naturally aspirated engine has no boost: the reading is hidden, and a
+    // free boost value is shown bounded by the gauge instead of in exponential
+    // notation.
+    const induction = getEngineSpec(s.engineId).induction;
+    this.text("boost-value", boostReadout(s.boost, induction));
+    const boostRow = this.el("boost-value").closest(".reading") as HTMLElement | null;
+    if (boostRow) boostRow.hidden = induction === "natural";
     this.text(
       "cooling-reading",
       `Вентилятор: ${(s.fanRotorSpeed ?? s.fanSpeed) > 0.05 ? `${Math.round((s.fanRotorSpeed ?? s.fanSpeed) * 100)}% · вращается` : "остановлен"}. Автоматическое включение при 98°C; радиатор также отдаёт тепло без вентилятора.${s.engineId === "audi-ea837" ? ` Компрессор: ${Math.round(s.superchargerRpm ?? 0)} об/мин · байпас ${Math.round((s.superchargerBypass ?? 1) * 100)}% открыт.` : ""}`,
