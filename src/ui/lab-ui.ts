@@ -189,9 +189,9 @@ export class LabUI {
   syncSetup(setup: Setup) {
     this.setup = structuredClone(setup);
     const profile = getEngineSpec(setup.engineId);
-    (this.el("oil") as HTMLInputElement).max = profile.id !== "i4-turbo"
-      ? "12"
-      : "8";
+    // The oil capacity of the engine spec is the single source of the oil
+    // bound: the field must not offer a level past the modelled full mark.
+    (this.el("oil") as HTMLInputElement).max = String(profile.oilCapacity);
     (this.el("engine-choice") as HTMLSelectElement).value = profile.id;
     const audi = profile.id === "audi-ea837";
     const power = audi
