@@ -145,7 +145,10 @@ export class Engine {
       radiatorFlow: 0,
       startAttempts: 0,
       startWarmth: 0,
-      oilLevel: this.setup.oil,
+      // The sump holds the engine's own capacity: a fill past it (a legacy
+      // save may still carry one) runs with the capacity, while the setup
+      // keeps the value the player set.
+      oilLevel: clamp(this.setup.oil, 0, spec.oilCapacity),
       oilSpilled: 0,
       oilLeak: 0,
       oilLeakTime: -1,
@@ -215,10 +218,12 @@ export class Engine {
         box.synchronizer = clamp(patch.synchronizerCondition);
     }
     if (patch.oil !== undefined)
+      // The physical ceiling is the engine's own oil capacity, not a fixed
+      // litre band: the sump cannot hold more than the spec says.
       this.state.oilLevel = clamp(
         patch.oil,
         0,
-        getEngineSpec(this.state.engineId).id === "i4-turbo" ? 8 : 12,
+        getEngineSpec(this.state.engineId).oilCapacity,
       );
     if (patch.coolant !== undefined)
       this.state.coolantLevel = clamp(patch.coolant, 0, 100);
