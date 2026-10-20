@@ -60,6 +60,11 @@ The independent V6 rig uses the published 84.5-mm bore, 89-mm stroke, 90-mm cent
 - New recorded impact target `supercharger-belt` is accepted only on Audi. Drive condition derives from those impacts; no independent compressor-health scalar is introduced. Intake damage and belt damage remain separate.
 - EngineSpec adds induction kind and calibrated inertia/friction/thermal/cooling/dyno/stress scales, plus `valveLimit` in RPM. Existing I4/S85 constants are preserved; Audi's 7800 mechanical threshold and 7000 laboratory limiter are not sourced production failure/ECU thresholds.
 - Audi oil accepts the published 8.1-litre inventory, with a 12-litre sandbox input bound. The old I4 8-litre and S85 12-litre bounds remain unchanged. Five-speed gearing is the existing laboratory drivetrain.
+  - **Superseded 2026-10-20** by `docs/DECISIONS.md` → "SaveData v1 — the oil and
+    limiter bounds": the 8/12 litre band is no longer the oil input's maximum. The
+    engine spec's `oilCapacity` is the single source of truth (4.5 / 9.3 / 8.1 L),
+    and the band survives only as the range SaveData v1 *accepts* so that existing
+    files are never rejected. See the decision note for the migration.
 - No new package, backend, currency, career, publication or tunnel setting.
 
 Audio has a distinct six-cylinder pulse schedule and compressor order driven by supplied rotor telemetry, separate from the I4 and S85 paths. Eight legacy stereo PCM fixtures, including a changing-RPM sweep, retain exact hashes; 10 Audi and eight legacy Chrome minified-worklet/fallback cases match sample-for-sample. The actual integrated game recording covers START, acceleration, gears 1–2–3, lift-off and pause: 6.91 seconds at 48 kHz, peak 0.243, RMS 0.0644, pause tail exactly zero, no page/processor errors. All 967 actual frames retain six cylinders and exactly 2.5× crank RPM on an intact drive. The procedural sound has not been established identical to a recorded Audi or by a human listening comparison. Local procedural WAV/JSON are ignored artifacts in engine-visual-response/artifacts/audio-audi.
