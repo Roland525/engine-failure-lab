@@ -15,15 +15,59 @@ Team and ownership live in `docs/AI_TEAM.md`; the current facts live in
 | ------------------------- | ------------------------------------------- | ------------------- | ---------------------------------------------------------------- |
 | Reproducible install      | `npm ci`                                    | each worker / W5    | Lockfile installs without dependency drift                       |
 | Type safety               | `npm run typecheck`                         | each worker         | Strict TypeScript and imports compile                            |
-| Unit/model/geometry suite | `npm test -- --no-file-parallelism`         | W5 independent gate | All Vitest files pass sequentially on a frozen head              |
+| Unit/model/geometry suite (developer run) | `npm test`                      | each worker         | The default parallel run; Vitest's own 5000 ms timeout applies  |
+| Unit/model/geometry suite (release-candidate gate) | `npm run test:gate`   | W5 / release gate   | The same suite, sequential, with the hosted CI timeout margin     |
 | Scenario harness          | `npm run harness`                           | W5 independent gate | The 7 generic/I4 scenarios pass; **not** S85/Audi acceptance     |
 | Production bundle         | `npm run build`                             | each worker / W5    | Typecheck plus Vite production build succeeds                    |
 | Hosted CI (branch-local) | `.github/workflows/ci.yml`                  | W4 / coordinator    | Non-browser gates on GitHub-hosted Ubuntu with Node 24 — **file exists only on the W4 branch, not on `origin/main`** |
 | Browser/WebGL/visual      | relevant `scripts/*-smoke.mjs`              | W5                  | Real rendered behavior, only when the script matches the feature |
 | Authentic S85 audio       | human listening + rights-cleared recordings | user/owner          | Acceptance of sound identity; not covered by PCM tests           |
 
-`npm test` normally uses `--maxWorkers=4`; W5's independent gate uses
+`npm test` normally uses `--maxWorkers=4`; the release-candidate gate uses
 `--no-file-parallelism` to reduce timing pressure on heavy geometry tests.
+
+## The three test commands, and why they differ
+
+| Purpose | Command | Timeout | Why |
+| -------- | ------- | ------- | --- |
+| Ordinary developer run | `npm test` | Vitest's own default, **5000 ms** | Unchanged on purpose. A developer running the suite locally gets the repository's default behaviour, and a genuinely slow test still fails here as it always did. |
+| **Release-candidate check** | `npm run test:gate` — `vitest run --no-file-parallelism --testTimeout=30000` | **30 000 ms**, sequential | The gate the release decision is made on. Deterministic, and the same margin the hosted CI already uses. |
+| Hosted CI | `npm test -- --no-file-parallelism --testTimeout=30000` in `.github/workflows/ci.yml` | **30 000 ms**, sequential | The runners are slower per core than a developer workstation, so the same margin is needed there. Already in force. |
+
+### The measurement behind the gate script
+
+W5's independent gate on 20 October 2026 ran the sequential suite **three times**
+on the same head and measured a real flake:
+
+| Run | Result |
+| --- | ------ |
+| 1 | **1 of 671 tests lost** to Vitest's **default 5000 ms timeout** — a timeout, never an assertion failure |
+| 2 | 77/77 files, **671/671**, ~300 s |
+| 3 | 77/77 files, **671/671**, ~300 s |
+
+Earlier measurements on this host put the slowest geometry tests at **4511 ms and
+4363 ms — 87 % and 90 % of the 5000 ms default** — and up to **6522 ms** under
+load.
+
+So the local release-candidate check was **stricter than the hosted CI** and
+**flaky on correct tests**: a passing geometry test could time out on a busy
+machine and lose the release gate for no real reason, while a green retry could
+mask a genuine regression. `npm run test:gate` gives the local gate the same
+explicit, sequential, 30 000 ms margin the hosted CI already uses.
+
+**This changes no assertion.** The 5000 ms figure was Vitest's own default, never
+a limit the repository chose; no test file, assertion, fixture or `expect` is
+touched, and no test is skipped. `npm test` is left exactly as it was.
+
+### The release-candidate check, as one command
+
+```sh
+npm run verify:release
+```
+
+which runs `typecheck` → `test:gate` → `harness` → `build` in order and stops at
+the first failure. It is the unambiguous, reproducible form of the gate sequence
+below; the individual steps remain available separately.
 
 ## Concurrency limits for gates
 
@@ -83,21 +127,33 @@ still at `8485d8b` with no product change.
 2. Record the base SHA and the task/branch scope.
 3. `npm ci` from the committed lockfile. Do not use `npm install` to drift versions.
 4. `npm run typecheck`.
-5. `npm test -- --no-file-parallelism` for the independent gate. A worker may run a
-   focused test first, but must not claim the full gate from it.
+5. `npm run test:gate` for the independent gate and for the **release-candidate
+   check**. A worker may run a focused test first, but must not claim the full gate
+   from it.
 6. `npm run harness`.
 7. `npm run build`.
 8. Record exact commands, exit codes, durations, and failures. Do not omit a failed
    exploratory check that affects the conclusion.
+
+Steps 4–7 are exactly `npm run verify:release`, so the release-candidate check is
+one reproducible command.
 
 The full suite may be run by a worker for a high-risk change when the task permits
 it. If it is not run, say so; do not imply it passed.
 
 ## Test integrity rules
 
-- **Never weaken tests, timeouts, worker counts or assertions to get green.**
+- **Never weaken tests, worker counts or assertions to get green.**
   Fix the cause or report the blocker. If a test is genuinely obsolete, change it
   only with W5 review and a documented reason.
+- **The one timeout change is explicit and scoped.** `npm run test:gate` raises
+  the *harness* timeout for the release-candidate run from Vitest's own 5000 ms
+  default to 30 000 ms, matching the hosted CI. The repository never chose the
+  5000 ms figure, and the slowest geometry tests were measured at 4511/4363 ms
+  (87–90 % of it) and up to 6522 ms under load, so the default was a source of
+  flakes on correct tests. `npm test` keeps the 5000 ms default, so a genuinely
+  slow test still fails locally exactly as before, and **no test file, assertion
+  or expectation is changed**.
 - A failure in one category must not reset another category's retry counter; see
   `docs/AUTONOMOUS_OPERATIONS.md` §8.
 - A passing suite does not prove visual likeness, authentic audio, target-hardware
