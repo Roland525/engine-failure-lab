@@ -246,6 +246,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\deploy.ps1 -DryRun
 > kept: it is the ready-to-restore previous release and
 > `state\deploy.json` → `liveBackupPath` points at it. The durable copies live
 > under `<StateDir>\releases\`.
+>
+> **The deploy removes no backup at all** — not even the one it parked itself.
+> That is stronger than "remove only the backup this run created", it satisfies
+> MAIN's order that the live backup *stays*, and it means a backup this deploy
+> did not create can never be deleted by it. Nothing inside the repository
+> working tree is ever removed either: the cleanup only touches the staging
+> directory of this run and the legacy `dist.failed-<stamp>` park. A
+> `dist.live-backup-*` directory in the checkout (for example the protected one
+> of an earlier run) is never matched by any pattern in these scripts.
 
 What it does, in order:
 
@@ -262,8 +271,9 @@ What it does, in order:
    and the release has more than a trivial number of files.
 5. Archives the incoming release and the currently live release under
    `releases\`, then switches by renaming sibling directories on one volume
-   (`dist` → `dist.live-backup-<stamp>`, `dist.next` → `dist`). The tunnel is
-   **not** restarted: an ordinary asset deployment never touches it.
+   (`dist` → `<StateDir>\state\live-backups\dist-live-backup-<stamp>`,
+   `dist.next` → `dist`). The tunnel is **not** restarted: an ordinary asset
+   deployment never touches it.
 6. **Watches the origin for a settle window** (`-SettleSeconds`, default 12 s,
    probed every `-OriginProbeIntervalSec` seconds). Every probe must see the
    origin still **listening** on the port and still serving the **new**
@@ -295,9 +305,9 @@ the failure is recorded in `lastAttempt` / `lastError` (see below).
 Exit codes: `0` deployed, `3` refused before switching (dirty tree, bad ref,
 invalid staged release, origin down, another deploy holds the lock), `4`
 verification failed after the switch (previous release restored). Temporary
-directories (`dist.next`, `dist.live-backup-*`, `build\release-*`,
-`dist.failed-*`) are cleaned up even on failure; a `dist.live-backup-*` left
-behind by a killed deploy is removed by the next deploy.
+directories (`dist.next`, `build\release-*`, `dist.failed-*`) are cleaned up even on failure;
+the parked live backups under `state\live-backups\` are **kept** (see above), and a
+`dist.live-backup-*` directory left in the checkout by an older run is never touched.
 
 Notes:
 - A build is required, so run deploys from a shell where `node`/`npm` are on
