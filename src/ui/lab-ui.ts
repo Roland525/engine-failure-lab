@@ -4,6 +4,7 @@ import type {
   SaveData,
   LabEvent,
   View,
+  EngineId,
 } from "../core/types";
 import { lowOilPressure, weakestEnginePart } from "../core/engine-readings";
 import { driveCoupling } from "../simulation/drive-coupling";
@@ -24,7 +25,7 @@ import {
 } from "./instruments";
 import { GearLever } from "./shifter";
 import { updateAuxiliaryInstruments } from "./aux-instruments";
-import { tunes, gearboxTunes } from "../data/tuning";
+import { tunes, gearboxTunes, resolveTunePatch } from "../data/tuning";
 import {
   createIcons,
   createElement,
@@ -68,6 +69,26 @@ export function limiterFieldValue(setup: Setup): number {
   return setup.limiter === 0
     ? getEngineSpec(setup.engineId).redline
     : setup.limiter;
+}
+
+/**
+ * Label of a gearbox tune button for the selected engine.
+ *
+ * A gearbox tune may raise the gearbox the engine is rated for, never lower
+ * it (policy P5), so the rating that will actually apply is the resolved one:
+ * 650 N·m for the stock option on the S85 and 550 N·m on the Audi, while the
+ * race option stays 750 N·m everywhere. The wording comes from the preset
+ * record in `src/data/tuning.ts`; only the number is engine-aware, and it is
+ * read from the same resolver the apply point uses, so the label cannot
+ * disagree with what gets installed.
+ */
+export function gearboxTuneLabel(
+  preset: { name: string; patch: Partial<Setup> },
+  engineId: EngineId,
+): string {
+  const rating = resolveTunePatch(preset.patch, engineId).gearboxRating;
+  if (rating === undefined) return preset.name;
+  return preset.name.replace(/\d+\s*Н·м/, `${rating} Н·м`);
 }
 export class LabUI {
   root: HTMLElement;
@@ -303,7 +324,14 @@ export class LabUI {
       this.root
         .querySelectorAll<HTMLElement>(`[data-action="${action}"]`)
         .forEach((button) => {
-          const patch = catalog[button.dataset.value ?? ""]?.patch;
+          const preset = catalog[button.dataset.value ?? ""];
+          // A gearbox tune is floored at the gearbox the engine is rated for,
+          // so the button is active when the engine carries the value that will
+          // be installed, not the raw preset number.
+          const patch =
+            action === "gearbox-tune" && preset
+              ? resolveTunePatch(preset.patch, profile.id)
+              : preset?.patch;
           const selected =
             !!patch &&
             Object.entries(patch).every(([key, value]) =>
@@ -324,6 +352,14 @@ export class LabUI {
           button.classList.toggle("active", selected);
           button.setAttribute("aria-pressed", String(selected));
         });
+    }
+    // The gearbox buttons are built once, but the rating that applies depends
+    // on the engine, so the labels follow the selected engine.
+    for (const [id, preset] of Object.entries(gearboxTunes)) {
+      const button = this.root.querySelector<HTMLElement>(
+        `[data-action="gearbox-tune"][data-value="${id}"]`,
+      );
+      if (button) button.textContent = gearboxTuneLabel(preset, profile.id);
     }
   }
   readSetup(key: string): Partial<Setup> {
