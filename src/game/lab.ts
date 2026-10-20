@@ -2,7 +2,7 @@ import { Engine } from "../simulation/engine";
 import { History } from "../core/history";
 import { LabScene } from "../graphics/scene";
 import { EngineAudio } from "../audio/engine-audio";
-import { LabUI } from "../ui/lab-ui";
+import { LabUI, gearboxTuneLabel } from "../ui/lab-ui";
 import {
   loadSave,
   storeSave,
@@ -258,8 +258,14 @@ export class Lab {
         const engineId = getEngineSpec(this.engine.setup.engineId).id;
         this.engine.configure(resolveTunePatch(tune.patch, engineId));
         this.ui.syncSetup(this.engine.setup);
+        // The confirmation must state the rating that was actually installed,
+        // not the preset's raw number: the stock gearbox option installs
+        // 650 Nm on the S85 and 550 Nm on the Audi, and the label the UI shows
+        // for that button is resolved the same way. Using the same helper
+        // keeps the toast and the button from ever disagreeing.
         this.ui.toast(
-          tune.name + " установлена; существующие повреждения сохранены",
+          gearboxTuneLabel(tune, engineId) +
+            " установлена; существующие повреждения сохранены",
         );
         this.persist();
         break;
