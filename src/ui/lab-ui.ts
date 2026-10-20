@@ -192,9 +192,9 @@ export class LabUI {
       }
     });
     // The drawer is a modal dialog, so the focus must not leave it. The
-    // listener sits on the document: once the focus has escaped, the key
-    // events no longer reach the app shell.
-    document.addEventListener("keydown", (e) => {
+    // listeners sit on the window: once the focus has escaped the app shell,
+    // the key events no longer reach it.
+    window.addEventListener("keydown", (e) => {
       if (e.key !== "Tab") return;
       const drawer = this.el("drawer");
       if (drawer.hidden) return;
@@ -219,7 +219,7 @@ export class LabUI {
     });
     // Safety net: if the focus lands outside the open dialog anyway, bring it
     // back to the edge it came from.
-    document.addEventListener("focusin", (e) => {
+    window.addEventListener("focusin", (e) => {
       const drawer = this.el("drawer");
       if (drawer.hidden) return;
       const target = e.target as Node | null;
