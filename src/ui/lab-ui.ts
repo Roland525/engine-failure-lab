@@ -104,6 +104,7 @@ export class LabUI {
   private tachMaximum = 8000;
   private cylinderCount = 4;
   private drawerOpener: HTMLElement | null = null;
+  private lastTabDirection: 1 | -1 = 1;
   constructor(private action: (a: string, v?: string) => void) {
     document.getElementById("app")!.innerHTML = layout;
     this.root = this.el("lab");
@@ -181,31 +182,6 @@ export class LabUI {
         this.action(input.dataset.action, input.value);
     });
     this.root.addEventListener("keydown", (e) => {
-      const drawer = this.el("drawer");
-      if (!drawer.hidden && e.key === "Tab") {
-        // The drawer is a modal dialog: Tab stays inside it.
-        const items = this.drawerFocusables();
-        if (!items.length) {
-          e.preventDefault();
-          drawer.focus();
-          return;
-        }
-        const first = items[0],
-          last = items[items.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        const inside = !!active && drawer.contains(active);
-        // The trap has to catch the browser's own last focusable inside the
-        // drawer, not just ours: anything the browser would step past the
-        // drawer has to be pulled back in.
-        if (e.shiftKey && (!inside || active === first)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && (!inside || active === last)) {
-          e.preventDefault();
-          first.focus();
-        }
-        return;
-      }
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
         const target = e.target as HTMLElement;
         const list = target.closest<HTMLElement>('[role="tablist"]');
@@ -214,6 +190,44 @@ export class LabUI {
           this.moveTab(list, target, e.key === "ArrowRight" ? 1 : -1);
         }
       }
+    });
+    // The drawer is a modal dialog, so the focus must not leave it. The
+    // listener sits on the document: once the focus has escaped, the key
+    // events no longer reach the app shell.
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab") return;
+      const drawer = this.el("drawer");
+      if (drawer.hidden) return;
+      const items = this.drawerFocusables();
+      if (!items.length) {
+        e.preventDefault();
+        drawer.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      const inside = !!active && drawer.contains(active);
+      this.lastTabDirection = e.shiftKey ? -1 : 1;
+      if (e.shiftKey && (!inside || active === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (!inside || active === last)) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
+    // Safety net: if the focus lands outside the open dialog anyway, bring it
+    // back to the edge it came from.
+    document.addEventListener("focusin", (e) => {
+      const drawer = this.el("drawer");
+      if (drawer.hidden) return;
+      const target = e.target as Node | null;
+      if (target && drawer.contains(target)) return;
+      const items = this.drawerFocusables();
+      const back =
+        this.lastTabDirection < 0 ? items[items.length - 1] : items[0];
+      (back ?? drawer).focus();
     });
   }
   el(id: string) {
@@ -466,7 +480,15 @@ export class LabUI {
       ...this.el("drawer").querySelectorAll<HTMLElement>(
         'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), summary, [tabindex]:not([tabindex="-1"])',
       ),
-    ].filter((el) => el.getClientRects().length > 0);
+    ].filter((el) => {
+      // The body of a closed <details> group keeps a box but is not
+      // rendered, so the browser never steps through it. Counting it would
+      // put the edge of the trap in a place the focus cannot reach.
+      const group = el.closest("details:not([open])");
+      if (group && el.tagName !== "SUMMARY") return false;
+      if (el.getClientRects().length === 0) return false;
+      return el.checkVisibility({ contentVisibilityAuto: true });
+    });
   }
   /** Move to the next or previous tab of a tab list and activate it. */
   private moveTab(list: HTMLElement, current: HTMLElement, step: number) {
