@@ -105,20 +105,35 @@ before assigning a new directory; do not edit another session's checkout.
 | `enginedurability-16` | W2 — Engine Physics & Audio           | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-16`                   | `codex/w2-physics-audio-v2-20261019`     | `8485d8b`          | Onboarding done, idle          |
 | `enginedurability-17` | W3 — Frontend & UI                    | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-17`                   | `codex/w3-ui-v2-20261019`                | `8485d8b`          | Onboarding done, idle          |
 | `enginedurability-18` | W4 — Contracts, Tooling & Integration | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-18`                   | `codex/w4-integration-tooling-v2-20261019` | `849625f`        | Onboarding done, idle          |
-| `enginedurability-19` | W5 — QA & Testing                     | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-19`                   | `codex/w5-qa-v2-20261019`                | `8485d8b`          | Onboarding done, idle          |
-| `enginedurability-20` | W6 — DevOps & Reliability             | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-20`                   | `codex/w6-devops-v2-20261019`            | `5171978`          | Onboarding done, idle          |
+| `enginedurability-19` | W5 — QA & Testing                     | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-19`                   | `codex/w5-qa-v2-20261019`                | `8485d8b`          | `deferred-provider` — quota exhausted, replaced by W5R |
+| `enginedurability-34` | W5R — QA & Testing (replacement)      | `C:\Users\super\.ao\data\worktrees\enginedurability\enginedurability-34`                   | `codex/w5-qa-v3-20261020`                | —                  | Working — holds the independent-gate window |
+| `enginedurability-37` | W6 — DevOps & Reliability (replacement) | `C:\Users\super\.ao\data\worktrees\enginedurability\37`                   | `codex/w6-devops-v3-20261020`            | —                  | Active — **the authoritative ops branch** |
 
-`enginedurability-18` (W4) is the only V2 branch ahead of `origin/main`: it carries
-`55bf4d2` (Node 24 pin + hosted CI), `849625f` (autonomy docs) and the V2 memory
-update. **Those commits were merged into `main` as `a4d0510` on 2026-10-20**
-(PR #31, merged by the owner), so `.github/workflows/ci.yml`, `.nvmrc` and the
-`package.json` `engines` block are now on `main`. Only the newest documentation
-delta (`5ae66a5`) is still branch-only. `enginedurability-20` (W6) carries
-`5171978` (`ops/` watchdog, health check and deployment tooling), still local
-only.
+**The authoritative ops branch is `codex/w6-devops-v3-20261020`** (W6 replacement
+session `enginedurability-37`). Any ops, deployment, tunnel, scheduling or
+credential-handling change is reviewed and published from there. The legacy
+`codex/w6-devops-v2-20261019` (session `enginedurability-20`, `5171978`) stays
+**preserved and unpublished**. See `docs/AUTONOMOUS_OPERATIONS.md` §10.6 for the
+merge gate that applies to that class of diff.
 
-The human checkout is `C:\Users\super\Desktop\enginedurability` on `main` at
-`8485d8b`, clean. It is the production checkout, not a feature worktree.
+**The authoritative publication vehicle for the tune policy is
+`codex/w4-tune003-gearbox-routing-20261020`** (W4, `enginedurability-18`). It
+carries W2's resolver and the P5 extension, the P1–P5 apply point in
+`src/game/lab.ts`, W3's gearbox labels and the confirmation fix, and is the single
+branch the supervisor publishes. The other apply-point branches and PR #39 are
+duplicates and stay local.
+
+`enginedurability-18` (W4) carried `55bf4d2` (Node 24 pin + hosted CI) and
+`849625f` (autonomy docs). **Those commits were merged into `main` as `a4d0510` on
+2026-10-20** (PR #31, merged by the owner), so `.github/workflows/ci.yml`,
+`.nvmrc` and the `package.json` `engines` block are on `main`, and the hosted
+gate runs there. The current W4 work is the tune-policy vehicle named above.
+`enginedurability-20` (W6) carries `5171978` (`ops/` watchdog, health check and
+deployment tooling) and is **superseded** by the W6 replacement branch
+`codex/w6-devops-v3-20261020`; it stays local and unpublished.
+
+The human checkout is `C:\Users\super\Desktop\enginedurability` on `main`, clean.
+It is the production checkout, not a feature worktree.
 
 ## Legacy (inert) sessions and preserved work
 
