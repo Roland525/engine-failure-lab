@@ -8,6 +8,7 @@ import {
   storeSave,
   validateSave,
   exportSave,
+  withChangedSetupFields,
 } from "../persistence/save";
 import { defaultSetup, parts } from "../data/catalog";
 import type { View, PartSlot } from "../core/types";
@@ -17,7 +18,21 @@ import { tunes, gearboxTunes, resolveTunePatch } from "../data/tuning";
 import { engineSetup, getEngineSpec } from "../data/engines";
 export class Lab {
   save = loadSave();
-  engine = new Engine(this.save.setup, this.save.seed);
+  // The policy bounds what is APPLIED to the engine; the stored values stay as
+  // the player set them. The engine therefore gets the resolved setup while
+  // `this.save.setup` keeps the values the file carried, so loading an old
+  // save never rewrites it - and the record is only changed for the fields the
+  // user actually changes (see `withChangedSetupFields`).
+  engine = new Engine(
+    {
+      ...this.save.setup,
+      ...resolveTunePatch(
+        this.save.setup,
+        getEngineSpec(this.save.setup.engineId).id,
+      ),
+    },
+    this.save.seed,
+  );
   history = new History();
   private failureHistory?: History;
   ui: LabUI;
@@ -171,7 +186,11 @@ export class Lab {
     this.pedal("brake", false);
   }
   private persist() {
-    this.save.setup = structuredClone(this.engine.setup);
+    // The save is written from the record, not from the engine's setup. The
+    // engine holds the resolved build - the policy's bounds - while the record
+    // holds the values the player set. Copying the engine's setup over the
+    // record would let the policy rewrite a stored value the user never
+    // touched, which is the SaveData v1 compatibility hazard.
     this.ui.el("save-status").textContent = storeSave(this.save)
       ? "Сборка сохранена автоматически"
       : "Хранилище недоступно. Сохрани сборку в файл.";
@@ -210,6 +229,10 @@ export class Lab {
         }
         if (value === (this.engine.setup.engineId ?? "i4-turbo")) break;
         this.engine = new Engine({ ...engineSetup(value), load: 0 }, this.engine.seed);
+        // Switching the engine replaces the whole build, so the record is
+        // replaced with it - the player chose a new build, not a new value for
+        // one field.
+        this.save.setup = structuredClone(this.engine.setup);
         this.rebuild();
         this.ui.syncSetup(this.engine.setup);
         this.persist();
@@ -256,7 +279,16 @@ export class Lab {
         // the oil fill and grade, and the gearbox floor. A gearbox tune may
         // raise the ratings but never lower them below the engine's own.
         const engineId = getEngineSpec(this.engine.setup.engineId).id;
-        this.engine.configure(resolveTunePatch(tune.patch, engineId));
+        const applied = resolveTunePatch(tune.patch, engineId);
+        this.engine.configure(applied);
+        // A tune changes the fields it names and nothing else, so the record
+        // takes those fields - the resolved values the engine got - and keeps
+        // every other stored value as it was.
+        this.save.setup = withChangedSetupFields(
+          this.save.setup,
+          applied,
+          Object.keys(applied),
+        );
         this.ui.syncSetup(this.engine.setup);
         // The confirmation must state the rating that was actually installed,
         // not the preset's raw number: the stock gearbox option installs
@@ -366,8 +398,9 @@ export class Lab {
         });
         this.rebuild();
         this.ui.syncSetup(this.engine.setup);
-        this.ui.el("experiment-hint").textContent = experiment.hint;
-        this.ui.toast(experiment.hint);
+        // A ready experiment replaces the current build - the drawer says so -
+        // so the record is replaced with the build that was installed.
+        this.save.setup = structuredClone(this.engine.setup);
         this.persist();
         break;
       }
@@ -378,23 +411,57 @@ export class Lab {
           void this.audio.unlock();
         }
         break;
-      case "ambient":
-        this.engine.configure({
+      case "ambient": {
+        const applied = {
           ambient: Math.max(-80, Math.min(120, Number(value))),
-        });
+        };
+        this.engine.configure(applied);
+        this.save.setup = withChangedSetupFields(
+          this.save.setup,
+          applied,
+          ["ambient"],
+        );
         this.ui.syncSetup(this.engine.setup);
         break;
-      case "setup":
-        this.engine.configure(this.ui.readSetup(value!));
-        this.save.setup = structuredClone(this.engine.setup);
+      }
+      case "setup": {
+        // The manual path is a patch application too, so it goes through the
+        // resolver like the tune and experiment paths: the policy is enforced
+        // at the single apply point, and the value the player sees is the
+        // value that is installed. Without this the setup drawer could set a
+        // limiter past the engine's redline - and the fuel cut would then
+        // never fire - or an oil fill past the capacity.
+        //
+        // Only the field the user just changed is written back to the record.
+        // Every other stored value stays as it was, so the policy bounds what
+        // is applied to the engine without rewriting a stored value the user
+        // did not edit.
+        const engineId = getEngineSpec(this.engine.setup.engineId).id;
+        const applied = resolveTunePatch(this.ui.readSetup(value!), engineId);
+        this.engine.configure(applied);
+        this.save.setup = withChangedSetupFields(
+          this.save.setup,
+          applied,
+          [value!],
+        );
         this.ui.syncSetup(this.engine.setup);
         break;
+      }
       case "equip": {
         if (this.replay) break;
         const p = parts.find((p) => p.id === value);
         if (p) {
           if (p.slot === "turbo" && getEngineSpec(this.engine.setup.engineId).induction !== "turbo") break;
-          this.engine.configure({ parts: { ...this.engine.setup.parts, [p.slot]: p.id } });
+          const applied = resolveTunePatch(
+            { parts: { ...this.engine.setup.parts, [p.slot]: p.id } },
+            getEngineSpec(this.engine.setup.engineId).id,
+          );
+          this.engine.configure(applied);
+          this.save.setup = withChangedSetupFields(
+            this.save.setup,
+            applied,
+            ["parts"],
+          );
           this.ui.syncSetup(this.engine.setup);
           this.persist();
         }
@@ -403,7 +470,16 @@ export class Lab {
       case "stock":
         if (this.replay) break;
         if (Object.hasOwn(defaultSetup.parts, value!)) {
-          this.engine.configure({ parts: { ...this.engine.setup.parts, [value as PartSlot]: "stock" } });
+          const applied = resolveTunePatch(
+            { parts: { ...this.engine.setup.parts, [value as PartSlot]: "stock" } },
+            getEngineSpec(this.engine.setup.engineId).id,
+          );
+          this.engine.configure(applied);
+          this.save.setup = withChangedSetupFields(
+            this.save.setup,
+            applied,
+            ["parts"],
+          );
           this.ui.syncSetup(this.engine.setup);
           this.persist();
         }
@@ -523,12 +599,24 @@ export class Lab {
       const parsed = validateSave(JSON.parse(await file.text()));
       if (!parsed) throw new Error("Некорректная или несовместимая сборка");
       this.save = parsed;
-      this.engine = new Engine(parsed.setup, parsed.seed);
+      // The imported file is the record and keeps its stored values; the
+      // engine gets the resolved build, so the policy bounds what is applied
+      // without rewriting the imported values.
+      this.engine = new Engine(
+        {
+          ...parsed.setup,
+          ...resolveTunePatch(
+            parsed.setup,
+            getEngineSpec(parsed.setup.engineId).id,
+          ),
+        },
+        parsed.seed,
+      );
       this.engine.configure({ load: 0 });
       this.audio.volume = parsed.settings.volume;
       this.scene.setQuality(parsed.settings.quality);
       this.rebuild();
-      this.ui.syncSetup(parsed.setup);
+      this.ui.syncSetup(this.engine.setup);
       this.persist();
       this.ui.toast("Сборка импортирована.");
     } catch (e) {

@@ -13,6 +13,31 @@ const object = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 const number = (x: unknown, min: number, max: number) =>
   typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
+/**
+ * The stored setup with only the fields the user actually changed replaced.
+ *
+ * The policy is enforced where a value is applied to the engine, never in the
+ * stored data. A stored value the user did not edit must not be rewritten by
+ * that enforcement, so the record keeps the values it had and only the fields
+ * the user just chose are replaced - with the values the engine actually got.
+ *
+ * This is the whole of the SaveData v1 compatibility rule in one place: the
+ * accepted range is permissive, a stored value is never mutated by the policy,
+ * and the file records what the player set.
+ */
+export function withChangedSetupFields(
+  stored: Setup,
+  applied: Partial<Setup>,
+  changed: readonly string[],
+): Setup {
+  const next = { ...stored } as Record<string, unknown>;
+  const values = applied as Record<string, unknown>;
+  for (const key of changed) {
+    const value = values[key];
+    if (value !== undefined) next[key] = value;
+  }
+  return next as unknown as Setup;
+}
 export function validateSave(input: unknown): SaveData | null {
   if (
     !object(input) ||
