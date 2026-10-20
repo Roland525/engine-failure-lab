@@ -1,6 +1,5 @@
 import type { SaveData, Setup } from "../core/types";
 import { defaultSetup, oilGrades, parts } from "../data/catalog";
-import { getEngineSpec } from "../data/engines";
 import { challenges } from "../data/challenges";
 const KEY = "engine-failure-lab.v1";
 export const freshSave = (): SaveData => ({
@@ -15,35 +14,27 @@ const object = (x: unknown): x is Record<string, unknown> =>
 const number = (x: unknown, min: number, max: number) =>
   typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
 /**
- * The oil fill band SaveData v1 was written against, in litres.
+ * The oil fill range SaveData v1 was written against, in litres.
  *
- * The oil input of that generation allowed 8 L for the I4 and 12 L for the S85
- * and the Audi, so files exist whose fill is above the engine's real capacity.
- * The band is kept exactly as it was: a file is never rejected for exceeding
- * it, because `loadSave` answers a rejected file with a fresh save and the
+ * This is the **compatibility contract**, not a physical limit. The oil input
+ * of that generation allowed 8 L for the I4 and 12 L for the S85 and the Audi,
+ * so files exist whose fill is above the engine's real capacity. The range is
+ * kept exactly as it was, and a file is never rejected for exceeding it,
+ * because `loadSave` answers a rejected file with a fresh save and the
  * player's points, completed challenges and unlocked parts would be lost with
- * it. The value the game stores and runs with is normalised to the engine's
- * capacity by `normaliseSetup` instead.
- */
-const legacyOilBand = (engineId: string | undefined) =>
-  engineId === "bmw-s85" || engineId === "audi-ea837" ? 12 : 8;
-/**
- * Bring the engine-specific values of a setup down to the engine that owns it.
+ * it.
  *
- * The sump holds `oilCapacity` litres and the engine's own limit is its
- * redline, so both are properties of the engine, not of the file format. A
- * file written before those bounds were the spec's may carry a larger value;
- * it is accepted and normalised here, never rejected. `limiter === 0` means
- * "no limiter" - the engine's own limit applies - and is kept as it is.
+ * The **physical** ceiling is the engine's own `oilCapacity` - 4.5 L for the
+ * I4, 9.3 L for the S85, 8.1 L for the Audi - and it is enforced where the
+ * value is *used*: in the simulation, and as the input limit of the oil
+ * control. It is deliberately **not** enforced here, because a read path must
+ * not silently rewrite a persisted value: what the player set is what the file
+ * keeps, and how much the engine can actually hold is the engine's business.
  */
-function normaliseSetup(setup: Setup): Setup {
-  const spec = getEngineSpec(setup.engineId);
-  return {
-    ...setup,
-    oil: Math.min(setup.oil, spec.oilCapacity),
-    limiter: setup.limiter === 0 ? 0 : Math.min(setup.limiter, spec.redline),
-  };
-}
+const v1OilRange = (engineId: string | undefined): [number, number] => [
+  0,
+  engineId === "bmw-s85" || engineId === "audi-ea837" ? 12 : 8,
+];
 export function validateSave(input: unknown): SaveData | null {
   if (
     !object(input) ||
@@ -66,7 +57,7 @@ export function validateSave(input: unknown): SaveData | null {
   const bounds: Record<string, [number, number]> = {
     limiter: [0, 12000],
     boost: [0, Number.MAX_VALUE],
-    oil: [0, legacyOilBand(s.engineId)],
+    oil: v1OilRange(s.engineId),
     coolant: [0, 100],
     ambient: [-80, 120],
     load: [0, 1],
@@ -144,10 +135,10 @@ export function validateSave(input: unknown): SaveData | null {
     return null;
   return {
     version: 1,
-    setup: normaliseSetup({
+    setup: {
       ...structuredClone(defaultSetup),
       ...structuredClone(s),
-    } as unknown as Setup),
+    } as unknown as Setup,
     progress: {
       points: p.points as number,
       completed: [...p.completed] as string[],

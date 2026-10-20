@@ -146,6 +146,17 @@ it. If it is not run, say so; do not imply it passed.
 - **Never weaken tests, worker counts or assertions to get green.**
   Fix the cause or report the blocker. If a test is genuinely obsolete, change it
   only with W5 review and a documented reason.
+- **Never rewrite persisted data on a read path.** A saved value is what the
+  player set, and loading a save must not change it. A bound that is out of date
+  is a **contract** problem, not something to paper over by clamping the value
+  while reading: the accepted range of a save format is its compatibility
+  contract, the physical truth belongs to the model, and an input limit belongs
+  to the control. Clamping a stored value on read destroys the player's record
+  silently — and a rejected save is worse still, because `loadSave` answers a
+  rejected file with a fresh save and the points, completed challenges and
+  unlocked parts go with it. The rule in full, with the oil and limiter cases
+  worked out, is in `docs/DECISIONS.md` → "SaveData v1 — the oil and limiter
+  bounds".
 - **The one timeout change is explicit and scoped.** `npm run test:gate` raises
   the *harness* timeout for the release-candidate run from Vitest's own 5000 ms
   default to 30 000 ms, matching the hosted CI. The repository never chose the
