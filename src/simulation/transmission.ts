@@ -1,6 +1,20 @@
 import type { EngineState, Setup, TransmissionState } from "../core/types";
 import { approach, clamp } from "../core/math";
+import { BEARING_HEAT_FLOW } from "./thermal-management";
 export const gearRatios = [0, 3.6, 2.15, 1.45, 1.05, 0.82];
+
+/**
+ * The temperature at which a gearbox bearing is destroyed.
+ *
+ * A gearbox runs its bearings in an oil bath, and a dry box runs them
+ * metal-to-metal. The gear oil degrades above roughly 190 °C, the cage
+ * (polymer or brass) follows it, and the hardened steel of the races loses
+ * its temper and spalls. The limit is set above the two wear thresholds the
+ * model already uses — 170 °C for the bearing shell and 190 °C for the gear
+ * teeth — so both failure paths stay reachable while the temperature itself
+ * stays in a range the metal can actually reach.
+ */
+export const TRANSMISSION_BEARING_TEMPERATURE_LIMIT = 250;
 /** Automatic clutch transition, expressed in the existing recorded state. */
 export function revMatchTarget(s: EngineState) {
   const ratio =
@@ -73,10 +87,21 @@ export function updateTransmission(s: EngineState, dt: number, leak = 0) {
   const contact = (1 - box.film) ** 2 + (box.debris ?? 0) * 0.2;
   const speed = clamp(s.rpm / 6000);
   const load = clamp(Math.abs(s.driveTorque) / 1500);
-  box.bearingTemp +=
-    ((rotating ? contact * (20 + 35 * speed) + (1 - box.bearing) * 7 : 0) -
-      (box.bearingTemp - s.gearboxTemp) * 0.06) *
-    dt;
+  const localHeat = rotating
+    ? contact * (20 + 35 * speed) + (1 - box.bearing) * 7
+    : 0;
+  // A bearing without gear oil runs metal-to-metal. The shell does not
+  // survive more than its limit, so the temperature settles there instead of
+  // running away with the friction heat.
+  box.bearingTemp = approach(
+    box.bearingTemp,
+    Math.min(
+      TRANSMISSION_BEARING_TEMPERATURE_LIMIT,
+      s.gearboxTemp + localHeat / BEARING_HEAT_FLOW,
+    ),
+    BEARING_HEAT_FLOW,
+    dt,
+  );
   if (rotating) {
     box.bearing = clamp(
       box.bearing -
