@@ -361,6 +361,16 @@ export function s85CamCoverGeometry() {
   shape.quadraticCurveTo(0.19, 0.163, 0.28, 0.125);
   shape.quadraticCurveTo(0.37, 0.093, 0.397, 0.012);
   shape.lineTo(0.39, -0.055);
+  // The cover used to float 9 mm above the head deck, leaving an open band
+  // over the valve springs, retainers and cam lobes. The skirt now runs down
+  // past the head top (1.5194 u) and laps onto it, so the joint is closed
+  // without a coplanar face. Everything above -0.055 - crown, shoulders and
+  // plateau - is untouched, so the moulded ignition covers keep their seats
+  // on the aluminium and the relocated loom keeps its clearance.
+  shape.lineTo(0.39, -0.104);
+  shape.lineTo(0.355, -0.118);
+  shape.lineTo(-0.355, -0.118);
+  shape.lineTo(-0.39, -0.104);
   shape.closePath();
   return loftCasting(
     shape,
