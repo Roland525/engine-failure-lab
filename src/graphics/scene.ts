@@ -287,7 +287,8 @@ export class LabScene {
   private resize() {
     const w = Math.max(1, this.host.clientWidth),
       h = Math.max(1, this.host.clientHeight);
-    this.renderer.setSize(w, h);
+    // Keep the canvas responsive while ResizeObserver updates its drawing buffer.
+    this.renderer.setSize(w, h, false);
     const origin = this.engineFraming
       ? new T.Vector3(-0.3, 1.65, 0)
       : new T.Vector3(1, 1.6, 0);

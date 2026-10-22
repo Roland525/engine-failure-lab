@@ -1,3 +1,14 @@
+# Текущее состояние — 22 октября 2026
+
+Рабочая база восстановления: `e06acb34d9426f793a58b1e16ff694299b276947` (main после работы внешних агентов). PR29 и PR30 уже входят в историю main; заново интегрировать их не нужно. Последующие 60 коммитов проверены по diff: полезные CI/Node24, доступность диалогов, landscape-layout и ограниченные исправления сохранены.
+
+Исправлены подтверждённые регрессии: незаметная подмена условий экспериментов и I4 tune limiter, ошибочные события аудио при повторах и возвращении в live; штатный browser smoke приведён к текущему UI и Windows. Финальный gate: 701/701 тест, typecheck, harness7/7 и build pass; browser smoke всех3двигателей pass,0errors,15captures. Подробности в [отчёте восстановления](maintenance/2026-10-22-project-recovery.md).
+
+Старый процесс W1–W6/CTO/supervisor выведен из действующих инструкций, документация сохранена в archive. Архив истории старых веток: `archive/pre-cleanup-20261022`; удалены 61 удалённое и 42 локальных старых имени. 13 незавершённых PR закрыты без слияния. 11 существующих worktree сохранены с файлами и detached HEAD. Карта восстановления: `archive/branches-2026-10-22.json`.
+
+Полная приёмка S85 и настоящие записи звука по-прежнему не завершены. Ниже сохранён прежний отчёт: его номера тестов, ветки, ограничения разрешений и описание pending PR относятся к 19 октября, а не к текущей задаче.
+
+---
 # Progress and Git snapshot
 
 Verified19October2026. Delivery follow-up combines PR30 documentation and PR29 implementation after the user's explicit request to finish PR29 for transfer. Recheck Git/PR status before continuing.

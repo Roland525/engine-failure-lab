@@ -133,6 +133,7 @@ export class AudioTimeline {
    * same time as the last recorded frame.
    */
   private liveState: EngineState | null = null;
+  private wasLive = true;
   /**
    * What the live engine has already announced. A replay never clears it,
    * so handing control back to the live engine cannot sound an event twice.
@@ -140,8 +141,7 @@ export class AudioTimeline {
   private live = freshMarks();
   /** What the current recorded pass has announced; a rewind starts a new one. */
   private pass = freshMarks();
-  /** Set by a rewind; the first forward frame re-baselines the transient
-   * detectors instead of fabricating a blowoff or starter clunk. */
+  /** A rewind re-baselines transient detectors when recorded time advances. */
   private primedEdges = false;
 
   reset() {
@@ -153,6 +153,7 @@ export class AudioTimeline {
     this.shiftHighWater = -1;
     this.pendingShift = false;
     this.liveState = null;
+    this.wasLive = true;
     this.live = freshMarks();
     this.pass = freshMarks();
     this.primedEdges = false;
@@ -169,10 +170,15 @@ export class AudioTimeline {
    * synthesis state and the shift latch are kept: a shift that was already
    * consumed must not repeat.
    */
-  private rewind(time: number) {
+  private rewind(s: EngineState) {
     this.pass = freshMarks();
-    this.pass.highWater = time;
-    this.highWater = time;
+    this.pass.highWater = s.time;
+    // Snapshot counters and persistent gearbox faults already belong to the
+    // baseline. Only subsequent changes represent events in this window.
+    this.pass.afterfire = s.exhaust?.afterfireSequence ?? 0;
+    this.pass.reject = s.shiftRejectEvent ?? 0;
+    this.pass.boxFaults = new Set(s.transmission?.faults ?? []);
+    this.highWater = s.time;
     // The previous pass's event tail must not keep frames audible in the replay.
     this.eventUntil = -1;
     this.primedEdges = true;
@@ -197,14 +203,16 @@ export class AudioTimeline {
     // the replay snapshots. The first frame the timeline sees is the live one.
     if (this.liveState === null) this.liveState = s;
     const live = s === this.liveState;
-    const marks = live ? this.live : this.pass;
+    const resumingLive = live && !this.wasLive;
+    this.wasLive = live;
     // Lab replays a recorded window without rebuilding the timeline, so a
     // replay start or scrub reaches here as a large backwards jump. A jump to
     // the stale OFF/time=0 frame is not a replay and stays silent; only an
     // explicit rebuild starts a new timeline (EngineAudio.reset is called by
     // the coordinator).
-    if (s.time > 0 && s.time < this.highWater - REWIND_THRESHOLD)
-      this.rewind(s.time);
+    const rewound = s.time > 0 && s.time < this.highWater - REWIND_THRESHOLD;
+    if (rewound) this.rewind(s);
+    const marks = live ? this.live : this.pass;
     const forward = s.time > this.highWater;
     // Older replay snapshots may predate the explicit starter/fault fields.
     const mechanical = s as EngineState & {
@@ -225,10 +233,9 @@ export class AudioTimeline {
     );
     const starter =
       voltage > 2 && (mechanical.starterEngaged ?? s.status === "CRANKING");
-    if (this.primedEdges && forward) {
-      // The rewind itself is not an operator action: re-baseline the transient
-      // detectors so resuming a replay cannot fabricate a blowoff or a starter
-      // clunk from the state the live run ended in.
+    if (resumingLive || (this.primedEdges && forward)) {
+      // Source switches rebase immediately, including at equal time, so the
+      // next live operator action remains an edge. Rewinds wait for playback.
       this.starter = starter;
       this.throttle = throttle;
       this.boost = s.boost;
@@ -356,7 +363,9 @@ export class AudioTimeline {
           strength,
         });
       }
-      marks.hammer = hit.id;
+      // A strike exactly at the window boundary remains an event to replay;
+      // older strikes are consumed by the baseline without making a sound.
+      if (forward || hit.time < s.time) marks.hammer = hit.id;
     }
     if (impact > 0 || damageEvents.length) this.eventUntil = s.time + 0.3;
     if (afterfire > 0)

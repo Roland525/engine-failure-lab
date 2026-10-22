@@ -1,6 +1,6 @@
 # Development notes
 
-> **Актуальный handoff:** перед продолжением разработки прочитай [AGENTS.md](AGENTS.md) и [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md). Этот документ содержит исторические записи; сведения о progression/RP, старом UI и прошлых проверках могут не соответствовать текущей версии.
+> **Актуальные инструкции (22 октября):** [README.md](README.md), [AGENTS.md](AGENTS.md), [карта документации](docs/README.md). Проверки: `npm run verify:release`, затем `npm run smoke` с локальным dev-сервером. Старые описания smoke/challenges ниже относятся к историческому UI. Этот документ содержит исторические записи; сведения о progression/RP, старом UI и прошлых проверках могут не соответствовать текущей версии.
 
 ## Module boundaries
 

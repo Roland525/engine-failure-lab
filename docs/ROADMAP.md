@@ -1,31 +1,31 @@
-# Prioritized continuation roadmap
+# Приоритеты разработки — 22 октября 2026
 
-Planning19October2026, not full-remaster acceptance. Latest user instruction explicitly authorizes completing/merging PR29 for a complete transfer of saved work; the initial docs-only no-merge restriction is historical. No new features/publication are part of transfer finalization.
+## 1. Стабильная повседневная разработка
 
-## P0 — transfer safely
+Сохранять простой цикл: задача → ветка от main → воспроизведение → ограниченное исправление → verify:release → browser smoke при UI/графике → review и merge. Рабочие инструкции — README и AGENTS; W1–W6/supervisor не запускать. Не восстанавливать все архивные ветки ради количества задач.
 
-1. Read `AGENTS.md`, `AI_HANDOFF.md`, `PROGRESS.md`, `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `KNOWN_ISSUES.md`, `USER_FEEDBACK.md`, then relevant dated reports in `AI_CONTEXT.md`.
-2. Fetch current main and verify PR30/PR29 ancestry; preserve all worktrees/local artifacts. Assign one coordinator for contract changes/integration and disjoint worktrees per agent.
-3. Start from the integrated delivery, not original main2da898a or the earlier docs-only branch. Check Git/PR for final merge SHA; do not reimplement or duplicate already delivered work.
+## 2. Качество ощущений и ясность управления
 
-## P1 — finish original S85 acceptance
+- Проверять tune/условия на всех трёх двигателях: выбранный эксперимент не должен молча становиться безопасным. Показывать понятные реальные значения/ограничения двигателя и уверенно отличать stock от опасного опыта.
+- Держать запуск, нагрузку, переключение, throttle release и причины отказов читаемыми; подробности размещать в диагностике, сохраняя место двигателю.
+- Поддерживать desktop, 390px portrait и landscape, реальные мышь/клавиатуру/касания. Browser smoke — проверяемый минимум, а не полная визуальная приёмка.
 
-- Compare the entire assembly against multiple actual S85 photographs at matched angles. Start with front cooling/VANOS dressing, cover/plenum proportions and visible manufactured silhouette. Respect measured crank/rod/bore/timing layout already corrected; avoid arbitrary “more detail” as a substitute for likeness.
-- Capture reproducible before views, identify a concrete mismatch, implement, verify attachments/clearance/topology and inspect after views. Check front/rear/top/both sides, assembled/explicitly isolated, normal/X-Ray/exploded, full720°, idle/redline/stop/vibration, damage and rewind. Label lab fixtures honestly.
-- Real sound: independently verify S85 identity and permissions, car modifications/microphone perspective, startup/idle/low/mid/high/deceleration and load/overrun coverage. Prepare measured anchor loops and attribution, then activate the existing bank/player, test continuous RPM/load transitions, output headroom, damage fallback and lifecycle. Do not load restricted previews, game rips or unknown-engine clips. No source means audio acceptance stays open while other work proceeds.
-- Compare sound from idle to8250 and on release; run actual UI controls and state/RPM synchronization checks. Human matched-reference listening remains necessary; PCM parity does not replace it.
-- Use `docs/s85-remaster-acceptance.md` as a checklist for the original scope. Close the full remaster only when likeness, major geometry defects and authentic audio acceptance are actually resolved, or clearly report remaining constraints. Do not reduce the goal to a small green stage.
+## 3. Завершить узнаваемость S85 и улучшить звук
 
-## P2 — preserve product quality across engines
+Сравнивать одинаковые ракурсы с реальными фотографиями, исправлять конкретные пропорции, крепления и пересечения. Front cooling/VANOS dressing и общий силуэт остаются кандидатами на следующий визуальный проход. Проверять assembled/isolated, пять сторон, движение, повреждения и rewind. Не заменять сходство количеством болтов и не заявлять factory CAD.
 
-Keep I4/Audi startup, throttle/load/shift feel, failure consequences and local damage legible while S85 changes land. Audit shared graphics/material changes against all3rigs and audio changes against legacy PCM fixtures. Improve damage-camera composition and clear explanations where observed, without auto-stealing the main camera.
+Настоящий S85 sound bank всё ещё отсутствует. Для его подключения подтвердить двигатель, права, RPM/load anchors и шесть ролей: startup/idle/low/mid/high/deceleration. Уже есть manifest/player; не начинать его заново. Если источников нет, честно оставлять ограничение и улучшать существующий звук без заявления «настоящая запись».
 
-Measure actual performance on target hardware at desktop/mobile sizes before selecting reductions; retain essential mechanical detail, batch appropriate hardware, avoid per-frame construction and check GPU disposal through repeated swaps/rewind. Consolidate CSS or large module responsibilities only in focused behavior-preserving work with clear benefit.
+## 4. Производительность и физическая устойчивость по измерениям
 
-## P3 — maintenance supported by evidence
+Измерить FPS/frame time, draw calls, GPU memory и disposal на desktop/телефоне до выбора оптимизаций. Проверить долгие крайние режимы температуры/масла/трансмиссии; численные clamps проверять на отсутствие NaN и на сохранение причинного поведения. Общая модель игровая, не OEM расчёт ресурса.
 
-Modernize a small set of canonical browser smoke scripts and document their environments instead of maintaining contradictory historical entry points. Consider explicit runtime/toolchain pins and CI only as future work, not something already configured. Retain save migration/optional-field fixtures and original asset credit records.
+## 5. Выборочно пересмотреть полезные архивные изменения
 
-## Out of scope unless user changes priorities
+В архиве могут быть полезны отдельные исправления relative deployment paths, clutch ownership, повреждений общих материалов и Audi belt integrity. Это кандидаты, не утверждённые исправления: сначала прочитать diff и воспроизвести проблему на актуальном main. Архив целиком не сливать. Deployment/туннель требуют отдельного поручения.
 
-Currency, paywalls, career/challenge gates, mandatory mode chooser, separate clutch pedal, new engines to distract from current quality, open world, rewriting the game/framework, public publication, unauthorized source acquisition or vendor correspondence.
+Прежний roadmap сохранён в archive/handoff-2026-10-19/ROADMAP.md; исходный S85 acceptance checklist — s85-remaster-acceptance.md.
+
+## Вне текущих приоритетов
+
+Валюта, платные детали, карьера, отдельная педаль сцепления, новая архитектура ради реорганизации, новые двигатели вместо качества существующих, публичная публикация и vendor-переписка без отдельного поручения.
