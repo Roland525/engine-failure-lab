@@ -1,0 +1,429 @@
+{
+  "date": "2026-10-22",
+  "base": "e06acb34d9426f793a58b1e16ff694299b276947",
+  "archiveBranch": "archive/pre-cleanup-20261022",
+  "archiveCommit": "08a9bb853fc6d15807655433685ba3fca7dd1dc6",
+  "warning": "History preservation only. Do not merge the archive into main. Restore a named branch from its recorded SHA.",
+  "refs": [
+    {
+      "ref": "refs/heads/ao/cardurabilit-orchestrator",
+      "sha": "2da898a49f8f3845f40c572b11730d2de53f0130"
+    },
+    {
+      "ref": "refs/heads/codex/audi-ea837",
+      "sha": "6f1c7ca9354bf8e7b9a352ad8fcfe4fdea42a689"
+    },
+    {
+      "ref": "refs/heads/codex/logic-audi-acoustics",
+      "sha": "e872fe42fee70e035cf7253fd41cfd115d801ae5"
+    },
+    {
+      "ref": "refs/heads/codex/logic-audi-ea837",
+      "sha": "48cc8350a5cd5876a7ed684414eec41d33c6fa51"
+    },
+    {
+      "ref": "refs/heads/codex/logic-fault-audit",
+      "sha": "8cb0ac21ffe0c9306aaf3216821b858f37832993"
+    },
+    {
+      "ref": "refs/heads/codex/logic-gear-coupling",
+      "sha": "55929f2d7dbf613e6ad1b8f4bd500d436cb408c6"
+    },
+    {
+      "ref": "refs/heads/codex/logic-s85-acoustic-detail",
+      "sha": "5ee57df9fbf13bf867f21197f4d75f55ccd76566"
+    },
+    {
+      "ref": "refs/heads/codex/logic-s85-reference-acoustics",
+      "sha": "16cb90db778a0e79938fa275bc57f84750837cae"
+    },
+    {
+      "ref": "refs/heads/codex/logic-unlimited-boost",
+      "sha": "797e67919afb7f2889e25415aacfe010d605a720"
+    },
+    {
+      "ref": "refs/heads/codex/s85-audio",
+      "sha": "d6f9ac1f1e57566e9bcd638c4bc79568ddb5fe8c"
+    },
+    {
+      "ref": "refs/heads/codex/s85-audio-reference",
+      "sha": "ef63ce62e08d2b487fdad23317539b115d60b310"
+    },
+    {
+      "ref": "refs/heads/codex/s85-bank-casting",
+      "sha": "5bb784f2efa592ddbd08187d61e6ea859100fc89"
+    },
+    {
+      "ref": "refs/heads/codex/s85-close-catalysts",
+      "sha": "351289f3eaf56e4a82fd38c6bcff44492ce9a7d6"
+    },
+    {
+      "ref": "refs/heads/codex/s85-exhaust",
+      "sha": "ce98c5b0c234919f3fc9bada551affd746d9a175"
+    },
+    {
+      "ref": "refs/heads/codex/s85-exhaust-motion",
+      "sha": "2da898a49f8f3845f40c572b11730d2de53f0130"
+    },
+    {
+      "ref": "refs/heads/codex/s85-full-remaster",
+      "sha": "5a6e0736442fe84b7e62321cea529579528915c7"
+    },
+    {
+      "ref": "refs/heads/codex/s85-graphics",
+      "sha": "2ed9be16b67bf0dcd07dde3ef46400051e6b4926"
+    },
+    {
+      "ref": "refs/heads/codex/s85-header-reconstruction",
+      "sha": "2838378b67c72f0b0b63c4181e8c7e9a982d482b"
+    },
+    {
+      "ref": "refs/heads/codex/s85-identity-remaster",
+      "sha": "858613f4677a55e4557941ab1d18211bd44419b5"
+    },
+    {
+      "ref": "refs/heads/codex/s85-ignition-covers",
+      "sha": "600b7af2ab183b834cfae4dd992ec83db9beb108"
+    },
+    {
+      "ref": "refs/heads/codex/s85-rear-assembly",
+      "sha": "01515836856e7bf9bd74807281e8efc678a83ab6"
+    },
+    {
+      "ref": "refs/heads/codex/s85-rear-shaft-clearance",
+      "sha": "d3b4af39446f7a4f4ff9505497b875393ba36da3"
+    },
+    {
+      "ref": "refs/heads/codex/s85-simulation",
+      "sha": "d4760130d8c33e12f056c1c29fb355903052e872"
+    },
+    {
+      "ref": "refs/heads/codex/s85-visual-reference",
+      "sha": "e5892ba5cdb3cb57b8c681834f568fe6498c14dc"
+    },
+    {
+      "ref": "refs/heads/codex/team-w5-qa-canary",
+      "sha": "7c36bef07f5ea8a62456b091887de9b995fa9985"
+    },
+    {
+      "ref": "refs/heads/codex/visual-6d0e0dc5",
+      "sha": "1d5bc56bcaaafb4a9764a194e1568aa62ddb9da8"
+    },
+    {
+      "ref": "refs/heads/codex/visual-audi-ea837",
+      "sha": "14bfbc0892fe90cd97ede55eefd7d4a25697c5f5"
+    },
+    {
+      "ref": "refs/heads/codex/visual-engine-remaster",
+      "sha": "ef44279a15dca49d62041e1048055c651193a9c7"
+    },
+    {
+      "ref": "refs/heads/codex/visual-engine-surface-quality",
+      "sha": "cd053428f324cf7071bdbbeb7e64c7ab5fdaf546"
+    },
+    {
+      "ref": "refs/heads/codex/visual-exhaust-scenarios",
+      "sha": "3677260136d9eb5164ef8489e6da6031fcea2746"
+    },
+    {
+      "ref": "refs/heads/codex/visual-failure-variants",
+      "sha": "e2e2890a92fddb52c0e6cbee4effa5d5faf35738"
+    },
+    {
+      "ref": "refs/heads/codex/visual-hammer-pipework",
+      "sha": "7fb8de16abc6be197510b51b05cc220d3deeca69"
+    },
+    {
+      "ref": "refs/heads/codex/visual-response-polish",
+      "sha": "021573439c55186eabcc497ca3d5813d0970807f"
+    },
+    {
+      "ref": "refs/heads/codex/visual-s85-casting-fidelity",
+      "sha": "1614412c37958606209b969b720594bae7e6d82b"
+    },
+    {
+      "ref": "refs/heads/codex/visual-s85-drive-detail",
+      "sha": "52934f86cb09ebbda917aef2ffaaa97ea25f51a0"
+    },
+    {
+      "ref": "refs/heads/codex/visual-s85-factory-dimensions",
+      "sha": "23d5231536c0baa1a187b19a20dd85a11f66fcbb"
+    },
+    {
+      "ref": "refs/heads/codex/visual-s85-intake-detail",
+      "sha": "a9950b1cf4b997aeeb1966093e79815c2d00329b"
+    },
+    {
+      "ref": "refs/heads/codex/visual-s85-machined-detail",
+      "sha": "d8c765609a5d0568e25bc8787ed490be675eca87"
+    },
+    {
+      "ref": "refs/heads/codex/visual-s85-quality",
+      "sha": "5310a9fd31baf3d05f21c7b5079a53c404dd1e53"
+    },
+    {
+      "ref": "refs/heads/codex/visual-s85-reference-fidelity",
+      "sha": "658e78e82fd2868752e0ce25ea3e00bc7a440216"
+    },
+    {
+      "ref": "refs/heads/codex/visual-simple-conditions",
+      "sha": "33206c7423f2c0a3ba29362be881e0edd8b955f0"
+    },
+    {
+      "ref": "refs/heads/docs/codex-handoff",
+      "sha": "da3d658f2c9fac78723a32353fb9ff15901df34c"
+    },
+    {
+      "ref": "refs/heads/main",
+      "sha": "8485d8b8192c342b292d402032e9eb0897fb7db6"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/assembly-integrity",
+      "sha": "87d6bde10f91a9c04934fc03437302943c6a4d9e"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/audi-ea837",
+      "sha": "6f1c7ca9354bf8e7b9a352ad8fcfe4fdea42a689"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/audio-response",
+      "sha": "569bdfe0563fc5ef13a1818311215e0c0b5d2d28"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/drivetrain-response",
+      "sha": "adac177968bc55a31d503f722f4526b6fef01a80"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/engine-remaster",
+      "sha": "5e8270f1f741db8a824fd8ed915e64b481db094b"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/launch-current-main",
+      "sha": "6d5a5ecf1a9e4df9e40edf7c41bcc93caf9b37ff"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/launch-landscape",
+      "sha": "7e89585a36009fd175e033f611b916edd119f44a"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/logic-6d0e0dc5",
+      "sha": "feee4f646cc105bd507aa96accfb343fd372e1be"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/logic-fault-audit",
+      "sha": "8cb0ac21ffe0c9306aaf3216821b858f37832993"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/logic-gear-coupling",
+      "sha": "55929f2d7dbf613e6ad1b8f4bd500d436cb408c6"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/logic-unlimited-boost",
+      "sha": "797e67919afb7f2889e25415aacfe010d605a720"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-bank-casting",
+      "sha": "a507a5079e0c96176236e9b8fe7c622728f10b24"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-close-catalysts",
+      "sha": "184238ca6e3468b84a668716a31ed07cb4661c40"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-exhaust",
+      "sha": "ce98c5b0c234919f3fc9bada551affd746d9a175"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-exhaust-motion",
+      "sha": "823344e0014dd70d2042d120351e3ef73f9ebd3e"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-full-remaster",
+      "sha": "5a6e0736442fe84b7e62321cea529579528915c7"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-header-reconstruction",
+      "sha": "2838378b67c72f0b0b63c4181e8c7e9a982d482b"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-identity-remaster",
+      "sha": "858613f4677a55e4557941ab1d18211bd44419b5"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-ignition-covers",
+      "sha": "600b7af2ab183b834cfae4dd992ec83db9beb108"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-rear-assembly",
+      "sha": "95a7dc68fa88b562e314c3c5905a22845437a246"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/s85-rear-shaft-clearance",
+      "sha": "d3b4af39446f7a4f4ff9505497b875393ba36da3"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/surface-realism",
+      "sha": "dfb9d6067b1f9c5881c6cdcc7032fd58b83b3853"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-engine-remaster",
+      "sha": "ef44279a15dca49d62041e1048055c651193a9c7"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-engine-surface-quality",
+      "sha": "cd053428f324cf7071bdbbeb7e64c7ab5fdaf546"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-exhaust-scenarios",
+      "sha": "3677260136d9eb5164ef8489e6da6031fcea2746"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-failure-variants",
+      "sha": "e2e2890a92fddb52c0e6cbee4effa5d5faf35738"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-fidelity",
+      "sha": "971658c0a506addc57f18448b6d698f0781ae4bf"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-hammer-pipework",
+      "sha": "7fb8de16abc6be197510b51b05cc220d3deeca69"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-response-polish",
+      "sha": "021573439c55186eabcc497ca3d5813d0970807f"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-s85-casting-fidelity",
+      "sha": "1614412c37958606209b969b720594bae7e6d82b"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-s85-drive-detail",
+      "sha": "52934f86cb09ebbda917aef2ffaaa97ea25f51a0"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-s85-intake-detail",
+      "sha": "a9950b1cf4b997aeeb1966093e79815c2d00329b"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-s85-quality",
+      "sha": "5310a9fd31baf3d05f21c7b5079a53c404dd1e53"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-s85-reference-fidelity",
+      "sha": "658e78e82fd2868752e0ce25ea3e00bc7a440216"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/visual-simple-conditions",
+      "sha": "33206c7423f2c0a3ba29362be881e0edd8b955f0"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w1-asset-base-url-20261020",
+      "sha": "9f80a86683ed5e85dc35dd09de66c19b94b5e4a3"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w1-t1-head-cam-joint-20261020",
+      "sha": "88a4770e9c3d51fe42ef62fd34c7679ed41591de"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w1-t3-oil-orientation-20261020",
+      "sha": "fa4d60bc037540aaa97039966ddd4f9368b6a329"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w1-t4-clutch-disc-20261020",
+      "sha": "363642b59c92a8f56f33ff21f1167760010fd614"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w2-physics-audio-v2-20261019",
+      "sha": "07d0206c954ea0cc078481ddf89123cf04de3603"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w2-replay-audio-v2-20261020",
+      "sha": "90c05f9e872a4b9f47fee03fb2071f23a2bd6701"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w2-t1-fu1-ceiling-test-20261020",
+      "sha": "dd898eff28f6542f26e1d9581ca8a600f16bfc76"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w2-t4a-impact-material-20261020",
+      "sha": "710b9d953e6a04918f21105e7d0abe7d3cb6a4ff"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w2-t5-integrity-list-v2-20261020",
+      "sha": "b90f3bd219393bf94ec36bab81bddc16d70e1d79"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w2-t6-transmission-bearing-v2-20261020",
+      "sha": "7c06e91990460590956f838ef5ce502a85300931"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w2-tune-policy-v2-20261020",
+      "sha": "1935160adb009f0343011373f11ce7ea3618c247"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w3-asset-favicon-v2-20261020",
+      "sha": "d7d6cae29d6885607ea20d7358bb8a6ea2dcd494"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w3-u2-limiter-v2-20261020",
+      "sha": "75616d2387360cff533e401c5db9c540b92a8e6e"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w3-u3-a11y-dialog-v2-20261020",
+      "sha": "ab84eeb9fcab077486e90630e1beeec85cfb59df"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w3-u4-speedometer-boost-v2-20261020",
+      "sha": "0d98aec3546d976c773a64bb3258e80c27df09e5"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w3-ui-v2-20261019",
+      "sha": "d3d9656c80d5749cd905e784853c970ce36b792e"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w3-view-entry-fluids-stress-v2-20261020",
+      "sha": "3361ab45ec65327c6561ad361936dbe0b9aa70b6"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w4-cto-policy-20261020",
+      "sha": "b5c410904e19a3415d6db30c89e7feba5e9ee45e"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w4-integration-tooling-v2-20261019",
+      "sha": "39b4dba43a5aa18264b05f03c94de0ea466f4d3f"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w4-setup-applypoint-20261020",
+      "sha": "37c965911addc113fbf468b30977b4ff50f98fac"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w4-tune-applypoint-v2-20261020",
+      "sha": "2c3fc7bbe82676cc57e99d5b3a708cc2a3c28eed"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w4-tune003-gearbox-routing-20261020",
+      "sha": "2a63d318f6a25955621443bb0124d438bf3c6938"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w5-qa-v3-20261020",
+      "sha": "341b2c400a4ce3e70079be555fc42b297da37102"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w5-t2-test-v3-20261020",
+      "sha": "1ea69662ebd2c8067e070d731665ed8569ec7917"
+    },
+    {
+      "ref": "refs/remotes/origin/codex/w6-devops-v3-20261020",
+      "sha": "093d485a2b53b63a4a6c0092b6767adfb970268a"
+    },
+    {
+      "ref": "refs/remotes/origin/docs/codex-handoff",
+      "sha": "da3d658f2c9fac78723a32353fb9ff15901df34c"
+    },
+    {
+      "ref": "refs/remotes/origin/main",
+      "sha": "e06acb34d9426f793a58b1e16ff694299b276947"
+    }
+  ]
+}

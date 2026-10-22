@@ -342,13 +342,10 @@ export class LabUI {
         .querySelectorAll<HTMLElement>(`[data-action="${action}"]`)
         .forEach((button) => {
           const preset = catalog[button.dataset.value ?? ""];
-          // A gearbox tune is floored at the gearbox the engine is rated for,
-          // so the button is active when the engine carries the value that will
-          // be installed, not the raw preset number.
-          const patch =
-            action === "gearbox-tune" && preset
-              ? resolveTunePatch(preset.patch, profile.id)
-              : preset?.patch;
+          // Compare the same adapted patch the coordinator actually installs.
+          const patch = preset
+            ? resolveTunePatch(preset.patch, profile.id)
+            : undefined;
           const selected =
             !!patch &&
             Object.entries(patch).every(([key, value]) =>

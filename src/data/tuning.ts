@@ -98,21 +98,6 @@ export const gearboxTunes: Record<
 };
 
 /**
- * Engine-aware tune policy (W4-TUNE-001, P1–P5).
- *
- * The presets in this file and the experiment patches in `src/game/experiments.ts`
- * were written for the turbo inline-four and are blind for the other two
- * engines: a limiter above the redline, a turbo part on an engine that has no
- * turbo, boost above the supercharger's fixed ceiling, an oil fill above the
- * capacity, an oil grade thinner than the engine is rated for and a gearbox
- * tune below the gearbox the engine is rated for.
- *
- * `resolveTunePatch` turns any such patch into a compliant one before it
- * reaches the engine. It is pure: it never mutates its input, and it never
- * touches a field the patch does not contain.
- */
-
-/**
  * Hot viscosity of a grade, in the number after the W. That number is what
  * makes an oil thick or thin while the engine runs; the W class is a cold
  * rating and does not decide how thin the oil gets in the bearings.
@@ -136,7 +121,7 @@ const SUPERCHARGER_BOOST_LIMIT = 0.8;
 /** What one engine may carry, as the policy sees it. */
 export interface EngineTunePolicy {
   engineId: EngineId;
-  /** Highest limiter the engine may carry, in rev/min (P1). */
+  /** Factory redline used to adapt ordinary non-I4 tunes. */
   maxLimiter: number;
   /**
    * Highest boost the engine may carry, in bar (P3). `null` means the boost
@@ -192,35 +177,19 @@ export function engineTunePolicy(engineId: EngineId): EngineTunePolicy {
 }
 
 /**
- * Resolve a tune or experiment patch against the selected engine (P1–P5).
- *
- * - P1: the limiter never exceeds the engine's redline; `0` stays the
- *   documented unrestricted state and is never clamped.
- * - P2: a turbo part is only installed on an engine that has a turbo. A
- *   turbo-only field (`turboOilLeak`) is neutralised on the others, the way
- *   the coordinator neutralised it before the resolver existed.
- * - P3: the boost follows the induction. The turbo inline-four keeps it as a
- *   free experimental input, the naturally aspirated S85 carries 0 bar, and
- *   the supercharged Audi is capped at its fixed stock ceiling.
- * - P4: the oil fill never exceeds the engine's capacity, and the oil grade
- *   is never thinner than the engine's rated grade.
- * - P5: the gearbox and clutch ratings are never lower than the engine's own
- *   gearbox. The rendered "stock" gearbox tune carries the inline-four's
- *   320/450 N·m, and applying it to the S85 (650/750 N·m) or the Audi
- *   (550/650 N·m) would fit the engine with a weaker drivetrain than the one
- *   it is rated for. A tune may still raise the ratings.
- *
- * The input is never mutated and a field the patch does not contain is never
- * added or changed.
+ * Adapt presets to the installed hardware without changing the input patch.
+ * Ordinary tunes use the non-I4 factory redline, rated oil and drivetrain.
+ * I4 limiter values remain experimental, just like its unrestricted boost.
+ * Failure experiments preserve explicit limiter, oil and drivetrain inputs;
+ * induction compatibility still applies to both kinds of patch.
  */
 export function resolveTunePatch(
   patch: Partial<Setup>,
   engineId: EngineId,
+  intent: "tune" | "experiment" = "tune",
 ): Partial<Setup> {
   const policy = engineTunePolicy(engineId);
   const resolved: Partial<Setup> = { ...patch };
-  if (resolved.limiter !== undefined && resolved.limiter > policy.maxLimiter)
-    resolved.limiter = policy.maxLimiter;
   if (resolved.parts) {
     const parts = { ...resolved.parts };
     if (!policy.allowsTurboPart && parts.turbo !== "stock")
@@ -231,6 +200,13 @@ export function resolveTunePatch(
     resolved.turboOilLeak = 0;
   if (resolved.boost !== undefined && policy.maxBoost !== null)
     resolved.boost = Math.min(resolved.boost, policy.maxBoost);
+  if (intent === "experiment") return resolved;
+  if (
+    policy.engineId !== "i4-turbo" &&
+    resolved.limiter !== undefined &&
+    resolved.limiter > policy.maxLimiter
+  )
+    resolved.limiter = policy.maxLimiter;
   if (resolved.oil !== undefined)
     resolved.oil = Math.max(0, Math.min(resolved.oil, policy.oilCapacity));
   if (resolved.oilGrade !== undefined) {

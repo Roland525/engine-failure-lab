@@ -1,3 +1,10 @@
+# Актуализация архитектуры — 22 октября 2026
+
+Основная архитектура ниже сохранена. После передачи добавлены engine-aware tune resolver, отдельная политика явных failure experiments и audio replay baselines; это адаптация существующих слоёв, без нового backend/формата сохранений. Текущий цикл проверки — `npm run verify:release`; UI дополнительно проверяет `npm run smoke` при работающем локальном dev-сервере. Старые документы команды перенесены в archive и не являются runtime-зависимостью.
+
+Датированные сведения о PR29/30 и старом отсутствии CI ниже относятся к прежней передаче: обе PR уже интегрированы, Node/CI теперь закреплены. Точная конфигурация — package.json, package-lock.json, .nvmrc и .github/workflows/ci.yml.
+
+---
 # Current architecture
 
 Snapshot19October2026, delivery combines PR30 documentation and PR29 code after explicit user authorization. Original baseline main2da898a is historical; PR29 additions are identified below. This is a static browser application, with no application backend, database service, account system or required runtime API key.
@@ -18,7 +25,7 @@ Strict TypeScript, ES2022/ESNext modules, Vite, Three.js, native DOM/CSS, Web Au
 | esbuild |0.28.2, transitive | Bundling test modules, used directly by some browser scripts |
 | lucide |1.56.0 | UI icons; register icons used in new markup |
 
-Package manifest uses compatible ranges; locked versions can be newer than those ranges' lower bounds. Do not infer installed versions from README alone. Observed host Node24.18.0/npm11.16.0. Vitest5 requires Node22.12+/24.x/or newer supported major; Vite7 requires20.19+ or22.12+. Prefer current supported Node24 matching the observed environment. There is no repo `engines` pin or container toolchain definition.
+Package manifest uses compatible ranges; locked versions can be newer than those ranges' lower bounds. Do not infer installed versions from README alone. Observed host Node24.18.0/npm11.16.0. Vitest5 requires Node22.12+/24.x/or newer supported major; Vite7 requires20.19+ or22.12+. Prefer current supported Node24 matching the observed environment. Current update22October: package.json pins Node >=24.15.0 <25; .nvmrc pins24.15.0. GitHub Actions installs that runtime and runs npm run verify:release. No container runtime is required.
 
 ## Runtime data flow
 
